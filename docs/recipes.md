@@ -79,20 +79,12 @@ print(tag.vlan_identifier, IPv4.parse(tag.payload) == ip)  # 42 True
 
 ## IPv6 ping
 
-There is no class for the ICMPv6 echo message yet, so its identifier and sequence number go at the start of the payload.
-
 ```python
-import struct
-
-from pnet.packet import ICMPv6, ICMPv6Type, IPProtocol, IPv6
+from pnet.packet import ICMPv6EchoRequest, IPProtocol, IPv6
 
 source, destination = "2001:db8::1", "2001:db8::2"
-identifier, sequence_number = 7, 1
 
-echo = ICMPv6(
-    icmpv6_type=ICMPv6Type.ECHO_REQUEST,
-    payload=struct.pack("!HH", identifier, sequence_number) + b"hello",
-)
+echo = ICMPv6EchoRequest(identifier=7, sequence_number=1, payload=b"hello")
 ping = IPv6(
     source=source,
     destination=destination,
@@ -101,6 +93,73 @@ ping = IPv6(
 )
 
 print(ping.payload_length)  # 13
+```
+
+## DHCP discover
+
+Ask every DHCP server for an address. `DHCP` has the fixed fields. The options are plain bytes: four that say "DHCP options follow", then a number, a size and a value for each option.
+
+```python
+from pnet.packet import DHCP, UDP, DHCPOperation, IPProtocol, IPv4
+
+discover = DHCP(
+    op=DHCPOperation.REQUEST,
+    xid=0x1234,
+    flags=0x8000,
+    chaddr="02:00:00:00:00:01",
+    options=bytes.fromhex("63825363") + bytes([53, 1, 1]) + bytes([255]),
+)
+
+source, destination = "0.0.0.0", "255.255.255.255"
+udp = UDP(source=68, destination=67, payload=discover)
+packet = IPv4(
+    source=source,
+    destination=destination,
+    next_level_protocol=IPProtocol.UDP,
+    payload=udp.with_checksum(source, destination),
+)
+
+print(discover.hlen, len(discover), packet.total_length)  # 6 244 272
+```
+
+Option 53 is the kind of message, and 1 means discover. Option 255 ends the list.
+
+## Look inside a VXLAN tunnel
+
+VXLAN puts a whole Ethernet frame into a UDP packet to port 4789.
+
+```python
+from pnet.packet import UDP, VXLAN, Ethernet, EtherType
+
+frame = Ethernet(
+    source="02:00:00:00:00:01",
+    destination="02:00:00:00:00:02",
+    ethertype=EtherType.IPV4,
+)
+udp = UDP(source=50000, destination=4789, payload=VXLAN(vni=42, payload=frame))
+
+if udp.destination == 4789:
+    tunnel = VXLAN.parse(udp.payload)
+    print(tunnel.vni, Ethernet.parse(tunnel.payload) == frame)  # 42 True
+```
+
+## Read a capture of all interfaces
+
+On Linux, `tcpdump -i any` writes a "cooked" header instead of the Ethernet header. The link type in the pcap file tells you which class to use: `SLL` for 113 and `SLL2` for 276.
+
+```python
+from pnet.packet import SLL2, EtherType, IPv4, MACAddress
+
+data = bytes.fromhex(
+    "0800000000000003000100060200000000010000"
+    "4500001400004000403ff6bcc0000201c0000202"
+)
+
+cooked = SLL2.parse(data)
+print(cooked.interface_index)  # 3
+print(MACAddress(cooked.link_layer_address))  # 02:00:00:00:00:01
+if cooked.protocol_type == EtherType.IPV4:
+    print(IPv4.parse(cooked.payload).source)  # 192.0.2.1
 ```
 
 ## Redirect a captured packet

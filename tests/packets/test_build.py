@@ -13,17 +13,24 @@ from scapy.layers.l2 import Ether
 
 from pnet.packet import (
     ARP,
+    DHCP,
     ICMP,
+    SLL,
+    SLL2,
     TCP,
     UDP,
     VLAN,
+    VXLAN,
     Ethernet,
     EtherType,
+    FlowControl,
     ICMPDestinationUnreachable,
     ICMPEchoReply,
     ICMPEchoRequest,
     ICMPTimeExceeded,
     ICMPv6,
+    ICMPv6EchoReply,
+    ICMPv6EchoRequest,
     IPProtocol,
     IPv4,
     IPv4Flags,
@@ -35,6 +42,7 @@ from pnet.packet import (
     TCPFlags,
     TCPOption,
     TCPOptionNumber,
+    USBPcap,
 )
 from tests.packets.frames import (
     FRAME,
@@ -49,10 +57,11 @@ from tests.packets.test_parse import hostile
 
 COMPUTED = {
     "header_length", "total_length", "data_offset", "length", "payload_length",
-    "hw_addr_len", "proto_addr_len", "checksum",
+    "hw_addr_len", "proto_addr_len", "checksum", "link_layer_address_len",
+    "link_layer_address_length", "data_length", "hlen",
 }  # fmt: skip
 
-type Packet = Ethernet | IPv4 | IPv4Option | TCP | TCPOption
+ADDRESSES = (IPv4Address, IPv6Address, MACAddress)
 
 
 def tcp(**fields: Any) -> TCP:
@@ -63,7 +72,7 @@ def ipv4(**fields: Any) -> IPv4:
     return IPv4(**(BUILD[IPv4] | fields))
 
 
-def values(packet: Packet) -> dict[str, Any]:
+def values(packet: Any) -> dict[str, Any]:
     return {name: getattr(packet, name) for name in FIELDS[type(packet).__name__]}
 
 
@@ -280,6 +289,21 @@ RANGES = [
     (ICMPDestinationUnreachable, "unused", 16),
     (ICMPDestinationUnreachable, "next_hop_mtu", 16), (ICMPTimeExceeded, "unused", 32),
     (ICMPv6, "icmpv6_type", 8), (ICMPv6, "icmpv6_code", 8), (ICMPv6, "checksum", 16),
+    (ICMPv6EchoRequest, "identifier", 16), (ICMPv6EchoRequest, "sequence_number", 16),
+    (ICMPv6EchoReply, "identifier", 16), (ICMPv6EchoReply, "sequence_number", 16),
+    (VXLAN, "flags", 8), (VXLAN, "reserved1", 24), (VXLAN, "vni", 24),
+    (VXLAN, "reserved2", 8), (FlowControl, "command", 16), (FlowControl, "quanta", 16),
+    (SLL, "packet_type", 16), (SLL, "link_layer_address_type", 16),
+    (SLL, "link_layer_address_len", 16), (SLL, "protocol", 16),
+    (SLL2, "protocol_type", 16), (SLL2, "reserved", 16), (SLL2, "interface_index", 32),
+    (SLL2, "arphrd_type", 16), (SLL2, "packet_type", 8),
+    (SLL2, "link_layer_address_length", 8), (USBPcap, "header_length", 16),
+    (USBPcap, "irp_id", 64), (USBPcap, "status", 32), (USBPcap, "function", 16),
+    (USBPcap, "reserved_info", 7), (USBPcap, "bus", 16), (USBPcap, "device", 16),
+    (USBPcap, "reserved_endpoint", 3), (USBPcap, "endpoint", 4),
+    (USBPcap, "transfer", 8), (USBPcap, "data_length", 32), (DHCP, "op", 8),
+    (DHCP, "htype", 8), (DHCP, "hlen", 8), (DHCP, "hops", 8), (DHCP, "xid", 32),
+    (DHCP, "secs", 16), (DHCP, "flags", 16),
 ]  # fmt: skip
 
 
@@ -305,7 +329,19 @@ def test_numbers_must_fit_their_field(cls: Any, field: str, bits: int) -> None:
         (lambda: ICMP(icmp_type=8, payload=bytes(65532)), "ICMP.payload"),
         (lambda: ICMPEchoReply(payload=bytes(65528)), "ICMPEchoReply.payload"),
         (lambda: ICMPv6(icmpv6_type=1, payload=bytes(65532)), "ICMPv6.payload"),
+        (lambda: ICMPv6EchoReply(payload=bytes(65528)), "ICMPv6EchoReply.payload"),
         (lambda: IPv6(**BUILD[IPv6], payload=bytes(65536)), "IPv6.payload"),
+        (
+            lambda: SLL(link_layer_address=bytes(9), protocol=0),
+            "SLL.link_layer_address",
+        ),
+        (
+            lambda: USBPcap(**BUILD[USBPcap], header_payload=bytes(65509)),
+            "USBPcap.header_payload",
+        ),
+        (lambda: DHCP(**BUILD[DHCP], sname=bytes(65)), "DHCP.sname"),
+        (lambda: DHCP(**BUILD[DHCP], file=bytes(129)), "DHCP.file"),
+        (lambda: DHCP(**BUILD[DHCP], chaddr_pad=bytes(11)), "DHCP.chaddr_pad"),
         (
             lambda: IPv6(source="192.0.2.1", destination="::1", next_header=6),
             "IPv6.source",
@@ -325,7 +361,7 @@ def test_numbers_must_fit_their_field(cls: Any, field: str, bits: int) -> None:
     ],
 )
 def test_values_that_do_not_fit_name_the_field(
-    build: Callable[[], Packet], field: str
+    build: Callable[[], Any], field: str
 ) -> None:
     with pytest.raises(PacketError, match=rf"^{field} "):
         build()
@@ -344,7 +380,7 @@ def test_wrong_types_and_names_are_type_errors(cls: Any) -> None:
     packet = cls(**BUILD[cls])
     for field in FIELDS[cls.__name__]:
         wrong: list[object] = [object(), 1.5]
-        if not isinstance(BUILD[cls].get(field), str):  # text is fine for addresses
+        if not isinstance(getattr(packet, field), ADDRESSES):  # those may be text
             wrong.append("5")
         if field not in COMPUTED:
             wrong.append(None)
@@ -537,8 +573,9 @@ def test_built_packets_parse_back_to_the_same_values(
     fields = data.draw(st.fixed_dictionaries(VALID[cls]))
     parsed = cls.parse(bytes(cls(**fields)))
 
-    options = fields.pop("options", None)
-    if options is not None:
+    options = fields.get("options")
+    if isinstance(options, list):
+        del fields["options"]
         size = sum(map(len, options))
         padding = (type(options[0]).parse(b"\0"),) * (-size % 4) if options else ()
         assert parsed.options == (*options, *padding)

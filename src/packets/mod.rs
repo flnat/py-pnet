@@ -6,11 +6,16 @@ mod declare;
 mod build;
 
 pub mod arp;
+pub mod dhcp;
 pub mod ethernet;
+pub mod flowcontrol;
 pub mod icmp;
 pub mod icmpv6;
 pub mod ipv4;
 pub mod ipv6;
+pub mod sll;
 pub mod tcp;
 pub mod udp;
+pub mod usbpcap;
 pub mod vlan;
+pub mod vxlan;

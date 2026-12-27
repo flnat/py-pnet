@@ -6,21 +6,29 @@ from hypothesis import strategies as st
 
 from pnet.packet import (
     ARP,
+    DHCP,
     ICMP,
+    SLL,
+    SLL2,
     TCP,
     UDP,
     VLAN,
+    VXLAN,
     Ethernet,
+    FlowControl,
     ICMPDestinationUnreachable,
     ICMPEchoReply,
     ICMPEchoRequest,
     ICMPTimeExceeded,
     ICMPv6,
+    ICMPv6EchoReply,
+    ICMPv6EchoRequest,
     IPv4,
     IPv4Option,
     IPv6,
     MACAddress,
     TCPOption,
+    USBPcap,
 )
 
 SOURCE, DESTINATION = "192.0.2.1", "198.51.100.7"
@@ -53,6 +61,14 @@ BUILD: dict[Any, dict[str, Any]] = {
     ICMPDestinationUnreachable: {},
     ICMPTimeExceeded: {},
     ICMPv6: {"icmpv6_type": 128},
+    ICMPv6EchoRequest: {},
+    ICMPv6EchoReply: {},
+    VXLAN: {"vni": 5},
+    FlowControl: {"quanta": 0xFFFF},
+    SLL: {"link_layer_address": b"\2\0\0\0\0\1", "protocol": 0x800},
+    SLL2: {"link_layer_address": b"\2\0\0\0\0\1", "protocol_type": 0x800},
+    USBPcap: {"function": 9, "bus": 1, "device": 2, "endpoint": 1, "transfer": 3},
+    DHCP: {"op": 1, "chaddr": "02:00:00:00:00:01"},
 }
 CLASSES = list(BUILD)
 FIELDS: dict[str, list[str]] = {
@@ -95,6 +111,33 @@ FIELDS: dict[str, list[str]] = {
     ],
     "ICMPTimeExceeded": ["icmp_type", "icmp_code", "checksum", "unused", "payload"],
     "ICMPv6": ["icmpv6_type", "icmpv6_code", "checksum", "payload"],
+    "ICMPv6EchoRequest": [
+        "icmpv6_type", "icmpv6_code", "checksum", "identifier", "sequence_number",
+        "payload",
+    ],
+    "ICMPv6EchoReply": [
+        "icmpv6_type", "icmpv6_code", "checksum", "identifier", "sequence_number",
+        "payload",
+    ],
+    "VXLAN": ["flags", "reserved1", "vni", "reserved2", "payload"],
+    "FlowControl": ["command", "quanta", "payload"],
+    "SLL": [
+        "packet_type", "link_layer_address_type", "link_layer_address_len",
+        "link_layer_address", "protocol", "payload",
+    ],
+    "SLL2": [
+        "protocol_type", "reserved", "interface_index", "arphrd_type", "packet_type",
+        "link_layer_address_length", "link_layer_address", "payload",
+    ],
+    "USBPcap": [
+        "header_length", "irp_id", "status", "function", "reserved_info", "pdo_to_fdo",
+        "bus", "device", "direction", "reserved_endpoint", "endpoint", "transfer",
+        "data_length", "header_payload", "payload",
+    ],
+    "DHCP": [
+        "op", "htype", "hlen", "hops", "xid", "secs", "flags", "ciaddr", "yiaddr",
+        "siaddr", "giaddr", "chaddr", "chaddr_pad", "sname", "file", "options",
+    ],
 }  # fmt: skip
 
 
@@ -116,6 +159,12 @@ macs = st.builds(MACAddress, st.binary(min_size=6, max_size=6))
 ICMP_FIELDS: dict[str, st.SearchStrategy[Any]] = {
     "icmp_type": bits(8),
     "icmp_code": bits(8),
+    "checksum": bits(16),
+    "payload": st.binary(),
+}
+ICMPV6_FIELDS: dict[str, st.SearchStrategy[Any]] = {
+    "icmpv6_type": bits(8),
+    "icmpv6_code": bits(8),
     "checksum": bits(16),
     "payload": st.binary(),
 }
@@ -173,8 +222,42 @@ VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
         "unused": bits(16), "next_hop_mtu": bits(16),
     },
     ICMPTimeExceeded: ICMP_FIELDS | {"unused": bits(32)},
-    ICMPv6: {
-        "icmpv6_type": bits(8), "icmpv6_code": bits(8), "checksum": bits(16),
+    ICMPv6: ICMPV6_FIELDS,
+    ICMPv6EchoRequest: ICMPV6_FIELDS | {
+        "identifier": bits(16), "sequence_number": bits(16),
+    },
+    ICMPv6EchoReply: ICMPV6_FIELDS | {
+        "identifier": bits(16), "sequence_number": bits(16),
+    },
+    VXLAN: {
+        "flags": bits(8), "reserved1": bits(24), "vni": bits(24), "reserved2": bits(8),
         "payload": st.binary(),
+    },
+    FlowControl: {"command": bits(16), "quanta": bits(16), "payload": st.binary()},
+    SLL: {
+        "packet_type": bits(16), "link_layer_address_type": bits(16),
+        "link_layer_address": st.binary(max_size=8), "protocol": bits(16),
+        "payload": st.binary(),
+    },
+    SLL2: {
+        "protocol_type": bits(16), "reserved": bits(16), "interface_index": bits(32),
+        "arphrd_type": bits(16), "packet_type": bits(8),
+        "link_layer_address": st.binary(max_size=8), "payload": st.binary(),
+    },
+    USBPcap: {
+        "irp_id": bits(64), "status": bits(32), "function": bits(16),
+        "reserved_info": bits(7), "pdo_to_fdo": st.booleans(), "bus": bits(16),
+        "device": bits(16), "direction": st.booleans(), "reserved_endpoint": bits(3),
+        "endpoint": bits(4), "transfer": bits(8), "header_payload": st.binary(),
+        "payload": st.binary(),
+    },
+    DHCP: {
+        "op": bits(8), "htype": bits(8), "hlen": bits(8), "hops": bits(8),
+        "xid": bits(32), "secs": bits(16), "flags": bits(16),
+        "ciaddr": st.ip_addresses(v=4), "yiaddr": st.ip_addresses(v=4),
+        "siaddr": st.ip_addresses(v=4), "giaddr": st.ip_addresses(v=4), "chaddr": macs,
+        "chaddr_pad": st.binary(min_size=10, max_size=10),
+        "sname": st.binary(min_size=64, max_size=64),
+        "file": st.binary(min_size=128, max_size=128), "options": st.binary(),
     },
 }  # fmt: skip

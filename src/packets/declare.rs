@@ -98,6 +98,10 @@ macro_rules! packet {
         }
 
         impl $crate::packets::build::Header for $header<'static> {
+            fn minimum_size() -> usize {
+                $header::minimum_packet_size()
+            }
+
             fn owned(bytes: Vec<u8>) -> Self {
                 $header::owned(bytes).expect("the size was checked")
             }
@@ -109,7 +113,7 @@ macro_rules! packet {
 
         impl $name {
             pub(crate) fn from_bytes(data: Box<[u8]>) -> pyo3::PyResult<Self> {
-                let minimum = $view::minimum_packet_size();
+                let minimum = <Self as $crate::packets::build::Build>::header_size();
                 if data.len() < minimum {
                     return Err($crate::support::errors::packet_error(format!(
                         "{} needs at least {} bytes, got {}",
@@ -135,7 +139,7 @@ macro_rules! packet {
                 ) -> pyo3::PyResult<()>,
             ) -> pyo3::PyResult<Self> {
                 use $crate::packets::build::{Build, Draft, Recipe};
-                let header_size = $view::minimum_packet_size();
+                let header_size = Self::header_size();
                 $crate::support::guard::contain(|| {
                     let mut draft = match original {
                         Some(Self { data, recipe: Some(recipe) }) => {
