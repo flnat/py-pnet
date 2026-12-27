@@ -53,3 +53,6 @@ A developer parses and builds the other 21 packet types.
 ## Notes
 
 - Parked: random bytes made pnet panic on DNS, DHCP, GRE, SLL and USBPcap in release builds. Check whether valid packets are affected when the epic is refined.
+- Start here: extend the shared builder before adding types that need it. The independent review of epic-core-packets on 2026-12-27 found two limits in `src/packets/build.rs`:
+  - `Draft` and `Recipe` hold a fixed header, one variable part and the payload. A DNS query has its name before its fixed fields, DHCP has three fixed-size vectors inside its header, and GRE and DNS have four or five separate variable parts. Setting one part would erase the others, and `minimum_packet_size()` is not the size of the fixed header.
+  - `OptionsInput` pads to 4 bytes and stops at 40 bytes, as IPv4 and TCP do. Neighbour discovery options come in units of 8 bytes without that limit, so the unit and the limit belong to the option type.
