@@ -1,56 +1,151 @@
-use pnet::packet::tcp::{TcpOptionPacket, TcpPacket};
-use pnet::packet::{Packet, PacketSize};
+use std::net::IpAddr;
 
+use pnet::packet::tcp::{
+    MutableTcpOptionPacket, MutableTcpPacket, TcpOptionNumber, TcpOptionNumbers, TcpOptionPacket,
+    TcpPacket, ipv4_checksum, ipv6_checksum,
+};
+use pnet::packet::{Packet, PacketSize};
+use pyo3::PyResult;
+
+use crate::packets::build::{
+    Build, Draft, HeaderOption, OptionsInput, PayloadInput, UInt, finish_option,
+};
 use crate::packets::declare::Items;
 
 packet! {
     /// A TCP segment.
-    TCP(TcpPacket) {
+    ///
+    /// The checksum covers the IP addresses, so building leaves it at zero.
+    /// Call `with_checksum` to fill it in.
+    TCP(TcpPacket, MutableTcpPacket, with_checksum) {
         /// Port of the sender.
-        source: u16 = |p| p.get_source();
+        source: u16 = |p| p.get_source(),
+            UInt<u16, 16> => |p, v| p.set_source(v);
         /// Port of the receiver.
-        destination: u16 = |p| p.get_destination();
+        destination: u16 = |p| p.get_destination(),
+            UInt<u16, 16> => |p, v| p.set_destination(v);
         /// Sequence number.
-        sequence: u32 = |p| p.get_sequence();
+        sequence(omitted): u32 = |p| p.get_sequence(),
+            UInt<u32, 32> => |p, v| p.set_sequence(v);
         /// Acknowledgement number.
-        acknowledgement: u32 = |p| p.get_acknowledgement();
+        acknowledgement(omitted): u32 = |p| p.get_acknowledgement(),
+            UInt<u32, 32> => |p, v| p.set_acknowledgement(v);
         /// Header size in units of 4 bytes, including the options.
-        data_offset: u8 = |p| p.get_data_offset();
+        data_offset(omitted): u8 = |p| p.get_data_offset(),
+            Option<UInt<u8, 4>> => |p, v| p.set_data_offset(v);
         /// Reserved bits.
-        reserved: u8 = |p| p.get_reserved();
+        reserved(omitted): u8 = |p| p.get_reserved(),
+            UInt<u8, 4> => |p, v| p.set_reserved(v);
         /// Control flags. Compare with `TCPFlags`.
-        flags: u8 = |p| p.get_flags();
+        flags(omitted): u8 = |p| p.get_flags(),
+            UInt<u8, 8> => |p, v| p.set_flags(v);
         /// Receive window.
-        window: u16 = |p| p.get_window();
+        window(omitted): u16 = |p| p.get_window(),
+            UInt<u16, 16> => |p, v| p.set_window(v);
         /// Checksum as it is in the segment.
-        checksum: u16 = |p| p.get_checksum();
+        checksum(omitted): u16 = |p| p.get_checksum(),
+            Option<UInt<u16, 16>> => |p, v| p.set_checksum(v);
         /// Urgent pointer.
-        urgent_ptr: u16 = |p| p.get_urgent_ptr();
-        /// Header options, in order.
-        options: Items<TCPOption> = |p| Items(
-            p.get_options_iter()
-                .map(|option| TCPOption { data: own_bytes(&option) })
-                .collect(),
-        );
+        urgent_ptr(omitted): u16 = |p| p.get_urgent_ptr(),
+            UInt<u16, 16> => |p, v| p.set_urgent_ptr(v);
+        /// Header options, in order. Building pads them to 4 bytes with zeros.
+        options(omitted): Items<TCPOption> = |p| Items(
+            p.get_options_iter().map(|option| TCPOption::own(&option)).collect(),
+        ),
+            OptionsInput<TCPOption> => |p, v| p.put_extension(v);
         /// The bytes after the header.
-        payload: Vec<u8> = |p| p.payload().to_vec();
+        payload(omitted): Vec<u8> = |p| p.payload().to_vec(),
+            PayloadInput => |p, v| p.put_payload(v);
+    }
+}
+
+impl Build for TCP {
+    type Header = MutableTcpPacket<'static>;
+
+    fn defaults(draft: &mut Draft<Self::Header>) {
+        draft.compute("data_offset");
+        draft.compute("checksum");
+    }
+
+    fn extension_size(data: &[u8]) -> usize {
+        TcpPacket::new(data).map_or(0, |p| p.get_options_raw().len())
+    }
+
+    fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
+        draft.check_size("payload", u16::MAX.into())?;
+        if draft.computes("data_offset") {
+            let words = draft.header_len() / 4;
+            draft.set_data_offset(words as u8);
+        }
+        let mut data = draft.join();
+        if draft.computes("checksum") {
+            let mut packet = MutableTcpPacket::new(&mut data).expect("the header is complete");
+            let segment = packet.to_immutable();
+            let sum = match draft.addresses() {
+                Some((IpAddr::V4(source), IpAddr::V4(destination))) => {
+                    ipv4_checksum(&segment, &source, &destination)
+                }
+                Some((IpAddr::V6(source), IpAddr::V6(destination))) => {
+                    ipv6_checksum(&segment, &source, &destination)
+                }
+                _ => 0,
+            };
+            packet.set_checksum(sum);
+        }
+        Ok(data)
     }
 }
 
 packet! {
     /// One option of a TCP header.
-    TCPOption(TcpOptionPacket) {
+    TCPOption(TcpOptionPacket, MutableTcpOptionPacket) {
         /// Kind of option. Compare with `TCPOptionNumber`.
-        number: u8 = |p| p.get_number().0;
+        number: u8 = |p| p.get_number().0,
+            UInt<u8, 8> => |p, v| {
+                if one_byte(p.get_number()) {
+                    p.compute("length");
+                }
+                p.set_number(TcpOptionNumber(v));
+            };
         /// Size of the option in bytes, or None for a 1-byte option.
-        length: Option<u8> = |p| p.get_length().first().copied();
+        length(omitted): Option<u8> = |p| p.get_length().first().copied(),
+            Option<UInt<u8, 8>> => |p, v| p.put_extension(vec![v]);
         /// The bytes after the length.
-        data: Vec<u8> = |p| p.payload().to_vec();
+        data(omitted): Vec<u8> = |p| p.payload().to_vec(),
+            PayloadInput => |p, v| p.put_payload(v);
     }
 }
 
-/// pnet's option views run to the end of the header. Keep one option only.
-fn own_bytes(option: &TcpOptionPacket<'_>) -> Box<[u8]> {
-    let bytes = option.packet();
-    bytes[..option.packet_size().min(bytes.len())].into()
+impl TCPOption {
+    /// pnet's option views run to the end of the header. Keep one option only.
+    fn own(option: &TcpOptionPacket<'_>) -> Self {
+        let bytes = option.packet();
+        Self {
+            data: bytes[..option.packet_size().min(bytes.len())].into(),
+            recipe: None,
+        }
+    }
+}
+
+impl HeaderOption for TCPOption {
+    fn data(&self) -> &[u8] {
+        &self.data
+    }
+}
+
+impl Build for TCPOption {
+    type Header = MutableTcpOptionPacket<'static>;
+
+    fn extension_size(data: &[u8]) -> usize {
+        TcpOptionPacket::new(data).map_or(0, |p| p.get_length_raw().len())
+    }
+
+    fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
+        let one_byte = one_byte(draft.get_number());
+        finish_option(draft, one_byte)
+    }
+}
+
+fn one_byte(number: TcpOptionNumber) -> bool {
+    matches!(number, TcpOptionNumbers::EOL | TcpOptionNumbers::NOP)
 }

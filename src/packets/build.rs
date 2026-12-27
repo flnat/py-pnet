@@ -1,0 +1,520 @@
+//! Building and editing packets.
+//!
+//! A packet is taken apart into a [`Draft`], changed, and joined again. The
+//! draft works on bytes, so an edit keeps everything that it does not name.
+
+use std::marker::PhantomData;
+use std::net::{IpAddr, Ipv4Addr};
+use std::ops::{Deref, DerefMut};
+
+use pyo3::conversion::FromPyObjectOwned;
+use pyo3::exceptions::{PyOverflowError, PyTypeError};
+use pyo3::inspect::PyStaticExpr;
+use pyo3::prelude::*;
+use pyo3::pyclass::boolean_struct::True;
+use pyo3::types::{PyBytes, PyString};
+use pyo3::{PyClass, PyTypeInfo, type_hint_identifier, type_hint_subscript, type_hint_union};
+
+use crate::packets::declare::ByteInput;
+use crate::support::address::MACAddress;
+use crate::support::errors::packet_error;
+
+/// How a packet was built, so that `replace` can build it again.
+pub struct Recipe {
+    extension: usize,
+    payload: usize,
+    computed: Vec<&'static str>,
+    addresses: Option<(IpAddr, IpAddr)>,
+}
+
+impl Recipe {
+    /// For parsed packets: every field counts as passed by the caller.
+    pub fn parsed(extension: usize, payload: usize) -> Self {
+        Self {
+            extension,
+            payload,
+            computed: Vec::new(),
+            addresses: None,
+        }
+    }
+}
+
+/// pnet's mutable view of the fixed part of a header.
+pub trait Header: Sized {
+    fn owned(bytes: Vec<u8>) -> Self;
+    fn bytes(&self) -> &[u8];
+}
+
+/// What the `packet!` macro cannot derive from the fields.
+pub trait Build {
+    type Header: Header;
+
+    /// Sets defaults other than zero and names the computed fields.
+    fn defaults(_draft: &mut Draft<Self::Header>) {}
+
+    /// Size of the variable part of the header in a parsed packet.
+    fn extension_size(_data: &[u8]) -> usize {
+        0
+    }
+
+    /// Checks sizes, fills in the computed fields and returns the packet.
+    fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
+        Ok(draft.join())
+    }
+}
+
+/// A packet in pieces. Dereferences to pnet's view of the fixed header.
+pub struct Draft<H> {
+    packet: &'static str,
+    header: H,
+    /// The variable part of the header, such as options.
+    extension: Vec<u8>,
+    payload: Vec<u8>,
+    /// Bytes after the packet, such as Ethernet padding.
+    trailer: Vec<u8>,
+    computed: Vec<&'static str>,
+    addresses: Option<(IpAddr, IpAddr)>,
+    /// Whether the size limit applies. Parsed packets may already exceed it
+    /// and stay editable, until an argument sets their size.
+    check_size: bool,
+}
+
+impl<H> Deref for Draft<H> {
+    type Target = H;
+
+    fn deref(&self) -> &H {
+        &self.header
+    }
+}
+
+impl<H> DerefMut for Draft<H> {
+    fn deref_mut(&mut self) -> &mut H {
+        &mut self.header
+    }
+}
+
+impl<H: Header> Draft<H> {
+    pub fn new(packet: &'static str, header_size: usize) -> Self {
+        Self::split(
+            packet,
+            &vec![0; header_size],
+            header_size,
+            &Recipe::parsed(0, 0),
+        )
+    }
+
+    pub fn split(packet: &'static str, data: &[u8], header_size: usize, recipe: &Recipe) -> Self {
+        let (header, rest) = data.split_at(header_size);
+        let (extension, rest) = rest.split_at(recipe.extension.min(rest.len()));
+        let (payload, trailer) = rest.split_at(recipe.payload.min(rest.len()));
+        Self {
+            packet,
+            header: H::owned(header.to_vec()),
+            extension: extension.to_vec(),
+            payload: payload.to_vec(),
+            trailer: trailer.to_vec(),
+            computed: recipe.computed.clone(),
+            addresses: recipe.addresses,
+            check_size: false,
+        }
+    }
+
+    pub fn recipe(self) -> Recipe {
+        Recipe {
+            extension: self.extension.len(),
+            payload: self.payload.len(),
+            computed: self.computed,
+            addresses: self.addresses,
+        }
+    }
+
+    /// Writes one argument, or notes that its field is to be computed.
+    pub fn apply<I: Input>(
+        &mut self,
+        field: &'static str,
+        argument: Argument<I>,
+        write: impl FnOnce(&mut Self, I::Value),
+    ) -> PyResult<()> {
+        let Argument::Given(input) = argument else {
+            return Ok(());
+        };
+        let value = input
+            .check()
+            .map_err(|problem| self.error(field, &problem))?;
+        match value {
+            Some(value) => {
+                self.computed.retain(|name| *name != field);
+                write(self, value);
+            }
+            None => self.compute(field),
+        }
+        Ok(())
+    }
+
+    pub fn compute(&mut self, field: &'static str) {
+        if !self.computes(field) {
+            self.computed.push(field);
+        }
+    }
+
+    pub fn computes(&self, field: &str) -> bool {
+        self.computed.contains(&field)
+    }
+
+    /// Asks for a checksum that covers these addresses.
+    pub fn use_addresses(
+        &mut self,
+        source: AddressInput<IpAddr>,
+        destination: AddressInput<IpAddr>,
+    ) -> PyResult<()> {
+        let kind = <IpAddr as Address>::KIND;
+        let invalid = |name| packet_error(format!("the {name} of the checksum must be {kind}"));
+        let source = source.0.ok_or_else(|| invalid("source"))?;
+        let destination = destination.0.ok_or_else(|| invalid("destination"))?;
+        if source.is_ipv4() != destination.is_ipv4() {
+            return Err(packet_error(
+                "the source and destination of the checksum must have the same IP version".into(),
+            ));
+        }
+        self.addresses = Some((source, destination));
+        self.compute("checksum");
+        // No IP packet can carry a larger one, so its checksum means nothing.
+        self.check_size = true;
+        Ok(())
+    }
+
+    pub fn addresses(&self) -> Option<(IpAddr, IpAddr)> {
+        self.addresses
+    }
+
+    pub fn put_extension(&mut self, bytes: Vec<u8>) {
+        self.extension = bytes;
+        self.check_size = true;
+    }
+
+    pub fn put_payload(&mut self, bytes: Vec<u8>) {
+        self.payload = bytes;
+        self.check_size = true;
+    }
+
+    pub fn extension_len(&self) -> usize {
+        self.extension.len()
+    }
+
+    pub fn payload_len(&self) -> usize {
+        self.payload.len()
+    }
+
+    pub fn header_len(&self) -> usize {
+        self.header.bytes().len() + self.extension.len()
+    }
+
+    /// Size of the packet without its trailer.
+    pub fn size(&self) -> usize {
+        self.header_len() + self.payload.len()
+    }
+
+    /// Fails when the packet is larger than `limit`.
+    pub fn check_size(&self, field: &str, limit: usize) -> PyResult<()> {
+        if self.check_size && self.size() > limit {
+            let problem = format!(
+                "is too large: {} would have {} bytes, the limit is {limit}",
+                self.packet,
+                self.size(),
+            );
+            return Err(self.error(field, &problem));
+        }
+        Ok(())
+    }
+
+    pub fn error(&self, field: &str, problem: &str) -> PyErr {
+        packet_error(format!("{}.{field} {problem}", self.packet))
+    }
+
+    pub fn join(&self) -> Vec<u8> {
+        [
+            self.header.bytes(),
+            &self.extension,
+            &self.payload,
+            &self.trailer,
+        ]
+        .concat()
+    }
+}
+
+/// An optional argument. Unlike `Option`, it does not accept None.
+pub enum Argument<T> {
+    Omitted,
+    Given(T),
+}
+
+pub fn omitted<T>() -> Argument<T> {
+    Argument::Omitted
+}
+
+impl<'a, 'py, T: FromPyObject<'a, 'py>> FromPyObject<'a, 'py> for Argument<T> {
+    type Error = T::Error;
+
+    const INPUT_TYPE: PyStaticExpr = T::INPUT_TYPE;
+
+    fn extract(object: Borrowed<'a, 'py, PyAny>) -> Result<Self, T::Error> {
+        T::extract(object).map(Self::Given)
+    }
+}
+
+/// An argument of the right type, whose value may still not fit its field.
+pub trait Input {
+    type Value;
+
+    /// The value, None if the field is to be computed, or what is wrong.
+    fn check(self) -> Result<Option<Self::Value>, String>;
+}
+
+/// `None` asks for a computed value.
+impl<T: Input> Input for Option<T> {
+    type Value = T::Value;
+
+    fn check(self) -> Result<Option<T::Value>, String> {
+        self.map_or(Ok(None), T::check)
+    }
+}
+
+impl Input for bool {
+    type Value = bool;
+
+    fn check(self) -> Result<Option<bool>, String> {
+        Ok(Some(self))
+    }
+}
+
+/// An unsigned number of `BITS` bits.
+pub struct UInt<T, const BITS: u32> {
+    /// None if it does not even fit 64 bits.
+    number: Option<u64>,
+    holder: PhantomData<T>,
+}
+
+impl<'py, T, const BITS: u32> FromPyObject<'_, 'py> for UInt<T, BITS> {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = <u64 as FromPyObject<'_, '_>>::INPUT_TYPE;
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        let number = match object.extract::<u64>() {
+            Ok(number) => Some(number),
+            Err(error) if error.is_instance_of::<PyOverflowError>(object.py()) => None,
+            Err(error) => return Err(error),
+        };
+        Ok(Self {
+            number,
+            holder: PhantomData,
+        })
+    }
+}
+
+impl<T: TryFrom<u64>, const BITS: u32> Input for UInt<T, BITS> {
+    type Value = T;
+
+    fn check(self) -> Result<Option<T>, String> {
+        let limit = (1 << BITS) - 1;
+        self.number
+            .filter(|number| *number <= limit)
+            .and_then(|number| T::try_from(number).ok())
+            .map(Some)
+            .ok_or_else(|| format!("must be between 0 and {limit}"))
+    }
+}
+
+/// An address type that arguments accept as an object or as text.
+pub trait Address: Sized {
+    const KIND: &str;
+    const TYPE: PyStaticExpr;
+
+    fn from_text(text: &str) -> Option<Self>;
+    fn from_object(object: Borrowed<'_, '_, PyAny>) -> Option<Self>;
+}
+
+impl Address for MACAddress {
+    const KIND: &str = "a MAC address like 02:00:00:00:00:01";
+    const TYPE: PyStaticExpr = MACAddress::TYPE_HINT;
+
+    fn from_text(text: &str) -> Option<Self> {
+        Self::parse(text)
+    }
+
+    fn from_object(object: Borrowed<'_, '_, PyAny>) -> Option<Self> {
+        object.cast::<Self>().ok().map(|address| *address.get())
+    }
+}
+
+impl Address for Ipv4Addr {
+    const KIND: &str = "an IPv4 address";
+    const TYPE: PyStaticExpr = <Self as IntoPyObject<'static>>::OUTPUT_TYPE;
+
+    fn from_text(text: &str) -> Option<Self> {
+        text.parse().ok()
+    }
+
+    fn from_object(object: Borrowed<'_, '_, PyAny>) -> Option<Self> {
+        packed::<[u8; 4]>(object).map(Self::from)
+    }
+}
+
+impl Address for IpAddr {
+    const KIND: &str = "an IP address";
+    const TYPE: PyStaticExpr = <Self as IntoPyObject<'static>>::OUTPUT_TYPE;
+
+    fn from_text(text: &str) -> Option<Self> {
+        text.parse().ok()
+    }
+
+    fn from_object(object: Borrowed<'_, '_, PyAny>) -> Option<Self> {
+        packed::<[u8; 4]>(object)
+            .map(Self::from)
+            .or_else(|| packed::<[u8; 16]>(object).map(Self::from))
+    }
+}
+
+/// The bytes of an address object from the `ipaddress` module.
+fn packed<T: for<'py> FromPyObjectOwned<'py>>(object: Borrowed<'_, '_, PyAny>) -> Option<T> {
+    object.getattr("packed").ok()?.extract().ok()
+}
+
+/// An address argument. Holds None if the text is not an address.
+pub struct AddressInput<T>(Option<T>);
+
+impl<'py, T: Address> FromPyObject<'_, 'py> for AddressInput<T> {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = type_hint_union!(&T::TYPE, &PyString::TYPE_HINT);
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        if let Ok(text) = object.cast::<PyString>() {
+            return Ok(Self(T::from_text(&text.to_cow()?)));
+        }
+        match T::from_object(object) {
+            Some(address) => Ok(Self(Some(address))),
+            None => Err(PyTypeError::new_err(format!(
+                "expected {} or its text, got {}",
+                T::KIND,
+                object.get_type().name()?,
+            ))),
+        }
+    }
+}
+
+impl<T: Address> Input for AddressInput<T> {
+    type Value = T;
+
+    fn check(self) -> Result<Option<T>, String> {
+        self.0
+            .map(Some)
+            .ok_or_else(|| format!("must be {}", T::KIND))
+    }
+}
+
+/// Payload bytes: a byte buffer, a packet, or another object with `__bytes__`.
+pub struct PayloadInput(Vec<u8>);
+
+impl<'py> FromPyObject<'_, 'py> for PayloadInput {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = type_hint_union!(
+        &<ByteInput as FromPyObject<'_, '_>>::INPUT_TYPE,
+        &type_hint_identifier!("typing", "SupportsBytes")
+    );
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        let error = match ByteInput::extract(object) {
+            Ok(bytes) => return Ok(Self(bytes.0.into_vec())),
+            Err(error) => error,
+        };
+        if !object.hasattr("__bytes__")? {
+            return Err(error);
+        }
+        let bytes = object.call_method0("__bytes__")?;
+        Ok(Self(bytes.cast::<PyBytes>()?.as_bytes().to_vec()))
+    }
+}
+
+impl Input for PayloadInput {
+    type Value = Vec<u8>;
+
+    fn check(self) -> Result<Option<Vec<u8>>, String> {
+        Ok(Some(self.0))
+    }
+}
+
+/// A packet type that is an option inside another header.
+pub trait HeaderOption {
+    fn data(&self) -> &[u8];
+}
+
+/// Header options, joined and padded to the 4-byte units that headers use.
+pub struct OptionsInput<T> {
+    bytes: Vec<u8>,
+    item: PhantomData<T>,
+}
+
+impl<'py, T: HeaderOption + PyClass<Frozen = True> + Sync> FromPyObject<'_, 'py>
+    for OptionsInput<T>
+{
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = type_hint_subscript!(
+        type_hint_identifier!("collections.abc", "Sequence"),
+        T::TYPE_HINT
+    );
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        let mut bytes = Vec::new();
+        for option in object.extract::<Vec<Bound<'py, PyAny>>>()? {
+            bytes.extend_from_slice(option.cast::<T>()?.get().data());
+        }
+        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        Ok(Self {
+            bytes,
+            item: PhantomData,
+        })
+    }
+}
+
+impl<T> Input for OptionsInput<T> {
+    type Value = Vec<u8>;
+
+    fn check(self) -> Result<Option<Vec<u8>>, String> {
+        // IPv4 and TCP count the header in 4-bit units of 4 bytes.
+        const LIMIT: usize = 15 * 4 - 20;
+        if self.bytes.len() > LIMIT {
+            return Err(format!(
+                "take {} bytes, the limit is {LIMIT}",
+                self.bytes.len()
+            ));
+        }
+        Ok(Some(self.bytes))
+    }
+}
+
+/// Finishes an IPv4 or TCP option. Both have the same layout: a number, then
+/// a length and data unless the number stands for a 1-byte option.
+pub fn finish_option<H: Header>(draft: &mut Draft<H>, one_byte: bool) -> PyResult<Vec<u8>> {
+    draft.check_size("data", u8::MAX.into())?;
+    if one_byte {
+        if draft.computes("length") {
+            draft.put_extension(Vec::new());
+        }
+        for (field, size) in [
+            ("length", draft.extension_len()),
+            ("data", draft.payload_len()),
+        ] {
+            if size > 0 {
+                return Err(draft.error(field, "does not exist in a 1-byte option"));
+            }
+        }
+    } else if draft.computes("length") {
+        let size = 2 + draft.payload_len();
+        let length = u8::try_from(size).map_err(|_| draft.error("data", "is too large"))?;
+        draft.put_extension(vec![length]);
+    }
+    Ok(draft.join())
+}

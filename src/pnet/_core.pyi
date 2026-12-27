@@ -4,9 +4,9 @@ The compiled core of py-pnet. Import from `pnet.packet` instead.
 """
 
 from _typeshed import SupportsGetItem
-from collections.abc import Buffer
-from ipaddress import IPv4Address
-from typing import SupportsIndex, final
+from collections.abc import Buffer, Sequence
+from ipaddress import IPv4Address, IPv6Address
+from typing import SupportsBytes, SupportsIndex, final
 from typing_extensions import disjoint_base
 
 __all__ = ["Ethernet", "IPv4", "IPv4Option", "MACAddress", "PacketError", "TCP", "TCPOption"]
@@ -17,7 +17,15 @@ class Ethernet:
     An Ethernet frame.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, destination: MACAddress | str, source: MACAddress | str, ethertype: SupportsIndex, payload: Buffer | SupportsBytes = ...) -> Ethernet:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
     def __repr__(self, /) -> str: ...
     @property
     def destination(self, /) -> MACAddress:
@@ -39,6 +47,13 @@ class Ethernet:
         """
         Everything after the header, including any padding.
         """
+    def replace(self, /, *, destination: MACAddress | str = ..., source: MACAddress | str = ..., ethertype: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> Ethernet:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
     @property
     def source(self, /) -> MACAddress:
         """
@@ -51,7 +66,15 @@ class IPv4:
     An IPv4 packet.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, version: SupportsIndex = ..., header_length: SupportsIndex | None = ..., dscp: SupportsIndex = ..., ecn: SupportsIndex = ..., total_length: SupportsIndex | None = ..., identification: SupportsIndex = ..., flags: SupportsIndex = ..., fragment_offset: SupportsIndex = ..., ttl: SupportsIndex = ..., next_level_protocol: SupportsIndex, checksum: SupportsIndex | None = ..., source: IPv4Address | str, destination: IPv4Address | str, options: Sequence[IPv4Option] = ..., payload: Buffer | SupportsBytes = ...) -> IPv4:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
     def __repr__(self, /) -> str: ...
     @property
     def checksum(self, /) -> int:
@@ -101,7 +124,7 @@ class IPv4:
     @property
     def options(self, /) -> tuple[IPv4Option, ...]:
         """
-        Header options, in order.
+        Header options, in order. Building pads them to 4 bytes with zeros.
         """
     @staticmethod
     def parse(data: Buffer, /) -> IPv4:
@@ -112,6 +135,13 @@ class IPv4:
     def payload(self, /) -> bytes:
         """
         The bytes after the header, up to `total_length`.
+        """
+    def replace(self, /, *, version: SupportsIndex = ..., header_length: SupportsIndex | None = ..., dscp: SupportsIndex = ..., ecn: SupportsIndex = ..., total_length: SupportsIndex | None = ..., identification: SupportsIndex = ..., flags: SupportsIndex = ..., fragment_offset: SupportsIndex = ..., ttl: SupportsIndex = ..., next_level_protocol: SupportsIndex = ..., checksum: SupportsIndex | None = ..., source: IPv4Address | str = ..., destination: IPv4Address | str = ..., options: Sequence[IPv4Option] = ..., payload: Buffer | SupportsBytes = ...) -> IPv4:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
         """
     @property
     def source(self, /) -> IPv4Address:
@@ -126,12 +156,12 @@ class IPv4:
     @property
     def ttl(self, /) -> int:
         """
-        Time to live.
+        Time to live, 64 by default.
         """
     @property
     def version(self, /) -> int:
         """
-        IP version, 4 in a valid packet.
+        IP version, 4 in a valid packet and by default.
         """
 
 @final
@@ -140,7 +170,15 @@ class IPv4Option:
     One option of an IPv4 header.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, copied: bool = ..., class_: SupportsIndex = ..., number: SupportsIndex, length: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> IPv4Option:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
     def __repr__(self, /) -> str: ...
     @property
     def class_(self, /) -> int:
@@ -172,6 +210,13 @@ class IPv4Option:
         """
         Parse a packet from bytes. The packet keeps its own copy.
         """
+    def replace(self, /, *, copied: bool = ..., class_: SupportsIndex = ..., number: SupportsIndex = ..., length: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> IPv4Option:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
 
 @final
 class MACAddress:
@@ -196,7 +241,7 @@ class MACAddress:
 @disjoint_base
 class PacketError(ValueError):
     """
-    The bytes of a packet cannot be decoded.
+    A packet cannot be decoded, or cannot be built from the given values.
     """
     def __new__(cls, /, *_args: "object") -> PacketError: ...
 
@@ -204,9 +249,20 @@ class PacketError(ValueError):
 class TCP:
     """
     A TCP segment.
+
+    The checksum covers the IP addresses, so building leaves it at zero.
+    Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, source: SupportsIndex, destination: SupportsIndex, sequence: SupportsIndex = ..., acknowledgement: SupportsIndex = ..., data_offset: SupportsIndex | None = ..., reserved: SupportsIndex = ..., flags: SupportsIndex = ..., window: SupportsIndex = ..., checksum: SupportsIndex | None = ..., urgent_ptr: SupportsIndex = ..., options: Sequence[TCPOption] = ..., payload: Buffer | SupportsBytes = ...) -> TCP:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
     def __repr__(self, /) -> str: ...
     @property
     def acknowledgement(self, /) -> int:
@@ -236,7 +292,7 @@ class TCP:
     @property
     def options(self, /) -> tuple[TCPOption, ...]:
         """
-        Header options, in order.
+        Header options, in order. Building pads them to 4 bytes with zeros.
         """
     @staticmethod
     def parse(data: Buffer, /) -> TCP:
@@ -247,6 +303,13 @@ class TCP:
     def payload(self, /) -> bytes:
         """
         The bytes after the header.
+        """
+    def replace(self, /, *, source: SupportsIndex = ..., destination: SupportsIndex = ..., sequence: SupportsIndex = ..., acknowledgement: SupportsIndex = ..., data_offset: SupportsIndex | None = ..., reserved: SupportsIndex = ..., flags: SupportsIndex = ..., window: SupportsIndex = ..., checksum: SupportsIndex | None = ..., urgent_ptr: SupportsIndex = ..., options: Sequence[TCPOption] = ..., payload: Buffer | SupportsBytes = ...) -> TCP:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
         """
     @property
     def reserved(self, /) -> int:
@@ -273,6 +336,12 @@ class TCP:
         """
         Receive window.
         """
+    def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> TCP:
+        """
+        Return a copy with the checksum for these IP addresses.
+
+        `replace` on the copy computes it again for the same addresses.
+        """
 
 @final
 class TCPOption:
@@ -280,7 +349,15 @@ class TCPOption:
     One option of a TCP header.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, number: SupportsIndex, length: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> TCPOption:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
     def __repr__(self, /) -> str: ...
     @property
     def data(self, /) -> bytes:
@@ -301,4 +378,11 @@ class TCPOption:
     def parse(data: Buffer, /) -> TCPOption:
         """
         Parse a packet from bytes. The packet keeps its own copy.
+        """
+    def replace(self, /, *, number: SupportsIndex = ..., length: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> TCPOption:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
         """

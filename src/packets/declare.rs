@@ -60,23 +60,51 @@ where
 
 /// Declares a packet class on top of a pnet packet view.
 ///
-/// Each field names its Python type and how to read it from the view. The
-/// class owns a copy of its bytes and decodes a field when it is read.
+/// Each field names its Python type and how to read it from the view, then the
+/// type of its argument and how to write it to a draft. An `(omitted)` field
+/// may be left out when building. The class owns a copy of its bytes and
+/// decodes a field when it is read. `Build` holds what fields cannot express.
 macro_rules! packet {
     (
         $(#[$class_meta:meta])*
-        $name:ident($view:ident) {
+        $name:ident($view:ident, $header:ident $(, $with_checksum:ident)?) {
             $(
                 $(#[$field_meta:meta])*
-                $field:ident: $type:ty = $read:expr;
+                $field:ident $(($omitted:ident))?: $type:ty = $read:expr,
+                    $input:ty => $write:expr;
             )+
         }
     ) => {
         $(#[$class_meta])*
         #[allow(clippy::upper_case_acronyms)]
-        #[pyo3::pyclass(frozen, module = "pnet.packet")]
+        #[pyo3::pyclass(frozen, eq, hash, module = "pnet.packet")]
         pub struct $name {
             data: Box<[u8]>,
+            /// None for a parsed packet.
+            recipe: Option<$crate::packets::build::Recipe>,
+        }
+
+        /// Only the bytes count, not how the packet came to be.
+        impl PartialEq for $name {
+            fn eq(&self, other: &Self) -> bool {
+                self.data == other.data
+            }
+        }
+
+        impl std::hash::Hash for $name {
+            fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+                self.data.hash(state);
+            }
+        }
+
+        impl $crate::packets::build::Header for $header<'static> {
+            fn owned(bytes: Vec<u8>) -> Self {
+                $header::owned(bytes).expect("the size was checked")
+            }
+
+            fn bytes(&self) -> &[u8] {
+                pnet::packet::Packet::packet(self)
+            }
         }
 
         impl $name {
@@ -90,7 +118,7 @@ macro_rules! packet {
                         data.len(),
                     )));
                 }
-                Ok(Self { data })
+                Ok(Self { data, recipe: None })
             }
 
             fn read<T>(&self, field: &str, read: impl FnOnce(&$view<'_>) -> T) -> pyo3::PyResult<T> {
@@ -98,10 +126,88 @@ macro_rules! packet {
                     read(&$view::new(&self.data).expect("the size was checked"))
                 })
             }
+
+            /// Changes a copy of `original`, or a new packet if there is none.
+            fn draft(
+                original: Option<&Self>,
+                change: impl FnOnce(
+                    &mut $crate::packets::build::Draft<$header<'static>>,
+                ) -> pyo3::PyResult<()>,
+            ) -> pyo3::PyResult<Self> {
+                use $crate::packets::build::{Build, Draft, Recipe};
+                let header_size = $view::minimum_packet_size();
+                $crate::support::guard::contain(|| {
+                    let mut draft = match original {
+                        Some(Self { data, recipe: Some(recipe) }) => {
+                            Draft::split(stringify!($name), data, header_size, recipe)
+                        }
+                        Some(Self { data, recipe: None }) => {
+                            let view = $view::new(data).expect("the size was checked");
+                            let payload = pnet::packet::Packet::payload(&view).len();
+                            let recipe = Recipe::parsed(Self::extension_size(data), payload);
+                            Draft::split(stringify!($name), data, header_size, &recipe)
+                        }
+                        None => {
+                            let mut draft = Draft::new(stringify!($name), header_size);
+                            Self::defaults(&mut draft);
+                            draft
+                        }
+                    };
+                    change(&mut draft)?;
+                    let data = Self::finish(&mut draft)?.into_boxed_slice();
+                    Ok(Self { data, recipe: Some(draft.recipe()) })
+                })
+                .unwrap_or_else(|_| {
+                    Err($crate::support::errors::packet_error(format!(
+                        "{} cannot be built",
+                        stringify!($name)
+                    )))
+                })
+            }
         }
 
         #[pyo3::pymethods]
+        #[allow(clippy::too_many_arguments)]
         impl $name {
+            /// Build a packet. Omitted lengths are computed, and checksums where
+            /// the packet alone is enough.
+            #[new]
+            #[pyo3(signature = (*, $($field $(= $crate::packets::build::$omitted())?),+))]
+            fn new($($field: $crate::packets::build::Argument<$input>),+) -> pyo3::PyResult<Self> {
+                Self::draft(None, |draft| {
+                    $(draft.apply(stringify!($field), $field, $write)?;)+
+                    Ok(())
+                })
+            }
+
+            /// Return a copy with the named fields changed.
+            ///
+            /// Lengths and checksums that you never passed are computed again.
+            /// Pass None to compute one that you passed or parsed.
+            #[pyo3(signature = (*, $($field = $crate::packets::build::omitted()),+))]
+            fn replace(
+                &self,
+                $($field: $crate::packets::build::Argument<$input>),+
+            ) -> pyo3::PyResult<Self> {
+                Self::draft(Some(self), |draft| {
+                    $(draft.apply(stringify!($field), $field, $write)?;)+
+                    Ok(())
+                })
+            }
+
+            $(
+                /// Return a copy with the checksum for these IP addresses.
+                ///
+                /// `replace` on the copy computes it again for the same addresses.
+                fn $with_checksum(
+                    &self,
+                    source: $crate::packets::build::AddressInput<std::net::IpAddr>,
+                    destination: $crate::packets::build::AddressInput<std::net::IpAddr>,
+                ) -> pyo3::PyResult<Self> {
+                    Self::draft(Some(self), |draft| draft.use_addresses(source, destination))
+                }
+            )?
+
             /// Parse a packet from bytes. The packet keeps its own copy.
             #[staticmethod]
             #[pyo3(signature = (data, /))]

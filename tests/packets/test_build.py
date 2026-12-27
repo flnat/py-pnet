@@ -1,0 +1,555 @@
+import random
+from collections.abc import Callable
+from ipaddress import IPv4Address, IPv6Address
+from typing import Any
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from scapy.layers.inet import IP, IPOption
+from scapy.layers.inet import TCP as ScapyTCP
+from scapy.layers.inet6 import IPv6 as ScapyIPv6
+from scapy.layers.l2 import Ether
+
+from pnet.packet import (
+    TCP,
+    Ethernet,
+    EtherType,
+    IPProtocol,
+    IPv4,
+    IPv4Flags,
+    IPv4Option,
+    IPv4OptionNumber,
+    MACAddress,
+    PacketError,
+    TCPFlags,
+    TCPOption,
+    TCPOptionNumber,
+)
+from tests.packets.frames import (
+    FRAME,
+    IPV4_HEADER,
+    PACKET,
+    PAYLOAD,
+    SEGMENT,
+    TCP_HEADER,
+)
+from tests.packets.test_parse import FIELDS, hostile
+
+type Packet = Ethernet | IPv4 | IPv4Option | TCP | TCPOption
+
+SOURCE, DESTINATION = "192.0.2.1", "198.51.100.7"
+CLASSES: list[Any] = [Ethernet, IPv4, IPv4Option, TCP, TCPOption]
+BUILD: dict[Any, dict[str, Any]] = {
+    Ethernet: {
+        "destination": "02:00:00:00:00:02",
+        "source": "02:00:00:00:00:01",
+        "ethertype": 0x800,
+    },
+    IPv4: {"source": SOURCE, "destination": DESTINATION, "next_level_protocol": 6},
+    IPv4Option: {"number": 20},
+    TCP: {"source": 50000, "destination": 443},
+    TCPOption: {"number": 2},
+}
+
+
+def tcp(**fields: Any) -> TCP:
+    return TCP(**(BUILD[TCP] | fields))
+
+
+def ipv4(**fields: Any) -> IPv4:
+    return IPv4(**(BUILD[IPv4] | fields))
+
+
+def values(packet: Packet) -> dict[str, Any]:
+    return {name: getattr(packet, name) for name in FIELDS[type(packet).__name__]}
+
+
+# Building
+
+
+def test_builds_the_hand_assembled_frame() -> None:
+    segment = TCP(
+        source=50000,
+        destination=443,
+        sequence=0x11223344,
+        acknowledgement=0x55667788,
+        flags=TCPFlags.SYN | TCPFlags.ACK,
+        window=0xFFFE,
+        checksum=0xABCD,
+        urgent_ptr=7,
+        options=[
+            TCPOption(number=TCPOptionNumber.MSS, data=b"\x05\xb4"),
+            TCPOption(number=TCPOptionNumber.NOP),
+            TCPOption(number=TCPOptionNumber.WSCALE, data=b"\x07"),
+            TCPOption(number=TCPOptionNumber.NOP),
+            TCPOption(number=TCPOptionNumber.NOP),
+            TCPOption(number=TCPOptionNumber.TIMESTAMPS, data=b"\0\0\0\1\0\0\0\2"),
+        ],
+        payload=PAYLOAD,
+    )
+    packet = IPv4(
+        dscp=46,
+        ecn=1,
+        identification=0x1C46,
+        flags=IPv4Flags.DONT_FRAGMENT,
+        next_level_protocol=IPProtocol.TCP,
+        source="192.168.1.10",
+        destination=IPv4Address("93.184.216.34"),
+        options=[IPv4Option(copied=True, number=IPv4OptionNumber.RTRALT, data=b"\0\0")],
+        payload=segment,
+    )
+    frame = Ethernet(
+        destination=MACAddress("00:1b:44:11:3a:b7"),
+        source="3c:52:82:aa:bb:cc",
+        ethertype=EtherType.IPV4,
+        payload=packet,
+    )
+
+    assert bytes(frame) == FRAME
+
+
+def test_omitted_fields_get_the_documented_defaults() -> None:
+    assert values(ipv4()) == {
+        "version": 4, "header_length": 5, "dscp": 0, "ecn": 0, "total_length": 20,
+        "identification": 0, "flags": 0, "fragment_offset": 0, "ttl": 64,
+        "next_level_protocol": 6, "checksum": 0x8EA8,
+        "source": IPv4Address(SOURCE), "destination": IPv4Address(DESTINATION),
+        "options": (), "payload": b"",
+    }  # fmt: skip
+    assert values(tcp()) == {
+        "source": 50000, "destination": 443, "sequence": 0, "acknowledgement": 0,
+        "data_offset": 5, "reserved": 0, "flags": 0, "window": 0, "checksum": 0,
+        "urgent_ptr": 0, "options": (), "payload": b"",
+    }  # fmt: skip
+    assert Ethernet(**BUILD[Ethernet]).payload == b""
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+def test_required_fields_are_required(cls: Any) -> None:
+    for name in BUILD[cls]:
+        with pytest.raises(TypeError, match=name):
+            cls(**{key: value for key, value in BUILD[cls].items() if key != name})
+
+
+def test_options_are_padded_to_whole_words() -> None:
+    segment = tcp(options=[TCPOption(number=TCPOptionNumber.WSCALE, data=b"\x07")])
+
+    assert bytes(segment)[20:] == b"\x03\x03\x07\x00"
+    assert segment.data_offset == 6
+
+
+def test_a_thousand_random_frames_match_scapy() -> None:
+    rng = random.Random(2)
+    for _ in range(1000):
+        mss, payload = rng.randrange(1 << 16), rng.randbytes(rng.randrange(60))
+        with_options = rng.random() < 0.5
+        source = str(IPv4Address(rng.getrandbits(32)))
+        destination = str(IPv4Address(rng.getrandbits(32)))
+        ip = {
+            "ttl": rng.getrandbits(8), "identification": rng.getrandbits(16),
+            "flags": rng.getrandbits(3), "fragment_offset": rng.getrandbits(13),
+            "dscp": rng.getrandbits(6), "ecn": rng.getrandbits(2),
+        }  # fmt: skip
+        segment = {
+            "source": rng.getrandbits(16), "destination": rng.getrandbits(16),
+            "sequence": rng.getrandbits(32), "acknowledgement": rng.getrandbits(32),
+            "flags": rng.getrandbits(8), "window": rng.getrandbits(16),
+            "urgent_ptr": rng.getrandbits(16), "reserved": rng.getrandbits(4),
+        }  # fmt: skip
+
+        built = Ethernet(
+            **BUILD[Ethernet],
+            payload=IPv4(
+                **ip,
+                next_level_protocol=IPProtocol.TCP,
+                source=source,
+                destination=destination,
+                options=[IPv4Option(copied=True, number=20, data=b"\0\0")]
+                * with_options,
+                payload=TCP(
+                    **segment,
+                    options=[TCPOption(number=2, data=mss.to_bytes(2))] * with_options,
+                    payload=payload,
+                ).with_checksum(source, destination),
+            ),
+        )
+        expected = (
+            Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02")
+            / IP(
+                src=source, dst=destination, ttl=ip["ttl"], id=ip["identification"],
+                flags=ip["flags"], frag=ip["fragment_offset"],
+                tos=ip["dscp"] << 2 | ip["ecn"], proto=6,
+                options=[IPOption(b"\x94\x04\0\0")] * with_options,
+            )
+            / ScapyTCP(
+                sport=segment["source"], dport=segment["destination"],
+                seq=segment["sequence"], ack=segment["acknowledgement"],
+                flags=(segment["reserved"] & 1) << 8 | segment["flags"],
+                reserved=segment["reserved"] >> 1,
+                window=segment["window"], urgptr=segment["urgent_ptr"],
+                options=[("MSS", mss)] * with_options,
+            )
+            / payload
+        )  # fmt: skip
+
+        assert bytes(built).hex() == bytes(expected).hex()
+
+
+def test_tcp_checksum_over_ipv6_matches_scapy() -> None:
+    expected = (
+        ScapyIPv6(src="2001:db8::1", dst="2001:db8::2")
+        / ScapyTCP(sport=50000, dport=443, flags=0, window=0)
+        / b"odd"
+    )
+    segment = tcp(payload=b"odd").with_checksum(
+        "2001:db8::1", IPv6Address("2001:db8::2")
+    )
+
+    assert bytes(segment) == bytes(expected)[40:]
+
+
+def test_payload_may_be_a_buffer_or_a_packet() -> None:
+    inner = tcp(payload=b"x")
+
+    for payload in (
+        bytes(inner),
+        bytearray(bytes(inner)),
+        memoryview(bytes(inner)),
+        inner,
+    ):
+        assert ipv4(payload=payload).payload == bytes(inner)
+
+
+def test_keeps_its_own_copy_of_the_payload() -> None:
+    buffer = bytearray(b"hello")
+    segment = tcp(payload=buffer)
+    buffer[:] = b"XXXXX"
+
+    assert segment.payload == b"hello"
+
+
+# The caller wins
+
+
+def test_passed_lengths_and_checksums_are_kept() -> None:
+    packet = ipv4(header_length=7, total_length=9, checksum=0x1234, payload=b"hello")
+    segment = tcp(data_offset=3, checksum=0x1234, payload=b"hello")
+
+    assert (packet.header_length, packet.total_length, packet.checksum) == (
+        7,
+        9,
+        0x1234,
+    )
+    assert (segment.data_offset, segment.checksum) == (3, 0x1234)
+    assert bytes(packet)[20:] == bytes(segment)[20:] == b"hello"
+    assert bytes(TCPOption(number=2, length=9, data=b"ab")) == b"\x02\x09ab"
+
+
+def test_none_computes_a_length_or_checksum() -> None:
+    assert ipv4(total_length=None, checksum=None) == ipv4()
+    wrong = ipv4(total_length=9, checksum=0x1234, payload=b"hello")
+
+    assert wrong.replace(total_length=None, checksum=None) == ipv4(payload=b"hello")
+
+
+# Errors
+
+RANGES = [
+    (Ethernet, "ethertype", 16), (IPv4, "version", 4), (IPv4, "header_length", 4),
+    (IPv4, "dscp", 6), (IPv4, "ecn", 2), (IPv4, "total_length", 16),
+    (IPv4, "identification", 16), (IPv4, "flags", 3), (IPv4, "fragment_offset", 13),
+    (IPv4, "ttl", 8), (IPv4, "next_level_protocol", 8), (IPv4, "checksum", 16),
+    (IPv4Option, "class_", 2), (IPv4Option, "number", 5), (IPv4Option, "length", 8),
+    (TCP, "source", 16), (TCP, "destination", 16), (TCP, "sequence", 32),
+    (TCP, "acknowledgement", 32), (TCP, "data_offset", 4), (TCP, "reserved", 4),
+    (TCP, "flags", 8), (TCP, "window", 16), (TCP, "checksum", 16),
+    (TCP, "urgent_ptr", 16), (TCPOption, "number", 8), (TCPOption, "length", 8),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("cls", "field", "bits"), RANGES)
+def test_numbers_must_fit_their_field(cls: Any, field: str, bits: int) -> None:
+    largest = (1 << bits) - 1
+    assert getattr(cls(**(BUILD[cls] | {field: largest})), field) == largest
+
+    for value in (largest + 1, -1, 1 << 200):
+        with pytest.raises(PacketError, match=rf"{cls.__name__}\.{field} "):
+            cls(**(BUILD[cls] | {field: value}))
+        with pytest.raises(PacketError, match=rf"{cls.__name__}\.{field} "):
+            cls(**BUILD[cls]).replace(**{field: value})
+
+
+@pytest.mark.parametrize(
+    ("build", "field"),
+    [
+        (lambda: ipv4(payload=bytes(65516)), "IPv4.payload"),
+        (lambda: tcp(payload=bytes(65516)), "TCP.payload"),
+        (lambda: tcp().replace(payload=bytes(65516)), "TCP.payload"),
+        (lambda: TCPOption(number=2, data=bytes(254)), "TCPOption.data"),
+        (lambda: tcp(options=[TCPOption(number=1)] * 41), "TCP.options"),
+        (lambda: ipv4(options=[IPv4Option(number=1)] * 41), "IPv4.options"),
+        (lambda: TCPOption(number=1, data=b"x"), "TCPOption.data"),
+        (lambda: TCPOption(number=0, length=2), "TCPOption.length"),
+        (lambda: IPv4Option(number=1, data=b"x"), "IPv4Option.data"),
+        (lambda: ipv4(source="192.0.2.256"), "IPv4.source"),
+        (lambda: ipv4(source="::1"), "IPv4.source"),
+        (
+            lambda: Ethernet(destination="z", source="z", ethertype=0),
+            "Ethernet.destination",
+        ),
+    ],
+)
+def test_values_that_do_not_fit_name_the_field(
+    build: Callable[[], Packet], field: str
+) -> None:
+    with pytest.raises(PacketError, match=rf"^{field} "):
+        build()
+
+
+def test_the_largest_packets_fit() -> None:
+    assert ipv4(payload=bytes(65515)).total_length == 65535
+    assert TCPOption(number=2, data=bytes(253)).length == 255
+    assert tcp(options=[TCPOption(number=1)] * 40).data_offset == 15
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+def test_wrong_types_and_names_are_type_errors(cls: Any) -> None:
+    packet = cls(**BUILD[cls])
+    for field in FIELDS[cls.__name__]:
+        wrong: list[object] = [object(), 1.5]
+        if field not in ("source", "destination") or cls is TCP:
+            wrong.append("5")
+        if field not in (
+            "header_length",
+            "total_length",
+            "data_offset",
+            "length",
+            "checksum",
+        ):
+            wrong.append(None)
+        for value in wrong:
+            with pytest.raises(TypeError):
+                cls(**(BUILD[cls] | {field: value}))
+            with pytest.raises(TypeError):
+                packet.replace(**{field: value})
+    with pytest.raises(TypeError, match="misspelled"):
+        cls(**BUILD[cls], misspelled=1)
+    with pytest.raises(TypeError, match="misspelled"):
+        packet.replace(misspelled=1)
+    with pytest.raises(TypeError):
+        cls(1)
+
+
+def test_options_and_addresses_of_another_protocol_are_type_errors() -> None:
+    with pytest.raises(TypeError):
+        tcp(options=[IPv4Option(number=1)])
+    with pytest.raises(TypeError):
+        ipv4(source=IPv6Address("::1"))
+
+
+def test_checksum_addresses_must_be_valid_and_match() -> None:
+    with pytest.raises(PacketError, match="source"):
+        tcp().with_checksum("nowhere", DESTINATION)
+    with pytest.raises(PacketError, match="same IP version"):
+        tcp().with_checksum(SOURCE, "::1")
+    with pytest.raises(TypeError):
+        tcp().with_checksum(1, 2)  # type: ignore[arg-type]
+
+
+def test_a_segment_too_large_for_ip_gets_no_checksum() -> None:
+    segment = TCP.parse(bytes(65536))
+
+    assert segment.replace(source=1).source == 1
+    with pytest.raises(PacketError, match=r"TCP\.payload is too large"):
+        segment.with_checksum(SOURCE, DESTINATION)
+
+
+# Editing
+
+
+def test_replace_recomputes_what_was_never_passed() -> None:
+    packet = ipv4(payload=b"hello")
+    before = bytes(packet)
+    longer = packet.replace(payload=b"hello world!", ttl=3)
+
+    assert longer == ipv4(payload=b"hello world!", ttl=3)
+    assert longer.total_length == 32
+    assert bytes(longer) == bytes(
+        IP(src=SOURCE, dst=DESTINATION, id=0, ttl=3, proto=6) / b"hello world!"
+    )
+    assert bytes(packet) == before
+
+
+def test_replace_keeps_what_was_passed() -> None:
+    packet = ipv4(total_length=9, checksum=0x1234).replace(payload=b"hello")
+    assert (packet.total_length, packet.checksum) == (9, 0x1234)
+
+    packet = ipv4().replace(checksum=0x1234).replace(ttl=1)
+    assert packet.checksum == 0x1234
+
+
+def test_replace_with_a_wrong_length_keeps_the_other_parts() -> None:
+    option = IPv4Option(copied=True, number=20, data=b"\0\0")
+    packet = ipv4(header_length=5, total_length=5, options=[option], payload=b"abc")
+
+    assert bytes(packet.replace(payload=b"xy"))[20:] == bytes(option) + b"xy"
+    assert bytes(packet.replace(options=[]))[20:] == b"abc"
+
+
+@pytest.mark.parametrize(
+    ("change", "start", "new"),
+    [
+        ({"ttl": 1}, 8, b"\x01"),
+        ({"ecn": 2}, 1, b"\xba"),
+        ({"flags": 1}, 6, b"\x20"),
+        ({"fragment_offset": 0x1FFF}, 6, b"\x5f\xff"),
+        ({"source": "1.2.3.4"}, 12, b"\1\2\3\4"),
+        ({"total_length": 1}, 2, b"\0\1"),
+    ],
+)
+def test_replace_on_a_parsed_packet_changes_only_the_named_field(
+    change: dict[str, Any], start: int, new: bytes
+) -> None:
+    padded = PACKET + b"padding"
+    expected = padded[:start] + new + padded[start + len(new) :]
+
+    assert bytes(IPv4.parse(padded).replace(**change)) == expected
+
+
+def test_replace_swaps_the_parts_of_a_parsed_packet() -> None:
+    packet = IPv4.parse(PACKET + b"padding")
+
+    assert bytes(packet.replace(payload=b"new")) == IPV4_HEADER + b"new" + b"padding"
+    assert bytes(packet.replace(options=[])) == IPV4_HEADER[:20] + SEGMENT + b"padding"
+    assert bytes(TCP.parse(SEGMENT).replace(payload=b"")) == TCP_HEADER
+
+
+def test_replace_can_change_the_kind_of_a_parsed_option() -> None:
+    nop = TCPOption.parse(b"\x01")
+    assert bytes(nop.replace(number=2, data=b"ab")) == b"\x02\x04ab"
+    mss = TCPOption.parse(b"\x02\x04ab")
+    assert bytes(mss.replace(number=1, length=None, data=b"")) == b"\x01"
+    assert bytes(mss.replace(data=b"abc")) == b"\x02\x04abc"
+    assert bytes(mss.replace(data=b"abc", length=None)) == b"\x02\x05abc"
+
+
+def test_replace_after_with_checksum_uses_the_same_addresses() -> None:
+    def expected(payload: bytes) -> int:
+        ip = IP(src=SOURCE, dst=DESTINATION)
+        segment = ScapyTCP(sport=50000, dport=443, flags=0, window=0)
+        return int(IP(bytes(ip / segment / payload))[ScapyTCP].chksum)
+
+    assert tcp(payload=b"one").checksum == 0
+    assert tcp().replace(payload=b"one").checksum == 0
+    segment = tcp(payload=b"one").with_checksum(SOURCE, DESTINATION)
+    assert segment.checksum == expected(b"one")
+    assert segment.replace(payload=b"three").checksum == expected(b"three")
+    assert segment.replace(checksum=7).replace(payload=b"three").checksum == 7
+    parsed = TCP.parse(bytes(tcp(payload=b"one", checksum=5)))
+    assert parsed.with_checksum(SOURCE, DESTINATION).checksum == expected(b"one")
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+@given(data=hostile)
+def test_replace_without_changes_keeps_hostile_bytes(cls: Any, data: bytes) -> None:
+    try:
+        packet = cls.parse(data)
+    except PacketError:
+        return
+
+    assert bytes(packet.replace()) == data
+
+
+# Value behaviour
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+def test_packets_are_immutable(cls: Any) -> None:
+    packet = cls(**BUILD[cls])
+    before = bytes(packet)
+
+    for field in FIELDS[cls.__name__]:
+        with pytest.raises(AttributeError):
+            setattr(packet, field, getattr(packet, field))
+    assert bytes(packet) == before
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+def test_equal_bytes_make_equal_packets(cls: Any) -> None:
+    built = cls(**BUILD[cls])
+    parsed = cls.parse(bytes(built))
+
+    assert built == parsed
+    assert hash(built) == hash(parsed)
+    assert len({built, parsed}) == 1
+    assert built != cls.parse(bytes(built) + b"\0")
+    assert built != bytes(built)
+
+
+def test_packets_of_different_classes_differ() -> None:
+    data = bytes(20)
+    first: object = IPv4.parse(data)
+
+    assert first != TCP.parse(data)
+
+
+# Round trips
+
+
+def bits(size: int) -> st.SearchStrategy[int]:
+    return st.integers(0, (1 << size) - 1)
+
+
+tcp_options = st.builds(
+    TCPOption, number=st.integers(2, 255), data=st.binary(max_size=8)
+)
+ipv4_options = st.builds(
+    IPv4Option,
+    copied=st.booleans(),
+    class_=bits(2),
+    number=st.integers(2, 31),
+    data=st.binary(max_size=8),
+)
+macs = st.builds(MACAddress, st.binary(min_size=6, max_size=6))
+VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
+    Ethernet: {
+        "destination": macs, "source": macs, "ethertype": bits(16),
+        "payload": st.binary(),
+    },
+    IPv4: {
+        "version": bits(4), "dscp": bits(6), "ecn": bits(2), "identification": bits(16),
+        "flags": bits(3), "fragment_offset": bits(13), "ttl": bits(8),
+        "next_level_protocol": bits(8), "checksum": bits(16),
+        "source": st.ip_addresses(v=4), "destination": st.ip_addresses(v=4),
+        "options": st.lists(ipv4_options, max_size=4), "payload": st.binary(),
+    },
+    IPv4Option: {
+        "copied": st.booleans(), "class_": bits(2), "number": st.integers(2, 31),
+        "data": st.binary(max_size=253),
+    },
+    TCP: {
+        "source": bits(16), "destination": bits(16), "sequence": bits(32),
+        "acknowledgement": bits(32), "reserved": bits(4), "flags": bits(8),
+        "window": bits(16), "checksum": bits(16), "urgent_ptr": bits(16),
+        "options": st.lists(tcp_options, max_size=4), "payload": st.binary(),
+    },
+    TCPOption: {"number": st.integers(2, 255), "data": st.binary(max_size=253)},
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+@given(data=st.data())
+def test_built_packets_parse_back_to_the_same_values(
+    cls: Any, data: st.DataObject
+) -> None:
+    fields = data.draw(st.fixed_dictionaries(VALID[cls]))
+    parsed = cls.parse(bytes(cls(**fields)))
+
+    options = fields.pop("options", None)
+    if options is not None:
+        size = sum(map(len, options))
+        padding = (type(options[0]).parse(b"\0"),) * (-size % 4) if options else ()
+        assert parsed.options == (*options, *padding)
+    assert {name: getattr(parsed, name) for name in fields} == fields
+    assert cls(**BUILD[cls]).replace(**fields) == cls(**fields)
