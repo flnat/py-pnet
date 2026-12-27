@@ -1,7 +1,7 @@
 ---
 title: "Developers read and build DNS messages"
 ticket: 5
-status: built
+status: done
 interactive: false
 review: "medium"
 baseline_revision: "33d808cefd074dbf8ef1c4a3793c9a40ab26edc4"

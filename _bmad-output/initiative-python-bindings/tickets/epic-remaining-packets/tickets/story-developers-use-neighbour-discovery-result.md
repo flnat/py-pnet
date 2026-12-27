@@ -1,7 +1,7 @@
 ---
 title: "Developers use neighbour discovery"
 ticket: 3
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "d2acd5c"
