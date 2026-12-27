@@ -15,6 +15,18 @@ impl From<MacAddr> for MACAddress {
     }
 }
 
+impl From<MACAddress> for MacAddr {
+    fn from(address: MACAddress) -> Self {
+        address.0.into()
+    }
+}
+
+impl MACAddress {
+    pub fn parse(text: &str) -> Option<Self> {
+        parse(text).map(Self)
+    }
+}
+
 #[derive(FromPyObject)]
 pub enum MACAddressInput {
     #[pyo3(transparent)]
@@ -38,7 +50,7 @@ impl MACAddress {
                     ))
                 })
             }
-            MACAddressInput::Text(text) => parse(&text).map(Self).ok_or_else(|| {
+            MACAddressInput::Text(text) => Self::parse(&text).ok_or_else(|| {
                 PyValueError::new_err(format!(
                     "{text:?} is not a MAC address like 02:00:00:00:00:01"
                 ))

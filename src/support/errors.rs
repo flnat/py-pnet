@@ -2,7 +2,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
-/// The bytes of a packet cannot be decoded.
+/// A packet cannot be decoded, or cannot be built from the given values.
 #[pyclass(extends = PyValueError, module = "pnet.packet", subclass)]
 pub struct PacketError;
 

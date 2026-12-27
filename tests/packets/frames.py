@@ -13,7 +13,7 @@ IPV4_HEADER = bytes.fromhex(
     "4000"  # don't fragment, offset 0
     "40"  # TTL 64
     "06"  # TCP
-    "1e4c"  # checksum
+    "9122"  # checksum
     "c0a8010a"  # 192.168.1.10
     "5db8d822"  # 93.184.216.34
     "94040000"  # router alert option, value 0

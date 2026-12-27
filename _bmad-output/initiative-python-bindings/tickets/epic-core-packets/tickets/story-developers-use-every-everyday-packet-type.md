@@ -59,3 +59,4 @@ Verify: Build an ARP request and an ICMP echo request, parse them back, and read
 
 - Decision: 2026-12-27 — The hop limit defaults to 64, like the IPv4 TTL. The ICMP message classes fill in their own type number.
 - Decision: 2026-12-27 — The other 21 types are marked as pending with epic-remaining-packets, and the channels with their epics.
+- Story 2 extended packet!: each field declares its argument type and writer; implement the Build trait for defaults and computed fields; add with_checksum to the header for types whose checksum covers IP addresses.

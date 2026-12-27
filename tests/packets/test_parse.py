@@ -75,7 +75,7 @@ def test_reads_every_ipv4_field() -> None:
     assert packet.fragment_offset == 0
     assert packet.ttl == 64
     assert packet.next_level_protocol == IPProtocol.TCP
-    assert packet.checksum == 0x1E4C
+    assert packet.checksum == 0x9122
     assert packet.source == IPv4Address("192.168.1.10")
     assert packet.destination == IPv4Address("93.184.216.34")
     assert packet.payload == SEGMENT
