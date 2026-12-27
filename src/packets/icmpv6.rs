@@ -40,7 +40,7 @@ impl Build for ICMPv6 {
         let mut data = draft.join();
         if draft.computes("checksum") {
             let mut packet = MutableIcmpv6Packet::new(&mut data).expect("the header is complete");
-            let sum = match draft.addresses() {
+            let sum = match draft.addresses()? {
                 None => 0,
                 Some((IpAddr::V6(source), IpAddr::V6(destination))) => {
                     checksum(&packet.to_immutable(), &source, &destination)

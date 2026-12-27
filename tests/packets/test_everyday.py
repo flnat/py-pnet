@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from scapy.layers.inet import ICMP as ScapyICMP
-from scapy.layers.inet import IP
+from scapy.layers.inet import IP, in4_chksum
 from scapy.layers.inet import UDP as ScapyUDP
 from scapy.layers.inet6 import ICMPv6EchoRequest
 from scapy.layers.inet6 import IPv6 as ScapyIPv6
@@ -15,6 +15,7 @@ from scapy.layers.l2 import Dot1Q, Ether
 from pnet.packet import (
     ARP,
     ICMP,
+    TCP,
     UDP,
     VLAN,
     ARPHardwareType,
@@ -271,6 +272,28 @@ def test_udp_checksum_of_zero_is_sent_as_ones() -> None:
     assert bytes(udp(payload)) == bytes(expected)[20:]
 
 
+@pytest.mark.parametrize("payload", [b"", b"odd", b"even"])
+@pytest.mark.parametrize("addresses", [(SOURCE, DESTINATION), (SOURCE6, DESTINATION6)])
+def test_udp_checksum_leaves_out_bytes_beyond_the_length(
+    payload: bytes, addresses: tuple[str, str]
+) -> None:
+    datagram = UDP(source=50000, destination=53, payload=payload)
+    expected = datagram.with_checksum(*addresses)
+
+    padded = UDP.parse(bytes(datagram) + b"padding").with_checksum(*addresses)
+
+    assert padded.checksum == expected.checksum
+    assert bytes(padded) == bytes(expected) + b"padding"
+
+
+@pytest.mark.parametrize("length", [0, 7, 14, 0xFFFF])
+def test_udp_checksum_covers_everything_if_the_length_is_wrong(length: int) -> None:
+    datagram = UDP(source=50000, destination=53, length=length, payload=b"hello")
+    segment = bytes(datagram.with_checksum(SOURCE, DESTINATION))
+
+    assert in4_chksum(17, IP(src=SOURCE, dst=DESTINATION), segment) == 0
+
+
 def test_icmpv6_checksum_matches_scapy() -> None:
     message = ICMPv6(icmpv6_type=ICMPv6Type.ECHO_REQUEST, payload=b"\0\5\0\x09hey")
     expected = ScapyIPv6(src=SOURCE6, dst=DESTINATION6) / ICMPv6EchoRequest(
@@ -294,3 +317,18 @@ def test_checksum_addresses_must_have_one_version(cls: Any) -> None:
 def test_icmpv6_needs_ipv6_addresses() -> None:
     with pytest.raises(PacketError, match="needs IPv6 addresses"):
         ICMPv6(icmpv6_type=128).with_checksum(SOURCE, DESTINATION)
+
+
+@pytest.mark.parametrize("cls", [TCP, UDP, ICMPv6])
+def test_computing_a_checksum_without_addresses_names_with_checksum(cls: Any) -> None:
+    packet = cls(**BUILD[cls]).with_checksum(SOURCE6, DESTINATION6)
+    parsed = cls.parse(bytes(packet))
+
+    with pytest.raises(PacketError, match=rf"{cls.__name__}\.checksum .*with_checksum"):
+        parsed.replace(payload=b"x", checksum=None)
+    with pytest.raises(PacketError, match="with_checksum"):
+        cls(**BUILD[cls], checksum=None)
+    # These know the addresses, or leave the checksum open without asking.
+    assert packet.replace(checksum=1).replace(checksum=None) == packet
+    assert parsed.replace(payload=b"").checksum == packet.checksum
+    assert cls(**BUILD[cls]).replace(payload=b"x").checksum == 0

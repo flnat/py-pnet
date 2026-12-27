@@ -465,6 +465,7 @@ class ICMPv6:
 
         Lengths and checksums that you never passed are computed again.
         Pass None to compute one that you passed or parsed.
+        For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> ICMPv6:
         """
@@ -797,6 +798,7 @@ class TCP:
 
         Lengths and checksums that you never passed are computed again.
         Pass None to compute one that you passed or parsed.
+        For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
     def reserved(self, /) -> int:
@@ -916,7 +918,8 @@ class UDP:
     @property
     def payload(self, /) -> bytes:
         """
-        Everything after the header, even beyond `length`.
+        Everything after the header, even beyond `length`. The checksum
+        covers only the bytes that `length` counts.
         """
     def replace(self, /, *, source: SupportsIndex = ..., destination: SupportsIndex = ..., length: SupportsIndex | None = ..., checksum: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> UDP:
         """
@@ -924,6 +927,7 @@ class UDP:
 
         Lengths and checksums that you never passed are computed again.
         Pass None to compute one that you passed or parsed.
+        For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
     def source(self, /) -> int:

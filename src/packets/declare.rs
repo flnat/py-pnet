@@ -143,7 +143,8 @@ macro_rules! packet {
                         }
                         Some(Self { data, recipe: None }) => {
                             let view = $view::new(data).expect("the size was checked");
-                            let payload = pnet::packet::Packet::payload(&view).len();
+                            let found = pnet::packet::Packet::payload(&view).len();
+                            let payload = Self::payload_size(data, found);
                             let recipe = Recipe::parsed(Self::extension_size(data), payload);
                             Draft::split(stringify!($name), data, header_size, &recipe)
                         }
@@ -184,6 +185,11 @@ macro_rules! packet {
             ///
             /// Lengths and checksums that you never passed are computed again.
             /// Pass None to compute one that you passed or parsed.
+            $(#[doc = concat!(
+                "For a checksum that covers the IP addresses, call `",
+                stringify!($with_checksum),
+                "` instead."
+            )])?
             #[pyo3(signature = (*, $($field = $crate::packets::build::omitted()),+))]
             fn replace(
                 &self,

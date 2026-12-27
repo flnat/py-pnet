@@ -102,6 +102,7 @@ flowchart TD
   - The builder shall compute omitted checksums that need only the packet itself.
   - `with_checksum(source, destination)` shall set checksums that need IP addresses.
   - The builder shall keep every value that the caller passes, even a wrong one.
+  - `None` shall ask for a computed length or checksum. If a checksum needs IP addresses that the packet does not know, the call shall raise `PacketError`.
   - `replace` shall recompute a length or checksum unless the caller passed it to the builder or to `replace`.
   - Parsed packets shall count every field as passed by the caller, so `replace` changes only what it names.
 - **Why:** The maintainer chose it.
