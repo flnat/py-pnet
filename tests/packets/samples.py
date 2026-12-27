@@ -23,6 +23,11 @@ from pnet.packet import (
     ICMPv6,
     ICMPv6EchoReply,
     ICMPv6EchoRequest,
+    ICMPv6NeighborAdvert,
+    ICMPv6NeighborSolicit,
+    ICMPv6Redirect,
+    ICMPv6RouterAdvert,
+    ICMPv6RouterSolicit,
     IPv4,
     IPv4Option,
     IPv6,
@@ -30,6 +35,7 @@ from pnet.packet import (
     IPv6Fragment,
     IPv6Routing,
     MACAddress,
+    NDPOption,
     TCPOption,
     USBPcap,
 )
@@ -75,6 +81,12 @@ BUILD: dict[Any, dict[str, Any]] = {
     IPv6Extension: {"next_header": 17},
     IPv6Routing: {"next_header": 17, "routing_type": 4},
     IPv6Fragment: {"next_header": 17},
+    NDPOption: {"option_type": 1},
+    ICMPv6RouterSolicit: {},
+    ICMPv6RouterAdvert: {},
+    ICMPv6NeighborSolicit: {"target_addr": DESTINATION6},
+    ICMPv6NeighborAdvert: {"target_addr": DESTINATION6},
+    ICMPv6Redirect: {"target_addr": SOURCE6, "dest_addr": DESTINATION6},
 }
 CLASSES = list(BUILD)
 FIELDS: dict[str, list[str]] = {
@@ -153,6 +165,25 @@ FIELDS: dict[str, list[str]] = {
         "next_header", "reserved", "fragment_offset", "reserved2", "more_fragments",
         "id", "payload",
     ],
+    "NDPOption": ["option_type", "length", "data"],
+    "ICMPv6RouterSolicit": [
+        "icmpv6_type", "icmpv6_code", "checksum", "reserved", "options",
+    ],
+    "ICMPv6RouterAdvert": [
+        "icmpv6_type", "icmpv6_code", "checksum", "hop_limit", "flags", "lifetime",
+        "reachable_time", "retrans_time", "options",
+    ],
+    "ICMPv6NeighborSolicit": [
+        "icmpv6_type", "icmpv6_code", "checksum", "reserved", "target_addr", "options",
+    ],
+    "ICMPv6NeighborAdvert": [
+        "icmpv6_type", "icmpv6_code", "checksum", "flags", "reserved", "target_addr",
+        "options",
+    ],
+    "ICMPv6Redirect": [
+        "icmpv6_type", "icmpv6_code", "checksum", "reserved", "target_addr",
+        "dest_addr", "options",
+    ],
 }  # fmt: skip
 
 
@@ -190,6 +221,14 @@ ICMPV6_FIELDS: dict[str, st.SearchStrategy[Any]] = {
     "icmpv6_code": bits(8),
     "checksum": bits(16),
     "payload": st.binary(),
+}
+NDP_FIELDS: dict[str, st.SearchStrategy[Any]] = {
+    "icmpv6_type": bits(8),
+    "icmpv6_code": bits(8),
+    "checksum": bits(16),
+    "options": st.lists(
+        st.builds(NDPOption, option_type=bits(8), data=words(2)), max_size=4
+    ),
 }
 # Valid values for every class. The round-trip test runs once for each entry.
 VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
@@ -294,5 +333,21 @@ VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
         "next_header": bits(8), "reserved": bits(8), "fragment_offset": bits(13),
         "reserved2": bits(2), "more_fragments": st.booleans(), "id": bits(32),
         "payload": st.binary(),
+    },
+    NDPOption: {"option_type": bits(8), "data": words(2)},
+    ICMPv6RouterSolicit: NDP_FIELDS | {"reserved": bits(32)},
+    ICMPv6RouterAdvert: NDP_FIELDS | {
+        "hop_limit": bits(8), "flags": bits(8), "lifetime": bits(16),
+        "reachable_time": bits(32), "retrans_time": bits(32),
+    },
+    ICMPv6NeighborSolicit: NDP_FIELDS | {
+        "reserved": bits(32), "target_addr": st.ip_addresses(v=6),
+    },
+    ICMPv6NeighborAdvert: NDP_FIELDS | {
+        "flags": bits(8), "reserved": bits(24), "target_addr": st.ip_addresses(v=6),
+    },
+    ICMPv6Redirect: NDP_FIELDS | {
+        "reserved": bits(32), "target_addr": st.ip_addresses(v=6),
+        "dest_addr": st.ip_addresses(v=6),
     },
 }  # fmt: skip

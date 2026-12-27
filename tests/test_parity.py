@@ -12,7 +12,7 @@ TESTED = {cls.__name__ for cls in VALID}
 def test_everything_in_pnet_is_accounted_for() -> None:
     assert list(gaps(INVENTORY, STATUS, pnet, TESTED)) == []
     assert coverage(INVENTORY, STATUS) == (
-        "26 of 36 packet types of pnet 0.35.0 bound, 10 pending"
+        "32 of 36 packet types of pnet 0.35.0 bound, 4 pending"
     )
 
 

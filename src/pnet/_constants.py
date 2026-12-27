@@ -366,3 +366,34 @@ class ICMPv6EchoCode(IntEnum):
     """Codes of ICMPv6 echo requests and replies."""
 
     NO_CODE = 0
+
+
+class NDPCode(IntEnum):
+    """Codes of neighbour discovery messages."""
+
+    NO_CODE = 0
+
+
+class NDPOptionType(IntEnum):
+    """Kinds of neighbour discovery options."""
+
+    SOURCE_LL_ADDR = 1
+    TARGET_LL_ADDR = 2
+    PREFIX_INFORMATION = 3
+    REDIRECTED_HEADER = 4
+    MTU = 5
+
+
+class ICMPv6RouterAdvertFlags(IntFlag):
+    """How hosts get an address, as a router says it."""
+
+    MANAGED_ADDRESS_CONF = 0x80
+    OTHER_CONF = 0x40
+
+
+class ICMPv6NeighborAdvertFlags(IntFlag):
+    """What the answer of a neighbour means."""
+
+    ROUTER = 0x80
+    SOLICITED = 0x40
+    OVERRIDE = 0x20

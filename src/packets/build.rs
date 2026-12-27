@@ -64,9 +64,10 @@ pub trait Build {
         0
     }
 
-    /// Size of the payload in a parsed packet, where pnet finds `found` bytes.
-    fn payload_size(_data: &[u8], found: usize) -> usize {
-        found
+    /// Size of the payload in a parsed packet. `found` asks pnet, which cannot
+    /// answer for every packet.
+    fn payload_size(_data: &[u8], found: impl FnOnce() -> usize) -> usize {
+        found()
     }
 
     /// Checks sizes, fills in the computed fields and returns the packet.
@@ -549,10 +550,20 @@ impl<const SIZE: usize> Input for FixedInput<SIZE> {
 
 /// A packet type that is an option inside another header.
 pub trait HeaderOption {
+    /// The header counts its options in units of this many bytes.
+    const UNIT: usize;
+    /// The most bytes that the options of one header can take.
+    const LIMIT: usize;
+
     fn data(&self) -> &[u8];
 }
 
-/// Header options, joined and padded to the 4-byte units that headers use.
+/// IPv4 and TCP count a header of 20 bytes and its options in 4 bits, in units
+/// of 4 bytes.
+pub const WORD: usize = 4;
+pub const WORDS_LIMIT: usize = 15 * WORD - 20;
+
+/// Header options, joined and padded to the units that the header uses.
 pub struct OptionsInput<T> {
     bytes: Vec<u8>,
     item: PhantomData<T>,
@@ -573,7 +584,7 @@ impl<'py, T: HeaderOption + PyClass<Frozen = True> + Sync> FromPyObject<'_, 'py>
         for option in object.extract::<Vec<Bound<'py, PyAny>>>()? {
             bytes.extend_from_slice(option.cast::<T>()?.get().data());
         }
-        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        bytes.resize(bytes.len().next_multiple_of(T::UNIT), 0);
         Ok(Self {
             bytes,
             item: PhantomData,
@@ -581,16 +592,15 @@ impl<'py, T: HeaderOption + PyClass<Frozen = True> + Sync> FromPyObject<'_, 'py>
     }
 }
 
-impl<T> Input for OptionsInput<T> {
+impl<T: HeaderOption> Input for OptionsInput<T> {
     type Value = Vec<u8>;
 
     fn check(self) -> Result<Option<Vec<u8>>, String> {
-        // IPv4 and TCP count the header in 4-bit units of 4 bytes.
-        const LIMIT: usize = 15 * 4 - 20;
-        if self.bytes.len() > LIMIT {
+        if self.bytes.len() > T::LIMIT {
             return Err(format!(
-                "take {} bytes, the limit is {LIMIT}",
-                self.bytes.len()
+                "take {} bytes, the limit is {}",
+                self.bytes.len(),
+                T::LIMIT
             ));
         }
         Ok(Some(self.bytes))

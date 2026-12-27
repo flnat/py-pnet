@@ -66,6 +66,20 @@ Every packet class works the same way:
 
 ::: pnet.packet.ICMPv6EchoReply
 
+## Neighbour discovery
+
+::: pnet.packet.ICMPv6RouterSolicit
+
+::: pnet.packet.ICMPv6RouterAdvert
+
+::: pnet.packet.ICMPv6NeighborSolicit
+
+::: pnet.packet.ICMPv6NeighborAdvert
+
+::: pnet.packet.ICMPv6Redirect
+
+::: pnet.packet.NDPOption
+
 ## Tunnels and services
 
 ::: pnet.packet.VXLAN
@@ -166,6 +180,26 @@ These are Python enums whose members are also plain integers, with the same valu
       show_source: true
 
 ::: pnet.packet.ICMPv6EchoCode
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.NDPCode
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.NDPOptionType
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ICMPv6RouterAdvertFlags
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ICMPv6NeighborAdvertFlags
     options:
       members: false
       show_source: true

@@ -9,7 +9,8 @@ use pnet::packet::{Packet, PacketSize};
 use pyo3::PyResult;
 
 use crate::packets::build::{
-    AddressInput, Build, Draft, HeaderOption, OptionsInput, PayloadInput, UInt, finish_option,
+    AddressInput, Build, Draft, HeaderOption, OptionsInput, PayloadInput, UInt, WORD, WORDS_LIMIT,
+    finish_option,
 };
 use crate::packets::declare::Items;
 
@@ -63,7 +64,7 @@ packet! {
         /// The bytes after the header, up to `total_length`.
         payload(omitted): Vec<u8> = |p| {
             let payload = p.payload();
-            payload[..IPv4::payload_size(p.packet(), payload.len())].to_vec()
+            payload[..IPv4::payload_size(p.packet(), || payload.len())].to_vec()
         },
             PayloadInput => |p, v| p.put_payload(v);
     }
@@ -86,10 +87,10 @@ impl Build for IPv4 {
 
     /// pnet subtracts a header length below the minimum as it is, and so
     /// counts bytes beyond the total length.
-    fn payload_size(data: &[u8], found: usize) -> usize {
+    fn payload_size(data: &[u8], found: impl FnOnce() -> usize) -> usize {
         let header = Ipv4Packet::minimum_packet_size() + Self::extension_size(data);
         let total = Ipv4Packet::new(data).map_or(0, |p| p.get_total_length().into());
-        found.min(usize::saturating_sub(total, header))
+        found().min(usize::saturating_sub(total, header))
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
@@ -150,6 +151,9 @@ impl IPv4Option {
 }
 
 impl HeaderOption for IPv4Option {
+    const UNIT: usize = WORD;
+    const LIMIT: usize = WORDS_LIMIT;
+
     fn data(&self) -> &[u8] {
         &self.data
     }

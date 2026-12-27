@@ -146,9 +146,10 @@ macro_rules! packet {
                             Draft::split(stringify!($name), data, header_size, recipe)
                         }
                         Some(Self { data, recipe: None }) => {
-                            let view = $view::new(data).expect("the size was checked");
-                            let found = pnet::packet::Packet::payload(&view).len();
-                            let payload = Self::payload_size(data, found);
+                            let payload = Self::payload_size(data, || {
+                                let view = $view::new(data).expect("the size was checked");
+                                pnet::packet::Packet::payload(&view).len()
+                            });
                             let recipe = Recipe::parsed(Self::extension_size(data), payload);
                             Draft::split(stringify!($name), data, header_size, &recipe)
                         }

@@ -32,6 +32,11 @@ from pnet.packet import (
     ICMPv6,
     ICMPv6EchoReply,
     ICMPv6EchoRequest,
+    ICMPv6NeighborAdvert,
+    ICMPv6NeighborSolicit,
+    ICMPv6Redirect,
+    ICMPv6RouterAdvert,
+    ICMPv6RouterSolicit,
     IPProtocol,
     IPv4,
     IPv4Flags,
@@ -42,6 +47,7 @@ from pnet.packet import (
     IPv6Fragment,
     IPv6Routing,
     MACAddress,
+    NDPOption,
     PacketError,
     TCPFlags,
     TCPOption,
@@ -78,6 +84,12 @@ MINIMUM_SIZES: list[tuple[Callable[[bytes], Any], int]] = [
     (IPv6Extension.parse, 2),
     (IPv6Routing.parse, 4),
     (IPv6Fragment.parse, 8),
+    (NDPOption.parse, 2),
+    (ICMPv6RouterSolicit.parse, 8),
+    (ICMPv6RouterAdvert.parse, 16),
+    (ICMPv6NeighborSolicit.parse, 24),
+    (ICMPv6NeighborAdvert.parse, 24),
+    (ICMPv6Redirect.parse, 40),
 ]
 
 

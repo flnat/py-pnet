@@ -94,7 +94,7 @@ impl Build for ICMPv6 {
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
-        finish(draft)
+        finish(draft, "payload")
     }
 }
 
@@ -109,7 +109,7 @@ macro_rules! build_message {
             }
 
             fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
-                finish(draft)
+                finish(draft, "payload")
             }
         }
     };
@@ -119,8 +119,9 @@ build_message!(ICMPv6EchoRequest, MutableEchoRequestPacket, EchoRequest);
 build_message!(ICMPv6EchoReply, MutableEchoReplyPacket, EchoReply);
 
 /// All ICMPv6 messages start with the same fields, so one checksum fits all.
-fn finish<H: Header>(draft: &Draft<H>) -> PyResult<Vec<u8>> {
-    draft.check_size("payload", u16::MAX.into())?;
+/// `rest` names the field of variable size.
+pub fn finish<H: Header>(draft: &Draft<H>, rest: &str) -> PyResult<Vec<u8>> {
+    draft.check_size(rest, u16::MAX.into())?;
     let mut data = draft.join();
     if draft.computes("checksum") {
         let mut packet = MutableIcmpv6Packet::new(&mut data).expect("the header is complete");

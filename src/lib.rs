@@ -27,6 +27,11 @@ mod _core {
     #[pymodule_export]
     use crate::packets::ipv6_extensions::{IPv6Extension, IPv6Fragment, IPv6Routing};
     #[pymodule_export]
+    use crate::packets::ndp::{
+        ICMPv6NeighborAdvert, ICMPv6NeighborSolicit, ICMPv6Redirect, ICMPv6RouterAdvert,
+        ICMPv6RouterSolicit, NDPOption,
+    };
+    #[pymodule_export]
     use crate::packets::sll::{SLL, SLL2};
     #[pymodule_export]
     use crate::packets::tcp::{TCP, TCPOption};

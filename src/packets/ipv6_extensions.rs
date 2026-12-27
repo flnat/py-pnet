@@ -60,7 +60,7 @@ impl Build for IPv6Extension {
         ExtensionPacket::new(data).map_or(0, |p| size(p.get_hdr_ext_len()) - Self::header_size())
     }
 
-    fn payload_size(data: &[u8], _found: usize) -> usize {
+    fn payload_size(data: &[u8], _found: impl FnOnce() -> usize) -> usize {
         data.len()
             .saturating_sub(Self::header_size() + Self::extension_size(data))
     }
@@ -112,7 +112,7 @@ impl Build for IPv6Routing {
         RoutingPacket::new(data).map_or(0, |p| size(p.get_hdr_ext_len()) - Self::header_size())
     }
 
-    fn payload_size(data: &[u8], _found: usize) -> usize {
+    fn payload_size(data: &[u8], _found: impl FnOnce() -> usize) -> usize {
         data.len()
             .saturating_sub(Self::header_size() + Self::extension_size(data))
     }
@@ -181,7 +181,7 @@ packet! {
 impl Build for IPv6Fragment {
     type Header = MutableFragmentPacket<'static>;
 
-    fn payload_size(data: &[u8], _found: usize) -> usize {
+    fn payload_size(data: &[u8], _found: impl FnOnce() -> usize) -> usize {
         data.len() - Self::header_size()
     }
 }

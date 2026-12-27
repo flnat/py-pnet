@@ -95,6 +95,47 @@ ping = IPv6(
 print(ping.payload_length)  # 13
 ```
 
+## Find the link-layer address of an IPv6 host
+
+IPv6 has no ARP. It asks with an ICMPv6 message to an address that is made from the last 3 bytes of the address in question. The hop limit has to be 255, or hosts ignore the message.
+
+```python
+from ipaddress import IPv6Address
+
+from pnet.packet import (
+    ICMPv6NeighborSolicit,
+    IPProtocol,
+    IPv6,
+    MACAddress,
+    NDPOption,
+    NDPOptionType,
+)
+
+source, target = "2001:db8::1", IPv6Address("2001:db8::2")
+group = IPv6Address(int(IPv6Address("ff02::1:ff00:0")) | int(target) & 0xFFFFFF)
+
+question = ICMPv6NeighborSolicit(
+    target_addr=target,
+    options=[
+        NDPOption(
+            option_type=NDPOptionType.SOURCE_LL_ADDR,
+            data=MACAddress("02:00:00:00:00:01"),
+        )
+    ],
+)
+packet = IPv6(
+    source=source,
+    destination=group,
+    hop_limit=255,
+    next_header=IPProtocol.ICMPV6,
+    payload=question.with_checksum(source, group),
+)
+
+print(packet.destination, packet.payload_length)  # ff02::1:ff00:2 32
+```
+
+The host answers with an `ICMPv6NeighborAdvert`. Its address is in the option `NDPOptionType.TARGET_LL_ADDR`.
+
 ## Skip IPv6 extension headers
 
 An IPv6 packet can have more headers before TCP or UDP. Each one names the next in `next_header`, so follow them until you reach a protocol that is not one of them.
