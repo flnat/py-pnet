@@ -208,6 +208,35 @@ print(discover.hlen, len(discover), packet.total_length)  # 6 244 272
 
 Option 53 is the kind of message, and 1 means discover. Option 255 ends the list.
 
+## GRE tunnel with a key
+
+GRE puts one packet into another. The key, the sequence number and the checksum are optional, and `None` if the packet doesn't have them.
+
+```python
+from pnet.packet import GRE, EtherType, IPProtocol, IPv4
+
+inner = IPv4(
+    source="10.0.0.1",
+    destination="10.0.0.2",
+    next_level_protocol=IPProtocol.UDP,
+)
+outer = IPv4(
+    source="192.0.2.1",
+    destination="192.0.2.2",
+    next_level_protocol=IPProtocol.GRE,
+    payload=GRE(
+        protocol_type=EtherType.IPV4,
+        key=42,
+        checksum_present=True,
+        payload=inner,
+    ),
+)
+
+tunnel = GRE.parse(outer.payload)
+print(tunnel.key, tunnel.sequence)  # 42 None
+print(IPv4.parse(tunnel.payload).destination)  # 10.0.0.2
+```
+
 ## Look inside a VXLAN tunnel
 
 VXLAN puts a whole Ethernet frame into a UDP packet to port 4789.

@@ -14,6 +14,7 @@ from scapy.layers.l2 import Ether
 from pnet.packet import (
     ARP,
     DHCP,
+    GRE,
     ICMP,
     SLL,
     SLL2,
@@ -70,6 +71,8 @@ COMPUTED = {
     "link_layer_address_length", "data_length", "hlen", "hdr_ext_len",
 }  # fmt: skip
 
+# None removes these from the packet.
+OPTIONAL = {(GRE, "key"), (GRE, "sequence")}
 ADDRESSES = (IPv4Address, IPv6Address, MACAddress)
 
 
@@ -325,7 +328,10 @@ RANGES = [
     (ICMPv6RouterAdvert, "lifetime", 16), (ICMPv6RouterAdvert, "reachable_time", 32),
     (ICMPv6RouterAdvert, "retrans_time", 32), (ICMPv6NeighborSolicit, "reserved", 32),
     (ICMPv6NeighborAdvert, "flags", 8), (ICMPv6NeighborAdvert, "reserved", 24),
-    (ICMPv6Redirect, "reserved", 32),
+    (ICMPv6Redirect, "reserved", 32), (GRE, "recursion_control", 3),
+    (GRE, "zero_flags", 5), (GRE, "version", 3), (GRE, "protocol_type", 16),
+    (GRE, "checksum", 16), (GRE, "offset", 16), (GRE, "key", 32),
+    (GRE, "sequence", 32),
 ]  # fmt: skip
 
 
@@ -421,7 +427,7 @@ def test_wrong_types_and_names_are_type_errors(cls: Any) -> None:
         wrong: list[object] = [object(), 1.5]
         if not isinstance(getattr(packet, field), ADDRESSES):  # those may be text
             wrong.append("5")
-        if field not in COMPUTED:
+        if field not in COMPUTED and (cls, field) not in OPTIONAL:
             wrong.append(None)
         for value in wrong:
             with pytest.raises(TypeError):

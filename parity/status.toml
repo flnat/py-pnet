@@ -7,6 +7,7 @@
 "dhcp::Dhcp" = "DHCP"
 "ethernet::Ethernet" = "Ethernet"
 "flowcontrol::FlowControl" = "FlowControl"
+"gre::Gre" = "GRE"
 "icmp::Icmp" = "ICMP"
 "icmp::destination_unreachable::DestinationUnreachable" = "ICMPDestinationUnreachable"
 "icmp::echo_reply::EchoReply" = "ICMPEchoReply"
@@ -91,7 +92,6 @@
 [pending]
 epic-remaining-packets = [
     "dns::*",
-    "gre::Gre",
 ]
 epic-datalink = ["datalink", "datalink::*"]
 epic-transport = ["transport", "transport::*"]
@@ -99,6 +99,7 @@ epic-transport = ["transport", "transport::*"]
 # Entries that py-pnet leaves out, with the reason
 [excluded]
 "arp::Arp.payload" = "pnet always returns it empty"
+"gre::Gre.routing" = "pnet does not support source routes and panics"
 "gre::U16BE" = "a helper inside pnet, not a packet"
 "gre::U32BE" = "a helper inside pnet, not a packet"
 "icmpv6::ndp::NeighborAdvert.payload" = "pnet always returns it empty"

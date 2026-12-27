@@ -102,6 +102,7 @@ If the size changes too, compute the length as well: `total_length=None` for `IP
 | Class | Checksum |
 |---|---|
 | `IPv4`, `ICMP` and the `ICMP...` classes | Computed when you build the packet |
+| `GRE` | Optional. Computed when you pass `checksum_present=True` |
 | `TCP`, `UDP`, `ICMPv6` and the `ICMPv6...` classes | Zero until you call `with_checksum(source, destination)` |
 | All others | None. The network card adds the one for Ethernet |
 

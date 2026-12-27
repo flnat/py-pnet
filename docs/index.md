@@ -70,7 +70,7 @@ print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
 | ICMP | `ICMP`, `ICMPEchoRequest`, `ICMPEchoReply`, `ICMPDestinationUnreachable`, `ICMPTimeExceeded` |
 | ICMPv6 | `ICMPv6`, `ICMPv6EchoRequest`, `ICMPv6EchoReply` |
 | Neighbour discovery | `ICMPv6RouterSolicit`, `ICMPv6RouterAdvert`, `ICMPv6NeighborSolicit`, `ICMPv6NeighborAdvert`, `ICMPv6Redirect`, `NDPOption` |
-| Tunnels and services | `VXLAN`, `DHCP` |
+| Tunnels and services | `GRE`, `VXLAN`, `DHCP` |
 | Capture headers | `SLL`, `SLL2`, `USBPcap` |
 
-That is 32 of pnet's 36 packet types. The rest are planned.
+That is 33 of pnet's 36 packet types. The rest are planned.

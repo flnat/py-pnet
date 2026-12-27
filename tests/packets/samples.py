@@ -7,6 +7,7 @@ from hypothesis import strategies as st
 from pnet.packet import (
     ARP,
     DHCP,
+    GRE,
     ICMP,
     SLL,
     SLL2,
@@ -87,6 +88,7 @@ BUILD: dict[Any, dict[str, Any]] = {
     ICMPv6NeighborSolicit: {"target_addr": DESTINATION6},
     ICMPv6NeighborAdvert: {"target_addr": DESTINATION6},
     ICMPv6Redirect: {"target_addr": SOURCE6, "dest_addr": DESTINATION6},
+    GRE: {"protocol_type": 0x800},
 }
 CLASSES = list(BUILD)
 FIELDS: dict[str, list[str]] = {
@@ -183,6 +185,11 @@ FIELDS: dict[str, list[str]] = {
     "ICMPv6Redirect": [
         "icmpv6_type", "icmpv6_code", "checksum", "reserved", "target_addr",
         "dest_addr", "options",
+    ],
+    "GRE": [
+        "checksum_present", "routing_present", "key_present", "sequence_present",
+        "strict_source_route", "recursion_control", "zero_flags", "version",
+        "protocol_type", "checksum", "offset", "key", "sequence", "payload",
     ],
 }  # fmt: skip
 
@@ -349,5 +356,12 @@ VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
     ICMPv6Redirect: NDP_FIELDS | {
         "reserved": bits(32), "target_addr": st.ip_addresses(v=6),
         "dest_addr": st.ip_addresses(v=6),
+    },
+    GRE: {
+        "checksum_present": st.booleans(), "routing_present": st.just(False),
+        "strict_source_route": st.booleans(), "recursion_control": bits(3),
+        "zero_flags": bits(5), "version": bits(3), "protocol_type": bits(16),
+        "key": st.none() | bits(32), "sequence": st.none() | bits(32),
+        "payload": st.binary(),
     },
 }  # fmt: skip

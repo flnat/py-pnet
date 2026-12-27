@@ -88,6 +88,10 @@ pub struct Draft<H> {
     computed: Vec<&'static str>,
     /// The computed fields that the caller asked for by passing None.
     requested: Vec<&'static str>,
+    /// The fields that the caller gave a value for.
+    passed: Vec<&'static str>,
+    /// Why a value cannot be written.
+    problem: Option<PyErr>,
     addresses: Option<(IpAddr, IpAddr)>,
     /// Whether the size limit applies. Parsed packets may already exceed it
     /// and stay editable, until an argument sets their size.
@@ -130,6 +134,8 @@ impl<H: Header> Draft<H> {
             trailer: trailer.to_vec(),
             computed: recipe.computed.clone(),
             requested: Vec::new(),
+            passed: Vec::new(),
+            problem: None,
             addresses: recipe.addresses,
             check_size: false,
         }
@@ -160,6 +166,7 @@ impl<H: Header> Draft<H> {
         match value {
             Some(value) => {
                 self.computed.retain(|name| *name != field);
+                self.passed.push(field);
                 write(self, value);
             }
             None => {
@@ -167,7 +174,25 @@ impl<H: Header> Draft<H> {
                 self.requested.push(field);
             }
         }
-        Ok(())
+        self.accepted()
+    }
+
+    pub fn passed(&self, field: &str) -> bool {
+        self.passed.contains(&field)
+    }
+
+    pub fn requested(&self, field: &str) -> bool {
+        self.requested.contains(&field)
+    }
+
+    /// Notes that a value cannot be written.
+    pub fn refuse(&mut self, field: &str, problem: &str) {
+        self.problem = Some(self.error(field, problem));
+    }
+
+    /// Fails if a value was refused.
+    pub fn accepted(&mut self) -> PyResult<()> {
+        self.problem.take().map_or(Ok(()), Err)
     }
 
     pub fn compute(&mut self, field: &'static str) {
@@ -205,7 +230,7 @@ impl<H: Header> Draft<H> {
     /// The addresses that `with_checksum` was given, if any. Fails when the
     /// caller asked for a checksum that needs them.
     pub fn addresses(&self) -> PyResult<Option<(IpAddr, IpAddr)>> {
-        if self.addresses.is_none() && self.requested.contains(&"checksum") {
+        if self.addresses.is_none() && self.requested("checksum") {
             let problem = "covers the IP addresses: call with_checksum to compute it";
             return Err(self.error("checksum", problem));
         }
@@ -244,6 +269,10 @@ impl<H: Header> Draft<H> {
     pub fn put_payload(&mut self, bytes: Vec<u8>) {
         self.payload = bytes;
         self.check_size = true;
+    }
+
+    pub fn extension(&self) -> &[u8] {
+        &self.extension
     }
 
     pub fn extension_len(&self) -> usize {
@@ -330,6 +359,28 @@ impl<T: Input> Input for Option<T> {
 
     fn check(self) -> Result<Option<T::Value>, String> {
         self.map_or(Ok(None), T::check)
+    }
+}
+
+/// A field that a packet may not have. `None` removes it.
+pub struct Maybe<T>(Option<T>);
+
+impl<'a, 'py, T: FromPyObject<'a, 'py>> FromPyObject<'a, 'py> for Maybe<T> {
+    type Error = T::Error;
+
+    const INPUT_TYPE: PyStaticExpr = <Option<T> as FromPyObject<'a, 'py>>::INPUT_TYPE;
+
+    fn extract(object: Borrowed<'a, 'py, PyAny>) -> Result<Self, T::Error> {
+        Option::extract(object).map(Self)
+    }
+}
+
+impl<T: Input> Input for Maybe<T> {
+    type Value = Option<T::Value>;
+
+    fn check(self) -> Result<Option<Option<T::Value>>, String> {
+        self.0
+            .map_or(Ok(Some(None)), |input| input.check().map(Some))
     }
 }
 
