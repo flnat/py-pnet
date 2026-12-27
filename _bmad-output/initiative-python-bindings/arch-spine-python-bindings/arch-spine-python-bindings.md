@@ -215,7 +215,8 @@ Versions checked on crates.io, PyPI and endoflife.date on 2026-12-27.
 | Name | Version |
 |---|---|
 | pnet | 0.35.0, pinned exactly |
-| libc | 0.2, the release that pnet uses. A direct dependency from the first story that needs it |
+| pnet_sys | 0.35.0, always the same as pnet, which does not re-export it. E03 receives with it (AD-7) |
+| libc | 0.2, the release that pnet uses. A direct dependency since E03 S1 |
 | PyO3 | 0.30.1, with `abi3-py312` and `experimental-inspect`; the scaffold has 0.27 |
 | maturin | 1.17 or later, below 2 |
 | Rust | Stable, edition 2024, minimum 1.85 as PyO3 requires |
