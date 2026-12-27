@@ -575,7 +575,7 @@ mod tests {
 
     #[test]
     fn receives_a_packet_that_is_larger_than_the_default_queue_of_macos() {
-        let (receiver, sender) = receiver(Ipv6(Test1));
+        let (receiver, sender) = receiver(Layer4(Ipv6(Test1)));
         // macOS counts the address of the sender too. UDP allows 9216 bytes.
         for length in [8176, 8177, 8192, 9216] {
             sender.send(&vec![7; length]).unwrap();

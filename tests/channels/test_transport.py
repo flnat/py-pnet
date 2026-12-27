@@ -374,6 +374,22 @@ def test_a_whole_packet_arrives_as_it_was_sent(length: int) -> None:
 
 
 @privileged
+@both_versions
+@pytest.mark.parametrize("length", [8176, 8192, 65_515])
+def test_large_packets_arrive(version: int, length: int) -> None:
+    """65515 bytes and the header are the most that IPv4 allows."""
+    family = socket.AF_INET if version == 4 else socket.AF_INET6
+    with (
+        transport.open_channel(PROTOCOL, version=version) as channel,
+        socket.socket(family, socket.SOCK_RAW, PROTOCOL) as sender,
+    ):
+        # macOS would not send more than 8192 bytes otherwise.
+        sender.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 131_072)
+        sender.sendto(bytes(length), (LOCALHOST[version], 0))
+        assert channel.receive(timeout=5)[0] == bytes(length)
+
+
+@privileged
 def test_a_whole_packet_keeps_its_options() -> None:
     option = IPv4Option(number=IPv4OptionNumber.NOP)
     sent = whole_packet(46, options=[option] * 4, header_length=None, total_length=None)
