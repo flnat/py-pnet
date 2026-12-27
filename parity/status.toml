@@ -5,6 +5,9 @@
 [packets]
 "arp::Arp" = "ARP"
 "dhcp::Dhcp" = "DHCP"
+"dns::Dns" = "DNS"
+"dns::DnsQuery" = "DNSQuery"
+"dns::DnsResponse" = "DNSResponse"
 "ethernet::Ethernet" = "Ethernet"
 "flowcontrol::FlowControl" = "FlowControl"
 "gre::Gre" = "GRE"
@@ -48,6 +51,10 @@
 "arp::ArpOperations" = "ARPOperation"
 "dhcp::DhcpHardwareTypes" = "DHCPHardwareType"
 "dhcp::DhcpOperations" = "DHCPOperation"
+"dns::DnsClasses" = "DNSClass"
+"dns::DnsTypes" = "DNSType"
+"dns::Opcode" = "DNSOpcode"
+"dns::Retcode" = "DNSRetcode"
 "ethernet::EtherTypes" = "EtherType"
 "flowcontrol::FlowControlOpcodes" = "FlowControlOpcode"
 "icmp::IcmpTypes" = "ICMPType"
@@ -85,20 +92,21 @@
 # Fields, constants and members whose name differs from pnet's by more than spelling style
 [renamed]
 "ipv4::Ipv4Option.class" = "class_" # a Python keyword
+"dns::Dns.is_authoriative" = "is_authoritative" # misspelled in pnet
+"dns::DnsResponse.name_tag" = "name" # the whole name, where pnet has a pointer
 "ipv6::Fragment.fragment_offset_with_flags" = "fragment_offset" # its flags are reserved2 and more_fragments
 "icmp::time_exceeded::IcmpCodes.FragmentReasemblyTimeExceeded" = "FRAGMENT_REASSEMBLY_TIME_EXCEEDED" # misspelled in pnet
 
 # Entries that later epics bind. A star stands for the rest of the name.
 [pending]
-epic-remaining-packets = [
-    "dns::*",
-]
 epic-datalink = ["datalink", "datalink::*"]
 epic-transport = ["transport", "transport::*"]
 
 # Entries that py-pnet leaves out, with the reason
 [excluded]
 "arp::Arp.payload" = "pnet always returns it empty"
+"dns::DnsQuery.payload" = "belongs to the message, not to the question"
+"dns::DnsResponse.payload" = "belongs to the message, not to the record"
 "gre::Gre.routing" = "pnet does not support source routes and panics"
 "gre::U16BE" = "a helper inside pnet, not a packet"
 "gre::U32BE" = "a helper inside pnet, not a packet"

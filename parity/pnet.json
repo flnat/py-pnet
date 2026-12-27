@@ -464,18 +464,18 @@
    "DLV": 32769
   },
   "dns::Opcode": {
-   "StandardQuery": null,
-   "InverseQuery": null,
-   "ServerStatusRequest": null,
-   "Reserved": null
+   "StandardQuery": 0,
+   "InverseQuery": 1,
+   "ServerStatusRequest": 2,
+   "Reserved": 3
   },
   "dns::Retcode": {
-   "NoError": null,
-   "FormatError": null,
-   "ServerFailure": null,
-   "RecordNotExists": null,
-   "RequestTypeUnsupported": null,
-   "ServerPolicyError": null
+   "NoError": 0,
+   "FormatError": 1,
+   "ServerFailure": 2,
+   "RecordNotExists": 3,
+   "RequestTypeUnsupported": 4,
+   "ServerPolicyError": 5
   },
   "ethernet::EtherTypes": {
    "Ipv4": 2048,

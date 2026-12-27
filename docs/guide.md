@@ -95,7 +95,7 @@ fresh = parsed.replace(ttl=1, checksum=None)
 print(fresh.checksum == closer.checksum)  # True
 ```
 
-If the size changes too, compute the length as well: `total_length=None` for `IPv4`, `payload_length=None` for `IPv6` and `length=None` for `UDP`.
+If the size changes too, compute the length as well: `total_length=None` for `IPv4`, `payload_length=None` for `IPv6` and `length=None` for `UDP`. `DNS` has a count for each section, such as `response_count` for `responses`.
 
 ## Checksums
 

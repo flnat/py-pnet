@@ -12,9 +12,7 @@ use pnet::packet::icmpv6::ndp::{
 use pnet::packet::icmpv6::{Icmpv6Code, Icmpv6Type, Icmpv6Types};
 use pyo3::PyResult;
 
-use crate::packets::build::{
-    AddressInput, Build, Draft, HeaderOption, OptionsInput, PayloadInput, UInt,
-};
+use crate::packets::build::{AddressInput, Build, Draft, Item, ItemsInput, PayloadInput, UInt};
 use crate::packets::declare::Items;
 use crate::packets::icmpv6::finish;
 
@@ -40,11 +38,7 @@ packet! {
     }
 }
 
-impl HeaderOption for NDPOption {
-    /// Each option is already as long as its length says.
-    const UNIT: usize = 1;
-    const LIMIT: usize = usize::MAX;
-
+impl Item for NDPOption {
     fn data(&self) -> &[u8] {
         &self.data
     }
@@ -137,7 +131,7 @@ packet! {
             UInt<u32, 32> => |p, v| p.set_reserved(v);
         /// The options in the order of the message.
         options(omitted): Items<NDPOption> = |p| options(&p.packet()[ICMPv6RouterSolicit::header_size()..]),
-            OptionsInput<NDPOption> => |p, v| p.put_extension(v);
+            ItemsInput<NDPOption> => |p, v| p.put_extension(v.bytes);
     }
 }
 
@@ -182,7 +176,7 @@ packet! {
             UInt<u32, 32> => |p, v| p.set_retrans_time(v);
         /// The options in the order of the message.
         options(omitted): Items<NDPOption> = |p| options(&p.packet()[ICMPv6RouterAdvert::header_size()..]),
-            OptionsInput<NDPOption> => |p, v| p.put_extension(v);
+            ItemsInput<NDPOption> => |p, v| p.put_extension(v.bytes);
     }
 }
 
@@ -211,7 +205,7 @@ packet! {
             AddressInput<Ipv6Addr> => |p, v| p.set_target_addr(v);
         /// The options in the order of the message.
         options(omitted): Items<NDPOption> = |p| options(&p.packet()[ICMPv6NeighborSolicit::header_size()..]),
-            OptionsInput<NDPOption> => |p, v| p.put_extension(v);
+            ItemsInput<NDPOption> => |p, v| p.put_extension(v.bytes);
     }
 }
 
@@ -247,7 +241,7 @@ packet! {
             AddressInput<Ipv6Addr> => |p, v| p.set_target_addr(v);
         /// The options in the order of the message.
         options(omitted): Items<NDPOption> = |p| options(&p.packet()[ICMPv6NeighborAdvert::header_size()..]),
-            OptionsInput<NDPOption> => |p, v| p.put_extension(v);
+            ItemsInput<NDPOption> => |p, v| p.put_extension(v.bytes);
     }
 }
 
@@ -283,7 +277,7 @@ packet! {
             AddressInput<Ipv6Addr> => |p, v| p.set_dest_addr(v);
         /// The options in the order of the message.
         options(omitted): Items<NDPOption> = |p| options(&p.packet()[ICMPv6Redirect::header_size()..]),
-            OptionsInput<NDPOption> => |p, v| p.put_extension(v);
+            ItemsInput<NDPOption> => |p, v| p.put_extension(v.bytes);
     }
 }
 

@@ -88,6 +88,14 @@ Every packet class works the same way:
 
 ::: pnet.packet.DHCP
 
+## DNS
+
+::: pnet.packet.DNS
+
+::: pnet.packet.DNSQuery
+
+::: pnet.packet.DNSResponse
+
 ## Capture headers
 
 ::: pnet.packet.SLL
@@ -212,6 +220,26 @@ These are Python enums whose members are also plain integers, with the same valu
       show_source: true
 
 ::: pnet.packet.DHCPHardwareType
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.DNSType
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.DNSClass
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.DNSOpcode
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.DNSRetcode
     options:
       members: false
       show_source: true

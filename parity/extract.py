@@ -104,6 +104,17 @@ def members(body: list[str]) -> list[str]:
     return names
 
 
+def variants(code: list[str], name: str) -> dict[str, int]:
+    """The numbers of an enum, from the function that turns it into bytes."""
+    head = ["impl", "PrimitiveValues", "for", name]
+    for index in range(len(code)):
+        if code[index : index + 4] == head:
+            body = " ".join(code[index : end(code, index + 4)])
+            arms = re.findall(r"Self :: (\w+) = > \( (\d+) , \)", body)
+            return {variant: int(value) for variant, value in arms}
+    return {}
+
+
 def number(body: list[str]) -> int:
     values = [t for t in body[body.index("=") :] if t[0].isdigit()]
     if len(values) != 1:
@@ -120,14 +131,16 @@ def extract() -> dict[str, Any]:
     checksums: list[str] = []
     for file in sorted(packet_source.glob("*.rs")):
         path = "" if file.stem == "lib" else file.stem
-        for kind, name, attributes, body in items(tokens(file), path):
+        code = tokens(file)
+        for kind, name, attributes, body in items(code, path):
             parent, _, short = name.rpartition("::")
             if "packet]" in attributes or "(Packet)" in attributes:
                 packets[name] = members(body)
             elif kind == "const":
                 constants.setdefault(parent, {})[short] = number(body)
             elif kind == "enum":
-                constants[name] = dict.fromkeys(members(body))
+                values = variants(code, short)
+                constants[name] = {v: values.get(v) for v in members(body)}
             elif kind == "fn" and "checksum" in short:
                 checksums.append(name)
             elif kind == "type" and "<" not in body:

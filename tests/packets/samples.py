@@ -7,6 +7,7 @@ from hypothesis import strategies as st
 from pnet.packet import (
     ARP,
     DHCP,
+    DNS,
     GRE,
     ICMP,
     SLL,
@@ -15,6 +16,8 @@ from pnet.packet import (
     UDP,
     VLAN,
     VXLAN,
+    DNSQuery,
+    DNSResponse,
     Ethernet,
     FlowControl,
     ICMPDestinationUnreachable,
@@ -89,6 +92,9 @@ BUILD: dict[Any, dict[str, Any]] = {
     ICMPv6NeighborAdvert: {"target_addr": DESTINATION6},
     ICMPv6Redirect: {"target_addr": SOURCE6, "dest_addr": DESTINATION6},
     GRE: {"protocol_type": 0x800},
+    DNS: {},
+    DNSQuery: {"qname": "example.com", "qtype": 1},
+    DNSResponse: {"name": "example.com", "rtype": 1},
 }
 CLASSES = list(BUILD)
 FIELDS: dict[str, list[str]] = {
@@ -191,6 +197,15 @@ FIELDS: dict[str, list[str]] = {
         "strict_source_route", "recursion_control", "zero_flags", "version",
         "protocol_type", "checksum", "offset", "key", "sequence", "payload",
     ],
+    "DNS": [
+        "id", "is_response", "opcode", "is_authoritative", "is_truncated",
+        "is_recursion_desirable", "is_recursion_available", "zero_reserved",
+        "is_answer_authenticated", "is_non_authenticated_data", "rcode",
+        "query_count", "response_count", "authority_rr_count", "additional_rr_count",
+        "queries", "responses", "authorities", "additional", "payload",
+    ],
+    "DNSQuery": ["qname", "qtype", "qclass"],
+    "DNSResponse": ["name", "rtype", "rclass", "ttl", "data_len", "data"],
 }  # fmt: skip
 
 
@@ -237,6 +252,19 @@ NDP_FIELDS: dict[str, st.SearchStrategy[Any]] = {
         st.builds(NDPOption, option_type=bits(8), data=words(2)), max_size=4
     ),
 }
+names = st.lists(
+    st.text("abcXYZ019-_ ü", min_size=1, max_size=20), min_size=1, max_size=6
+).map(".".join)
+# Types whose data has no names, which would have to be valid.
+types = st.sampled_from([1, 16, 28, 41, 257, 65535])
+RECORD_FIELDS: dict[str, st.SearchStrategy[Any]] = {
+    "name": names, "rtype": types, "rclass": bits(16), "ttl": bits(32),
+    "data": st.binary(max_size=40),
+}  # fmt: skip
+QUERY_FIELDS: dict[str, st.SearchStrategy[Any]] = {
+    "qname": names, "qtype": bits(16), "qclass": bits(16),
+}  # fmt: skip
+records = st.lists(st.builds(DNSResponse, **RECORD_FIELDS), max_size=3).map(tuple)
 # Valid values for every class. The round-trip test runs once for each entry.
 VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
     Ethernet: {
@@ -364,4 +392,17 @@ VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
         "key": st.none() | bits(32), "sequence": st.none() | bits(32),
         "payload": st.binary(),
     },
+    DNS: {
+        "id": bits(16), "is_response": st.booleans(), "opcode": bits(4),
+        "is_authoritative": st.booleans(), "is_truncated": st.booleans(),
+        "is_recursion_desirable": st.booleans(),
+        "is_recursion_available": st.booleans(), "zero_reserved": st.booleans(),
+        "is_answer_authenticated": st.booleans(),
+        "is_non_authenticated_data": st.booleans(), "rcode": bits(4),
+        "queries": st.lists(st.builds(DNSQuery, **QUERY_FIELDS), max_size=3).map(tuple),
+        "responses": records, "authorities": records, "additional": records,
+        "payload": st.binary(),
+    },
+    DNSQuery: QUERY_FIELDS,
+    DNSResponse: RECORD_FIELDS,
 }  # fmt: skip

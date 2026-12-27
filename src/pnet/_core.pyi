@@ -9,7 +9,7 @@ from ipaddress import IPv4Address, IPv6Address
 from typing import SupportsBytes, SupportsIndex, final
 from typing_extensions import disjoint_base
 
-__all__ = ["ARP", "DHCP", "Ethernet", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "UDP", "USBPcap", "VLAN", "VXLAN"]
+__all__ = ["ARP", "DHCP", "DNS", "DNSQuery", "DNSResponse", "Ethernet", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "UDP", "USBPcap", "VLAN", "VXLAN"]
 
 @final
 class ARP:
@@ -194,6 +194,260 @@ class DHCP:
     def yiaddr(self, /) -> IPv4Address:
         """
         Address that the server gives to the client, or 0.0.0.0.
+        """
+
+@final
+class DNS:
+    """
+    A DNS message, as in the payload of a UDP packet to or from port 53.
+
+    Over TCP, 2 bytes with the size stand before each message. Leave them
+    out.
+
+    This class does not follow pnet, which returns wrong records for most
+    answers. py-pnet reads the four sections by their own counts, reads
+    names with and without compression, and keeps codes that pnet does not
+    know as numbers. Names that form a loop raise a `PacketError`.
+
+    Building does not compress names. Replacing a section of a parsed
+    message writes the names of all sections out.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, id: SupportsIndex = ..., is_response: bool = ..., opcode: SupportsIndex = ..., is_authoritative: bool = ..., is_truncated: bool = ..., is_recursion_desirable: bool = ..., is_recursion_available: bool = ..., zero_reserved: bool = ..., is_answer_authenticated: bool = ..., is_non_authenticated_data: bool = ..., rcode: SupportsIndex = ..., query_count: SupportsIndex | None = ..., response_count: SupportsIndex | None = ..., authority_rr_count: SupportsIndex | None = ..., additional_rr_count: SupportsIndex | None = ..., queries: Sequence[DNSQuery] = ..., responses: Sequence[DNSResponse] = ..., authorities: Sequence[DNSResponse] = ..., additional: Sequence[DNSResponse] = ..., payload: Buffer | SupportsBytes = ...) -> DNS:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def additional(self, /) -> tuple[DNSResponse, ...]:
+        """
+        More records, such as addresses of servers and the options of EDNS.
+        """
+    @property
+    def additional_rr_count(self, /) -> int:
+        """
+        Number of entries in `additional`.
+        """
+    @property
+    def authorities(self, /) -> tuple[DNSResponse, ...]:
+        """
+        The records that name the responsible servers.
+        """
+    @property
+    def authority_rr_count(self, /) -> int:
+        """
+        Number of entries in `authorities`.
+        """
+    @property
+    def id(self, /) -> int:
+        """
+        Number that a question and its answer share.
+        """
+    @property
+    def is_answer_authenticated(self, /) -> bool:
+        """
+        Whether the server checked the answer with DNSSEC (AD).
+        """
+    @property
+    def is_authoritative(self, /) -> bool:
+        """
+        Whether the server is responsible for the name.
+        """
+    @property
+    def is_non_authenticated_data(self, /) -> bool:
+        """
+        Whether the server should leave out the DNSSEC check (CD).
+        """
+    @property
+    def is_recursion_available(self, /) -> bool:
+        """
+        Whether the server can ask other servers.
+        """
+    @property
+    def is_recursion_desirable(self, /) -> bool:
+        """
+        Whether the server should ask other servers.
+        """
+    @property
+    def is_response(self, /) -> bool:
+        """
+        False for a question, True for an answer.
+        """
+    @property
+    def is_truncated(self, /) -> bool:
+        """
+        Whether the answer was too long. The whole answer is available over
+        TCP.
+        """
+    @property
+    def opcode(self, /) -> int:
+        """
+        What the message asks for, 0 for a normal question. Compare with
+        `DNSOpcode`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> DNS:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        The bytes after the last record, usually none.
+        """
+    @property
+    def queries(self, /) -> tuple[DNSQuery, ...]:
+        """
+        The questions.
+        """
+    @property
+    def query_count(self, /) -> int:
+        """
+        Number of entries in `queries`.
+        """
+    @property
+    def rcode(self, /) -> int:
+        """
+        Whether it worked, 0 for yes. Compare with `DNSRetcode`.
+        """
+    def replace(self, /, *, id: SupportsIndex = ..., is_response: bool = ..., opcode: SupportsIndex = ..., is_authoritative: bool = ..., is_truncated: bool = ..., is_recursion_desirable: bool = ..., is_recursion_available: bool = ..., zero_reserved: bool = ..., is_answer_authenticated: bool = ..., is_non_authenticated_data: bool = ..., rcode: SupportsIndex = ..., query_count: SupportsIndex | None = ..., response_count: SupportsIndex | None = ..., authority_rr_count: SupportsIndex | None = ..., additional_rr_count: SupportsIndex | None = ..., queries: Sequence[DNSQuery] = ..., responses: Sequence[DNSResponse] = ..., authorities: Sequence[DNSResponse] = ..., additional: Sequence[DNSResponse] = ..., payload: Buffer | SupportsBytes = ...) -> DNS:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def response_count(self, /) -> int:
+        """
+        Number of entries in `responses`.
+        """
+    @property
+    def responses(self, /) -> tuple[DNSResponse, ...]:
+        """
+        The records that answer the questions.
+        """
+    @property
+    def zero_reserved(self, /) -> bool:
+        """
+        Reserved bit, zero by default.
+        """
+
+@final
+class DNSQuery:
+    """
+    One question of a DNS message.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, qname: str, qtype: SupportsIndex, qclass: SupportsIndex = ...) -> DNSQuery:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @staticmethod
+    def parse(data: Buffer, /) -> DNSQuery:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def qclass(self, /) -> int:
+        """
+        Internet by default. Compare with `DNSClass`.
+        """
+    @property
+    def qname(self, /) -> str:
+        """
+        The name that the question is about, such as "example.com". The root
+        is ".". A dot inside a label is `\\.`, and other special bytes are
+        a backslash and 3 digits.
+        """
+    @property
+    def qtype(self, /) -> int:
+        """
+        Kind of record that is wanted. Compare with `DNSType`.
+        """
+    def replace(self, /, *, qname: str = ..., qtype: SupportsIndex = ..., qclass: SupportsIndex = ...) -> DNSQuery:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+
+@final
+class DNSResponse:
+    """
+    One record of a DNS message, from any section but the questions.
+
+    A record from a parsed message stands on its own: names that were
+    compressed are written out, also those in `data` of the types that may
+    have them, such as `CNAME`, `MX` and `SOA`.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, name: str, rtype: SupportsIndex, rclass: SupportsIndex = ..., ttl: SupportsIndex = ..., data_len: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> DNSResponse:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def data(self, /) -> bytes:
+        """
+        What the record says, in the format of its type. For an `A` record,
+        these are the 4 bytes of an IPv4 address.
+        """
+    @property
+    def data_len(self, /) -> int:
+        """
+        Size of `data` in bytes.
+        """
+    @property
+    def name(self, /) -> str:
+        """
+        The name that the record belongs to, such as "example.com". The root
+        is ".". A dot inside a label is `\\.`, and other special bytes are
+        a backslash and 3 digits.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> DNSResponse:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def rclass(self, /) -> int:
+        """
+        Internet by default. Compare with `DNSClass`.
+        """
+    def replace(self, /, *, name: str = ..., rtype: SupportsIndex = ..., rclass: SupportsIndex = ..., ttl: SupportsIndex = ..., data_len: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> DNSResponse:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def rtype(self, /) -> int:
+        """
+        Kind of record. Compare with `DNSType`.
+        """
+    @property
+    def ttl(self, /) -> int:
+        """
+        Seconds for which the record may be kept.
         """
 
 @final
