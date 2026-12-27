@@ -5,7 +5,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 /// A 48-bit link-layer address.
-#[pyclass(frozen, eq, ord, hash, module = "py_pnet.packet")]
+#[pyclass(frozen, eq, ord, hash, module = "pnet.packet")]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MACAddress([u8; 6]);
 

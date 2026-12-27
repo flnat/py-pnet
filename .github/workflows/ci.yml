@@ -29,7 +29,7 @@ jobs:
       - name: Check that the committed type stub matches the built module
         run: |
           uv run maturin generate-stubs --out src
-          git diff --exit-code -- src/py_pnet/_core.pyi
+          git diff --exit-code -- src/pnet/_core.pyi
 
   test:
     strategy:

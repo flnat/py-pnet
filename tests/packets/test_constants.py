@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from py_pnet import packet
+from pnet import packet
 
 # Copied from the source of pnet 0.35.0.
 PNET = json.loads(Path(__file__).with_name("pnet_constants.json").read_text())

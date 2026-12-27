@@ -1,6 +1,6 @@
 import pytest
 
-from py_pnet.packet import MACAddress
+from pnet.packet import MACAddress
 
 
 def test_text_and_bytes_name_the_same_address() -> None:

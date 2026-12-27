@@ -44,7 +44,7 @@ A developer parses and builds the 15 everyday packet types without root.
 - **E01-REQ-04 — Malformed field:** IF pnet cannot decode a field, THEN the getter shall raise `PacketError` without writing to stderr.
 - **E01-REQ-05 — Payload bounds:** WHEN a developer reads the payload of an IPv4 packet, the packet shall leave out bytes beyond its total length.
 - **E01-REQ-06 — Same bytes back:** WHEN a developer calls `bytes` on a parsed packet, the packet shall return the bytes that were parsed.
-- **E01-REQ-07 — Named constants:** `py_pnet.packet` shall provide a named Python constant for every pnet constant that belongs to an included packet type.
+- **E01-REQ-07 — Named constants:** `pnet.packet` shall provide a named Python constant for every pnet constant that belongs to an included packet type.
 - **E01-REQ-08 — Speed (OKR-3):** WHEN the benchmark runs, the benchmark shall report the parse speed as a multiple of scapy's speed on the same machine.
 - **E01-REQ-09 — Speed floor (OKR-3):** IF the benchmark result is below 5×, THEN the benchmark shall fail.
 - **E01-REQ-10 — Stub check:** IF the committed type stub differs from the built module, THEN CI shall fail.
@@ -61,7 +61,7 @@ A developer parses and builds the 15 everyday packet types without root.
 - **E01-REQ-21 — Replace on built packets:** WHEN a developer calls `replace` on a built packet, the copy shall recompute each length and checksum that the developer never passed.
 - **E01-REQ-22 — Immutable:** IF a developer assigns to a field, THEN the packet shall raise `AttributeError`.
 - **E01-REQ-23 — Equality:** WHEN two packets have the same class and bytes, the packets shall compare equal with equal hashes.
-- **E01-REQ-24 — Everyday types:** `py_pnet.packet` shall provide Ethernet, VLAN, ARP, IPv4, IPv4 option, IPv6, TCP, TCP option, UDP, ICMP, ICMP echo request, ICMP echo reply, ICMP destination unreachable, ICMP time exceeded and ICMPv6.
+- **E01-REQ-24 — Everyday types:** `pnet.packet` shall provide Ethernet, VLAN, ARP, IPv4, IPv4 option, IPv6, TCP, TCP option, UDP, ICMP, ICMP echo request, ICMP echo reply, ICMP destination unreachable, ICMP time exceeded and ICMPv6.
 - **E01-REQ-25 — ICMP checksum:** WHEN a developer omits the checksum of an ICMP packet, the builder shall compute the checksum.
 - **E01-REQ-26 — UDP and ICMPv6 checksums:** WHEN a developer calls `with_checksum(source, destination)` on a UDP or ICMPv6 packet, the packet shall return a copy that holds the correct checksum.
 - **E01-REQ-27 — Parity check (OKR-1):** IF a pnet packet type, field, constant or checksum helper is neither bound, nor pending with an epic, nor excluded with a reason, THEN the parity test shall fail.

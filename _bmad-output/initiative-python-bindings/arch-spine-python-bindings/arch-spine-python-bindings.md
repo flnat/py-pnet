@@ -57,8 +57,8 @@ A thin Rust core with a Python facade. The core does all work on bytes and socke
 
 ```mermaid
 flowchart TD
-  U[User code] --> F[py_pnet: packet, datalink, transport]
-  F --> C[py_pnet._core]
+  U[User code] --> F[pnet: packet, datalink, transport]
+  F --> C[pnet._core]
   C --> CH[Rust: channels]
   C --> PK[Rust: packets]
   CH --> S[Rust: support - guard, errors, addresses]
@@ -77,7 +77,7 @@ flowchart TD
 
 - **Binds:** all
 - **Prevents:** users importing names that later move.
-- **Rule:** `py_pnet._core` shall stay private. Public names shall live in `py_pnet.packet`, `py_pnet.datalink` and `py_pnet.transport`.
+- **Rule:** `pnet._core` shall stay private. Public names shall live in `pnet.packet`, `pnet.datalink` and `pnet.transport`.
 
 ### AD-2 — One macro declares every packet
 
@@ -209,7 +209,7 @@ src/lib.rs            module definition only
 src/support/          guard, errors, address conversion
 src/packets/          the macro, then one file per protocol
 src/channels/         wait loop, datalink, transport
-src/py_pnet/          facade, constants, _core.pyi, py.typed
+src/pnet/          facade, constants, _core.pyi, py.typed
 parity/               inventory and its extraction script
 tests/packets/        no privileges
 tests/channels/       marked "privileged"

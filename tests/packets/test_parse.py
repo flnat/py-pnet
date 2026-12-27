@@ -11,7 +11,7 @@ from scapy.layers.inet import IP
 from scapy.layers.inet import TCP as ScapyTCP
 from scapy.layers.l2 import Ether
 
-from py_pnet.packet import (
+from pnet.packet import (
     TCP,
     Ethernet,
     EtherType,
@@ -231,7 +231,7 @@ def test_hostile_bytes_give_a_value_or_packet_error(
 def test_hostile_bytes_leave_stderr_empty() -> None:
     script = """
 import random
-from py_pnet.packet import TCP, Ethernet, IPv4, IPv4Option, PacketError, TCPOption
+from pnet.packet import TCP, Ethernet, IPv4, IPv4Option, PacketError, TCPOption
 random.seed(1)
 for _ in range(20_000):
     data = random.randbytes(random.randrange(80))

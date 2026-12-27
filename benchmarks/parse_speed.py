@@ -7,7 +7,7 @@ from scapy.layers.inet import IP
 from scapy.layers.inet import TCP as ScapyTCP
 from scapy.layers.l2 import Ether
 
-from py_pnet.packet import TCP, Ethernet, IPv4
+from pnet.packet import TCP, Ethernet, IPv4
 
 FLOOR = 5
 FRAME = bytes(

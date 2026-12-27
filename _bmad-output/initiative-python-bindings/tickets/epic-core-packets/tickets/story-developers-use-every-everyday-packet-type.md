@@ -25,7 +25,7 @@ A developer can work with all the packets behind everyday tasks, such as an ARP 
 
 ## Requirements
 
-- **E01-REQ-24 — Everyday types:** `py_pnet.packet` shall provide Ethernet, VLAN, ARP, IPv4, IPv4 option, IPv6, TCP, TCP option, UDP, ICMP, ICMP echo request, ICMP echo reply, ICMP destination unreachable, ICMP time exceeded and ICMPv6.
+- **E01-REQ-24 — Everyday types:** `pnet.packet` shall provide Ethernet, VLAN, ARP, IPv4, IPv4 option, IPv6, TCP, TCP option, UDP, ICMP, ICMP echo request, ICMP echo reply, ICMP destination unreachable, ICMP time exceeded and ICMPv6.
 - **E01-REQ-25 — ICMP checksum:** WHEN a developer omits the checksum of an ICMP packet, the builder shall compute the checksum.
 - **E01-REQ-26 — UDP and ICMPv6 checksums:** WHEN a developer calls `with_checksum(source, destination)` on a UDP or ICMPv6 packet, the packet shall return a copy that holds the correct checksum.
 - **E01-REQ-27 — Parity check (OKR-1):** IF a pnet packet type, field, constant or checksum helper is neither bound, nor pending with an epic, nor excluded with a reason, THEN the parity test shall fail.

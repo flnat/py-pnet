@@ -7,7 +7,7 @@
 443
 """
 
-from py_pnet._constants import (
+from pnet._constants import (
     EtherType,
     IPProtocol,
     IPv4Flags,
@@ -15,7 +15,7 @@ from py_pnet._constants import (
     TCPFlags,
     TCPOptionNumber,
 )
-from py_pnet._core import (
+from pnet._core import (
     TCP,
     Ethernet,
     IPv4,

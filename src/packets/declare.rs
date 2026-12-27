@@ -74,7 +74,7 @@ macro_rules! packet {
     ) => {
         $(#[$class_meta])*
         #[allow(clippy::upper_case_acronyms)]
-        #[pyo3::pyclass(frozen, module = "py_pnet.packet")]
+        #[pyo3::pyclass(frozen, module = "pnet.packet")]
         pub struct $name {
             data: Box<[u8]>,
         }

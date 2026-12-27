@@ -32,7 +32,7 @@ A developer can turn the raw bytes of a TCP frame into Python objects and read e
 - **E01-REQ-04 — Malformed field:** IF pnet cannot decode a field, THEN the getter shall raise `PacketError` without writing to stderr.
 - **E01-REQ-05 — Payload bounds:** WHEN a developer reads the payload of an IPv4 packet, the packet shall leave out bytes beyond its total length.
 - **E01-REQ-06 — Same bytes back:** WHEN a developer calls `bytes` on a parsed packet, the packet shall return the bytes that were parsed.
-- **E01-REQ-07 — Named constants:** `py_pnet.packet` shall provide a named Python constant for every pnet constant that belongs to an included packet type.
+- **E01-REQ-07 — Named constants:** `pnet.packet` shall provide a named Python constant for every pnet constant that belongs to an included packet type.
 - **E01-REQ-08 — Speed (OKR-3):** WHEN the benchmark runs, the benchmark shall report the parse speed as a multiple of scapy's speed on the same machine.
 - **E01-REQ-09 — Speed floor (OKR-3):** IF the benchmark result is below 5×, THEN the benchmark shall fail.
 - **E01-REQ-10 — Stub check:** IF the committed type stub differs from the built module, THEN CI shall fail.

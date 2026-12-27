@@ -3,7 +3,7 @@ use pyo3::prelude::*;
 mod packets;
 mod support;
 
-/// The compiled core of py-pnet. Import from `py_pnet.packet` instead.
+/// The compiled core of py-pnet. Import from `pnet.packet` instead.
 #[pymodule]
 mod _core {
     #[pymodule_export]

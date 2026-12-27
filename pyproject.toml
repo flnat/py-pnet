@@ -22,8 +22,8 @@ dev = [
 ]
 
 [tool.maturin]
-module-name = "py_pnet._core"
-python-packages = ["py_pnet"]
+module-name = "pnet._core"
+python-packages = ["pnet"]
 python-source = "src"
 exclude = [
     { path = ".claude/**/*", format = "sdist" },
@@ -50,7 +50,7 @@ follow_imports = "skip"
 
 [tool.ruff]
 include = ["src/**/*.py", "src/**/*.pyi", "tests/**/*.py", "benchmarks/**/*.py"]
-extend-exclude = ["src/py_pnet/_core.pyi"]
+extend-exclude = ["src/pnet/_core.pyi"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
