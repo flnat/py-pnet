@@ -15,6 +15,8 @@ mod _core {
     #[pymodule_export]
     use crate::packets::flowcontrol::FlowControl;
     #[pymodule_export]
+    use crate::packets::gre::GRE;
+    #[pymodule_export]
     use crate::packets::icmp::{
         ICMP, ICMPDestinationUnreachable, ICMPEchoReply, ICMPEchoRequest, ICMPTimeExceeded,
     };

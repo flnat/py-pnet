@@ -9,7 +9,7 @@ from ipaddress import IPv4Address, IPv6Address
 from typing import SupportsBytes, SupportsIndex, final
 from typing_extensions import disjoint_base
 
-__all__ = ["ARP", "DHCP", "Ethernet", "FlowControl", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "UDP", "USBPcap", "VLAN", "VXLAN"]
+__all__ = ["ARP", "DHCP", "Ethernet", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "UDP", "USBPcap", "VLAN", "VXLAN"]
 
 @final
 class ARP:
@@ -288,6 +288,116 @@ class FlowControl:
 
         Lengths and checksums that you never passed are computed again.
         Pass None to compute one that you passed or parsed.
+        """
+
+@final
+class GRE:
+    """
+    A GRE header, which puts packets of one protocol into another. It
+    follows an IP header with the protocol `GRE`.
+
+    `checksum`, `offset`, `key` and `sequence` are None if the packet does
+    not have them. Pass a key or a sequence number to add it, and None to
+    remove it. Pass `checksum_present=True` to add a computed checksum.
+
+    Source routes (RFC 1701) are not supported: reading `payload` raises a
+    `PacketError` if `routing_present` is True. Version 1, which PPTP uses
+    (RFC 2637), is not decoded: `payload` starts with the acknowledgement
+    number if there is one.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, checksum_present: bool = ..., routing_present: bool = ..., key_present: bool = ..., sequence_present: bool = ..., strict_source_route: bool = ..., recursion_control: SupportsIndex = ..., zero_flags: SupportsIndex = ..., version: SupportsIndex = ..., protocol_type: SupportsIndex, checksum: SupportsIndex | None = ..., offset: SupportsIndex = ..., key: SupportsIndex | None = ..., sequence: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> GRE:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int | None:
+        """
+        Checksum of the header and the payload as it is in the packet.
+        Passing None adds a computed one.
+        """
+    @property
+    def checksum_present(self, /) -> bool:
+        """
+        Whether there is a checksum.
+        """
+    @property
+    def key(self, /) -> int | None:
+        """
+        Number of the tunnel or the customer.
+        """
+    @property
+    def key_present(self, /) -> bool:
+        """
+        Whether there is a key.
+        """
+    @property
+    def offset(self, /) -> int | None:
+        """
+        The 2 bytes after the checksum, zero by default.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> GRE:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        The packet inside the tunnel.
+        """
+    @property
+    def protocol_type(self, /) -> int:
+        """
+        Protocol of the payload. Compare with `EtherType`.
+        """
+    @property
+    def recursion_control(self, /) -> int:
+        """
+        How many more GRE headers may be added, 0 by default.
+        """
+    def replace(self, /, *, checksum_present: bool = ..., routing_present: bool = ..., key_present: bool = ..., sequence_present: bool = ..., strict_source_route: bool = ..., recursion_control: SupportsIndex = ..., zero_flags: SupportsIndex = ..., version: SupportsIndex = ..., protocol_type: SupportsIndex = ..., checksum: SupportsIndex | None = ..., offset: SupportsIndex = ..., key: SupportsIndex | None = ..., sequence: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> GRE:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def routing_present(self, /) -> bool:
+        """
+        Whether there is a source route. Building does not support it.
+        """
+    @property
+    def sequence(self, /) -> int | None:
+        """
+        Position of the packet in its stream.
+        """
+    @property
+    def sequence_present(self, /) -> bool:
+        """
+        Whether there is a sequence number.
+        """
+    @property
+    def strict_source_route(self, /) -> bool:
+        """
+        Whether routers must follow the source route exactly.
+        """
+    @property
+    def version(self, /) -> int:
+        """
+        0 for GRE, 1 for PPTP.
+        """
+    @property
+    def zero_flags(self, /) -> int:
+        """
+        Reserved bits before the version, zero by default.
         """
 
 @final

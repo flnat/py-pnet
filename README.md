@@ -69,10 +69,10 @@ print(closer.ttl)  # 1
 - **Transport:** TCP and its options, UDP
 - **ICMP:** generic, echo request, echo reply, destination unreachable and time exceeded
 - **ICMPv6:** generic, echo request, echo reply and neighbour discovery with its options
-- **Tunnels and services:** VXLAN and DHCP
+- **Tunnels and services:** GRE, VXLAN and DHCP
 - **Capture headers:** Linux cooked captures (SLL and SLL2) and USBPcap
 
-That is 32 of pnet's 36 packet types. The rest are planned, along with channels for raw frames and transport protocols.
+That is 33 of pnet's 36 packet types. The rest are planned, along with channels for raw frames and transport protocols.
 
 ## License
 

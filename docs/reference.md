@@ -82,6 +82,8 @@ Every packet class works the same way:
 
 ## Tunnels and services
 
+::: pnet.packet.GRE
+
 ::: pnet.packet.VXLAN
 
 ::: pnet.packet.DHCP

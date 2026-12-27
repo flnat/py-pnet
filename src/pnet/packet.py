@@ -47,6 +47,7 @@ from pnet._constants import (
 from pnet._core import (
     ARP,
     DHCP,
+    GRE,
     ICMP,
     SLL,
     SLL2,
@@ -90,6 +91,7 @@ IPv6Destination = IPv6Extension
 __all__ = [
     "ARP",
     "DHCP",
+    "GRE",
     "ICMP",
     "SLL",
     "SLL2",

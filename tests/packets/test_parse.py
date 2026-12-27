@@ -15,6 +15,7 @@ from scapy.layers.l2 import Ether
 from pnet.packet import (
     ARP,
     DHCP,
+    GRE,
     ICMP,
     SLL,
     SLL2,
@@ -90,6 +91,7 @@ MINIMUM_SIZES: list[tuple[Callable[[bytes], Any], int]] = [
     (ICMPv6NeighborSolicit.parse, 24),
     (ICMPv6NeighborAdvert.parse, 24),
     (ICMPv6Redirect.parse, 40),
+    (GRE.parse, 4),
 ]
 
 

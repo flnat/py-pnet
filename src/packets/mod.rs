@@ -9,6 +9,7 @@ pub mod arp;
 pub mod dhcp;
 pub mod ethernet;
 pub mod flowcontrol;
+pub mod gre;
 pub mod icmp;
 pub mod icmpv6;
 pub mod ipv4;
