@@ -15,6 +15,12 @@
 "icmpv6::Icmpv6" = "ICMPv6"
 "icmpv6::echo_reply::EchoReply" = "ICMPv6EchoReply"
 "icmpv6::echo_request::EchoRequest" = "ICMPv6EchoRequest"
+"icmpv6::ndp::NdpOption" = "NDPOption"
+"icmpv6::ndp::NeighborAdvert" = "ICMPv6NeighborAdvert"
+"icmpv6::ndp::NeighborSolicit" = "ICMPv6NeighborSolicit"
+"icmpv6::ndp::Redirect" = "ICMPv6Redirect"
+"icmpv6::ndp::RouterAdvert" = "ICMPv6RouterAdvert"
+"icmpv6::ndp::RouterSolicit" = "ICMPv6RouterSolicit"
 "ipv4::Ipv4" = "IPv4"
 "ipv4::Ipv4Option" = "IPv4Option"
 "ipv6::Extension" = "IPv6Extension"
@@ -51,6 +57,10 @@
 "icmpv6::Icmpv6Types" = "ICMPv6Type"
 "icmpv6::echo_reply::Icmpv6Codes" = "ICMPv6EchoCode"
 "icmpv6::echo_request::Icmpv6Codes" = "ICMPv6EchoCode"
+"icmpv6::ndp::Icmpv6Codes" = "NDPCode"
+"icmpv6::ndp::NdpOptionTypes" = "NDPOptionType"
+"icmpv6::ndp::NeighborAdvertFlags" = "ICMPv6NeighborAdvertFlags"
+"icmpv6::ndp::RouterAdvertFlags" = "ICMPv6RouterAdvertFlags"
 "ip::IpNextHeaderProtocols" = "IPProtocol"
 "ipv4::Ipv4Flags" = "IPv4Flags"
 "ipv4::Ipv4OptionNumbers" = "IPv4OptionNumber"
@@ -82,7 +92,6 @@
 epic-remaining-packets = [
     "dns::*",
     "gre::Gre",
-    "icmpv6::ndp::*",
 ]
 epic-datalink = ["datalink", "datalink::*"]
 epic-transport = ["transport", "transport::*"]
@@ -92,6 +101,11 @@ epic-transport = ["transport", "transport::*"]
 "arp::Arp.payload" = "pnet always returns it empty"
 "gre::U16BE" = "a helper inside pnet, not a packet"
 "gre::U32BE" = "a helper inside pnet, not a packet"
+"icmpv6::ndp::NeighborAdvert.payload" = "pnet always returns it empty"
+"icmpv6::ndp::NeighborSolicit.payload" = "pnet always returns it empty"
+"icmpv6::ndp::Redirect.payload" = "pnet always returns it empty"
+"icmpv6::ndp::RouterAdvert.payload" = "pnet always returns it empty"
+"icmpv6::ndp::RouterSolicit.payload" = "pnet always returns it empty"
 "tcp::ipv4_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
 "tcp::ipv6_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
 "udp::ipv4_checksum_adv" = "adds data that is outside of the packet; put it in the payload"

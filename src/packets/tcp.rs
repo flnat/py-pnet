@@ -6,7 +6,7 @@ use pnet::packet::{Packet, PacketSize};
 use pyo3::PyResult;
 
 use crate::packets::build::{
-    Build, Draft, HeaderOption, OptionsInput, PayloadInput, UInt, finish_option,
+    Build, Draft, HeaderOption, OptionsInput, PayloadInput, UInt, WORD, WORDS_LIMIT, finish_option,
 };
 use crate::packets::declare::Items;
 
@@ -121,6 +121,9 @@ impl TCPOption {
 }
 
 impl HeaderOption for TCPOption {
+    const UNIT: usize = WORD;
+    const LIMIT: usize = WORDS_LIMIT;
+
     fn data(&self) -> &[u8] {
         &self.data
     }

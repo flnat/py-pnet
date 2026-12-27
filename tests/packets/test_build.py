@@ -31,6 +31,11 @@ from pnet.packet import (
     ICMPv6,
     ICMPv6EchoReply,
     ICMPv6EchoRequest,
+    ICMPv6NeighborAdvert,
+    ICMPv6NeighborSolicit,
+    ICMPv6Redirect,
+    ICMPv6RouterAdvert,
+    ICMPv6RouterSolicit,
     IPProtocol,
     IPv4,
     IPv4Flags,
@@ -41,6 +46,7 @@ from pnet.packet import (
     IPv6Fragment,
     IPv6Routing,
     MACAddress,
+    NDPOption,
     PacketError,
     TCPFlags,
     TCPOption,
@@ -312,6 +318,14 @@ RANGES = [
     (IPv6Routing, "segments_left", 8), (IPv6Fragment, "next_header", 8),
     (IPv6Fragment, "reserved", 8), (IPv6Fragment, "fragment_offset", 13),
     (IPv6Fragment, "reserved2", 2), (IPv6Fragment, "id", 32),
+    (NDPOption, "option_type", 8), (NDPOption, "length", 8),
+    (ICMPv6RouterSolicit, "icmpv6_type", 8), (ICMPv6RouterSolicit, "icmpv6_code", 8),
+    (ICMPv6RouterSolicit, "checksum", 16), (ICMPv6RouterSolicit, "reserved", 32),
+    (ICMPv6RouterAdvert, "hop_limit", 8), (ICMPv6RouterAdvert, "flags", 8),
+    (ICMPv6RouterAdvert, "lifetime", 16), (ICMPv6RouterAdvert, "reachable_time", 32),
+    (ICMPv6RouterAdvert, "retrans_time", 32), (ICMPv6NeighborSolicit, "reserved", 32),
+    (ICMPv6NeighborAdvert, "flags", 8), (ICMPv6NeighborAdvert, "reserved", 24),
+    (ICMPv6Redirect, "reserved", 32),
 ]  # fmt: skip
 
 
@@ -357,6 +371,13 @@ def test_numbers_must_fit_their_field(cls: Any, field: str, bits: int) -> None:
             "IPv6Routing.data",
         ),
         (lambda: IPv6Routing(**BUILD[IPv6Routing], data=bytes(5)), "IPv6Routing.data"),
+        (lambda: NDPOption(option_type=4, data=bytes(2039)), "NDPOption.data"),
+        (
+            lambda: ICMPv6RouterSolicit(
+                options=[NDPOption(option_type=4, data=bytes(2038))] * 33
+            ),
+            "ICMPv6RouterSolicit.options",
+        ),
         (lambda: DHCP(**BUILD[DHCP], file=bytes(129)), "DHCP.file"),
         (lambda: DHCP(**BUILD[DHCP], chaddr_pad=bytes(11)), "DHCP.chaddr_pad"),
         (
@@ -416,6 +437,8 @@ def test_wrong_types_and_names_are_type_errors(cls: Any) -> None:
 
 
 def test_options_and_addresses_of_another_protocol_are_type_errors() -> None:
+    with pytest.raises(TypeError):
+        ICMPv6RouterSolicit(options=[TCPOption(number=1)])  # type: ignore[list-item]
     with pytest.raises(TypeError):
         tcp(options=[IPv4Option(number=1)])
     with pytest.raises(TypeError):
@@ -595,7 +618,7 @@ def test_built_packets_parse_back_to_the_same_values(
     if isinstance(options, list):
         del fields["options"]
         size = sum(map(len, options))
-        padding = (type(options[0]).parse(b"\0"),) * (-size % 4) if options else ()
+        padding = [type(options[0]).parse(b"\0") for _ in range(-size % 4)]
         assert parsed.options == (*options, *padding)
     assert {name: getattr(parsed, name) for name in fields} == fields
     assert cls(**BUILD[cls]).replace(**fields) == cls(**fields)

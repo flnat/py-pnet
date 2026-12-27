@@ -9,7 +9,7 @@ from ipaddress import IPv4Address, IPv6Address
 from typing import SupportsBytes, SupportsIndex, final
 from typing_extensions import disjoint_base
 
-__all__ = ["ARP", "DHCP", "Ethernet", "FlowControl", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "UDP", "USBPcap", "VLAN", "VXLAN"]
+__all__ = ["ARP", "DHCP", "Ethernet", "FlowControl", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "UDP", "USBPcap", "VLAN", "VXLAN"]
 
 @final
 class ARP:
@@ -769,6 +769,374 @@ class ICMPv6EchoRequest:
         """
 
 @final
+class ICMPv6NeighborAdvert:
+    """
+    The answer to a neighbour solicitation, like an ARP reply.
+
+    The checksum covers the IPv6 addresses, so building leaves it at zero.
+    Call `with_checksum` to fill it in.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., flags: SupportsIndex = ..., reserved: SupportsIndex = ..., target_addr: IPv6Address | str, options: Sequence[NDPOption] = ...) -> ICMPv6NeighborAdvert:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def flags(self, /) -> int:
+        """
+        What the answer means. Compare with `ICMPv6NeighborAdvertFlags`.
+        """
+    @property
+    def icmpv6_code(self, /) -> int:
+        """
+        Always 0 in a valid message. Compare with `NDPCode`.
+        """
+    @property
+    def icmpv6_type(self, /) -> int:
+        """
+        Kind of message, neighbor advert by default. Compare with `ICMPv6Type`.
+        """
+    @property
+    def options(self, /) -> tuple[NDPOption, ...]:
+        """
+        The options in the order of the message.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPv6NeighborAdvert:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., flags: SupportsIndex = ..., reserved: SupportsIndex = ..., target_addr: IPv6Address | str = ..., options: Sequence[NDPOption] = ...) -> ICMPv6NeighborAdvert:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        For a checksum that covers the IP addresses, call `with_checksum` instead.
+        """
+    @property
+    def reserved(self, /) -> int:
+        """
+        Reserved bits, zero by default.
+        """
+    @property
+    def target_addr(self, /) -> IPv6Address:
+        """
+        The address that the answer is about.
+        """
+    def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> ICMPv6NeighborAdvert:
+        """
+        Return a copy with the checksum for these IP addresses.
+
+        `replace` on the copy computes it again for the same addresses.
+        """
+
+@final
+class ICMPv6NeighborSolicit:
+    """
+    A question for the link-layer address of an IPv6 address, like an ARP request.
+
+    The checksum covers the IPv6 addresses, so building leaves it at zero.
+    Call `with_checksum` to fill it in.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., reserved: SupportsIndex = ..., target_addr: IPv6Address | str, options: Sequence[NDPOption] = ...) -> ICMPv6NeighborSolicit:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def icmpv6_code(self, /) -> int:
+        """
+        Always 0 in a valid message. Compare with `NDPCode`.
+        """
+    @property
+    def icmpv6_type(self, /) -> int:
+        """
+        Kind of message, neighbor solicit by default. Compare with `ICMPv6Type`.
+        """
+    @property
+    def options(self, /) -> tuple[NDPOption, ...]:
+        """
+        The options in the order of the message.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPv6NeighborSolicit:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., reserved: SupportsIndex = ..., target_addr: IPv6Address | str = ..., options: Sequence[NDPOption] = ...) -> ICMPv6NeighborSolicit:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        For a checksum that covers the IP addresses, call `with_checksum` instead.
+        """
+    @property
+    def reserved(self, /) -> int:
+        """
+        Reserved bits, zero by default.
+        """
+    @property
+    def target_addr(self, /) -> IPv6Address:
+        """
+        The address that the question is about.
+        """
+    def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> ICMPv6NeighborSolicit:
+        """
+        Return a copy with the checksum for these IP addresses.
+
+        `replace` on the copy computes it again for the same addresses.
+        """
+
+@final
+class ICMPv6Redirect:
+    """
+    A router tells a host about a better first hop.
+
+    The checksum covers the IPv6 addresses, so building leaves it at zero.
+    Call `with_checksum` to fill it in.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., reserved: SupportsIndex = ..., target_addr: IPv6Address | str, dest_addr: IPv6Address | str, options: Sequence[NDPOption] = ...) -> ICMPv6Redirect:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def dest_addr(self, /) -> IPv6Address:
+        """
+        The destination that it is better for.
+        """
+    @property
+    def icmpv6_code(self, /) -> int:
+        """
+        Always 0 in a valid message. Compare with `NDPCode`.
+        """
+    @property
+    def icmpv6_type(self, /) -> int:
+        """
+        Kind of message, redirect by default. Compare with `ICMPv6Type`.
+        """
+    @property
+    def options(self, /) -> tuple[NDPOption, ...]:
+        """
+        The options in the order of the message.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPv6Redirect:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., reserved: SupportsIndex = ..., target_addr: IPv6Address | str = ..., dest_addr: IPv6Address | str = ..., options: Sequence[NDPOption] = ...) -> ICMPv6Redirect:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        For a checksum that covers the IP addresses, call `with_checksum` instead.
+        """
+    @property
+    def reserved(self, /) -> int:
+        """
+        Reserved bits, zero by default.
+        """
+    @property
+    def target_addr(self, /) -> IPv6Address:
+        """
+        The better first hop.
+        """
+    def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> ICMPv6Redirect:
+        """
+        Return a copy with the checksum for these IP addresses.
+
+        `replace` on the copy computes it again for the same addresses.
+        """
+
+@final
+class ICMPv6RouterAdvert:
+    """
+    A router says that it is there, and how hosts set themselves up.
+
+    The checksum covers the IPv6 addresses, so building leaves it at zero.
+    Call `with_checksum` to fill it in.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., hop_limit: SupportsIndex = ..., flags: SupportsIndex = ..., lifetime: SupportsIndex = ..., reachable_time: SupportsIndex = ..., retrans_time: SupportsIndex = ..., options: Sequence[NDPOption] = ...) -> ICMPv6RouterAdvert:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def flags(self, /) -> int:
+        """
+        How hosts get an address. Compare with `ICMPv6RouterAdvertFlags`.
+        """
+    @property
+    def hop_limit(self, /) -> int:
+        """
+        Hop limit that hosts should use, or 0 if the router does not say.
+        """
+    @property
+    def icmpv6_code(self, /) -> int:
+        """
+        Always 0 in a valid message. Compare with `NDPCode`.
+        """
+    @property
+    def icmpv6_type(self, /) -> int:
+        """
+        Kind of message, router advert by default. Compare with `ICMPv6Type`.
+        """
+    @property
+    def lifetime(self, /) -> int:
+        """
+        Seconds for which hosts may use the router as their default, or 0 if
+        they should not.
+        """
+    @property
+    def options(self, /) -> tuple[NDPOption, ...]:
+        """
+        The options in the order of the message.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPv6RouterAdvert:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def reachable_time(self, /) -> int:
+        """
+        Milliseconds for which a neighbour counts as reachable after it
+        answered, or 0 if the router does not say.
+        """
+    def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., hop_limit: SupportsIndex = ..., flags: SupportsIndex = ..., lifetime: SupportsIndex = ..., reachable_time: SupportsIndex = ..., retrans_time: SupportsIndex = ..., options: Sequence[NDPOption] = ...) -> ICMPv6RouterAdvert:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        For a checksum that covers the IP addresses, call `with_checksum` instead.
+        """
+    @property
+    def retrans_time(self, /) -> int:
+        """
+        Milliseconds between two solicitations, or 0 if the router does not
+        say.
+        """
+    def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> ICMPv6RouterAdvert:
+        """
+        Return a copy with the checksum for these IP addresses.
+
+        `replace` on the copy computes it again for the same addresses.
+        """
+
+@final
+class ICMPv6RouterSolicit:
+    """
+    A question to all routers on the link: who is there?
+
+    The checksum covers the IPv6 addresses, so building leaves it at zero.
+    Call `with_checksum` to fill it in.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., reserved: SupportsIndex = ..., options: Sequence[NDPOption] = ...) -> ICMPv6RouterSolicit:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def icmpv6_code(self, /) -> int:
+        """
+        Always 0 in a valid message. Compare with `NDPCode`.
+        """
+    @property
+    def icmpv6_type(self, /) -> int:
+        """
+        Kind of message, router solicit by default. Compare with `ICMPv6Type`.
+        """
+    @property
+    def options(self, /) -> tuple[NDPOption, ...]:
+        """
+        The options in the order of the message.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPv6RouterSolicit:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., reserved: SupportsIndex = ..., options: Sequence[NDPOption] = ...) -> ICMPv6RouterSolicit:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        For a checksum that covers the IP addresses, call `with_checksum` instead.
+        """
+    @property
+    def reserved(self, /) -> int:
+        """
+        Reserved bits, zero by default.
+        """
+    def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> ICMPv6RouterSolicit:
+        """
+        Return a copy with the checksum for these IP addresses.
+
+        `replace` on the copy computes it again for the same addresses.
+        """
+
+@final
 class IPv4:
     """
     An IPv4 packet.
@@ -1198,6 +1566,51 @@ class MACAddress:
         """
     def __repr__(self, /) -> str: ...
     def __str__(self, /) -> str: ...
+
+@final
+class NDPOption:
+    """
+    One option of a neighbour discovery message.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, option_type: SupportsIndex, length: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> NDPOption:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def data(self, /) -> bytes:
+        """
+        The bytes after the length. If `length` is computed, building adds
+        zeros until the option is a multiple of 8 bytes long.
+        """
+    @property
+    def length(self, /) -> int:
+        """
+        Size of the option in units of 8 bytes. 0 is not valid.
+        """
+    @property
+    def option_type(self, /) -> int:
+        """
+        Kind of option. Compare with `NDPOptionType`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> NDPOption:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    def replace(self, /, *, option_type: SupportsIndex = ..., length: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> NDPOption:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
 
 @disjoint_base
 class PacketError(ValueError):
