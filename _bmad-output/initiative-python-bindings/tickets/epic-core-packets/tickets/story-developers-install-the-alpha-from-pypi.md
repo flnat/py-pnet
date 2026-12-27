@@ -41,7 +41,7 @@ A developer installs py-pnet 0.2.0a1 without Rust and follows the examples on th
 | E01-REQ-33 | The tag `v0.2.0a1` | The packages are on PyPI | CI run, then an install |
 | E01-REQ-34 | The README examples | They run and print the documented output | Automated test |
 
-Verify: On a machine without Rust, run pip install --pre py-pnet and then the README examples.
+Verify: On a machine without Rust, run pip install py-pnet and then the README examples.
 
 ## References
 
@@ -51,3 +51,4 @@ Verify: On a machine without Rust, run pip install --pre py-pnet and then the RE
 ## Notes
 
 - Decision: 2026-12-27 — macOS wheels are not built on pull requests, because macOS runners are often unavailable. The manual run and the tag build them.
+- Decision: 2026-12-27 — The maintainer deletes the 0.1.0 placeholder from PyPI after the upload, so a plain install picks the alpha.
