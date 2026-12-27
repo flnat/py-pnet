@@ -1,0 +1,45 @@
+# Epics in build order, unchanged from the PRD's epic map.
+
+[[epic]]
+id = 1
+slug = "epic-core-packets"
+title = "Parse and build core packets"
+description = "A developer parses and builds the 15 everyday packet types without root."
+covers = ["CAP-1", "E01"]
+okrs = ["OKR-1", "OKR-3"]
+
+[[epic]]
+id = 2
+slug = "epic-datalink"
+title = "Capture and send on an interface"
+description = "A developer lists interfaces, then receives and sends frames through a context-managed, iterable channel."
+covers = ["CAP-2", "E02"]
+okrs = ["OKR-1"]
+after = [{ epic = 1, needs = "the packet API, the error types and the panic guard" }]
+
+[[epic]]
+id = 3
+slug = "epic-transport"
+title = "Send and receive over raw transports"
+description = "A developer exchanges ICMP, ICMPv6, TCP, UDP or whole IPv4 packets without handling Ethernet."
+covers = ["CAP-3", "E03"]
+okrs = ["OKR-1"]
+after = [{ epic = 1, needs = "the packet API, the error types and the panic guard" }, { epic = 2, needs = "the shared wait loop and the channel API" }]
+
+[[epic]]
+id = 4
+slug = "epic-remaining-packets"
+title = "Cover the remaining packet types"
+description = "A developer parses and builds the other 21 packet types."
+covers = ["CAP-1", "E04"]
+okrs = ["OKR-1"]
+after = [{ epic = 1, needs = "the packet macro and the parity inventory" }]
+
+[[epic]]
+id = 5
+slug = "epic-release"
+title = "Release v1 to PyPI"
+description = "A developer runs pip install py-pnet and follows a documented example."
+covers = ["CAP-4", "E05"]
+okrs = ["OKR-2"]
+after = [{ epic = 2, needs = "the datalink channels and the release pipeline" }, { epic = 3, needs = "the transport channels" }, { epic = 4, needs = "full packet parity" }]

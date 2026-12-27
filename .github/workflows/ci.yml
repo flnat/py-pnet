@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: uv sync --locked
+      - run: cargo fmt --check
+      - run: PYO3_PYTHON="$(uv run python -c 'import sys; print(sys.executable)')" cargo clippy --locked --all-targets -- -D warnings
+      - run: uv run ruff format --check
+      - run: uv run ruff check
+      - run: uv run mypy
+      - name: Check that the committed type stub matches the built module
+        run: |
+          uv run maturin generate-stubs --out src
+          git diff --exit-code -- src/pnet/_core.pyi
+
+  oldest-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      # Same version as rust-version in Cargo.toml.
+      - run: rustup toolchain install 1.85 --profile minimal && rustup default 1.85
+      - uses: Swatinem/rust-cache@v2
+      - run: uv python install 3.12
+      - run: PYO3_PYTHON="$(uv python find --no-project 3.12)" cargo check --locked
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.12", "3.15"]
+    runs-on: ${{ matrix.os }}
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: python-${{ matrix.python }}
+      - run: uv sync --locked
+      - name: Rust tests
+        run: |
+          export PYO3_PYTHON="$(uv run python -c 'import sys; print(sys.executable)')"
+          library="$(uv run python -c 'import sys; print(sys.base_prefix)')/lib"
+          LD_LIBRARY_PATH="$library" DYLD_LIBRARY_PATH="$library" cargo test --locked
+      - name: Packet tests as a normal user
+        run: |
+          test "$(id -u)" -ne 0
+          uv run pytest
+      - name: Speed against scapy
+        run: uv run python benchmarks/parse_speed.py

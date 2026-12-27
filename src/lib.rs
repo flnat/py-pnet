@@ -1,14 +1,24 @@
 use pyo3::prelude::*;
 
-/// A Python module implemented in Rust. The name of this module must match
-/// the `lib.name` setting in the `Cargo.toml`, else Python will not be able to
-/// import the module.
+mod packets;
+mod support;
+
+/// The compiled core of py-pnet. Import from `pnet.packet` instead.
 #[pymodule]
 mod _core {
-    use pyo3::prelude::*;
+    #[pymodule_export]
+    use crate::packets::ethernet::Ethernet;
+    #[pymodule_export]
+    use crate::packets::ipv4::{IPv4, IPv4Option};
+    #[pymodule_export]
+    use crate::packets::tcp::{TCP, TCPOption};
+    #[pymodule_export]
+    use crate::support::address::MACAddress;
+    #[pymodule_export]
+    use crate::support::errors::PacketError;
 
-    #[pyfunction]
-    fn hello_from_bin() -> String {
-        "Hello from py-pnet!".to_string()
+    #[pymodule_init]
+    fn init() {
+        crate::support::guard::install_hook();
     }
 }
