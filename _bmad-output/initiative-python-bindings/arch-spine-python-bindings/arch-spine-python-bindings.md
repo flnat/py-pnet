@@ -1,0 +1,268 @@
+---
+title: "Architecture spine: Python bindings for pnet"
+template: arch-spine
+version: 1.0.0
+status: final
+created: 2026-12-27
+updated: 2026-12-27
+sources:
+  - ../prd-python-bindings/prd-python-bindings.md
+  - https://github.com/libpnet/libpnet/tree/v0.35.0
+  - https://github.com/PyO3/pyo3/blob/main/CHANGELOG.md
+---
+
+# Architecture spine: Python bindings for pnet
+
+## Table of Contents
+
+- [Context and inherited invariants](#context-and-inherited-invariants)
+- [Coupling radar](#coupling-radar)
+- [Design paradigm and boundaries](#design-paradigm-and-boundaries)
+- [Invariants and decisions](#invariants-and-decisions)
+- [Consistency conventions](#consistency-conventions)
+- [Stack](#stack)
+- [Structural seed and operations](#structural-seed-and-operations)
+- [Contract index](#contract-index)
+- [Capability map](#capability-map)
+- [Explicitly deferred decisions](#explicitly-deferred-decisions)
+- [Open questions](#open-questions)
+
+## Context and inherited invariants
+
+This spine serves the [PRD](../prd-python-bindings/prd-python-bindings.md). Its bounds are parity (OKR-1, 100% to ship), install without Rust (OKR-2, 100% of the v1 matrix to ship) and speed against scapy (OKR-3, 5× to ship, 20× good). INV-1 to INV-7 bind every epic. The repository is an unmodified maturin scaffold, so no convention needs ratifying.
+
+A throwaway spike on macOS arm64 tested the main mechanisms on 2026-12-27. Linux and privileged channels are untested.
+
+| Question | Result |
+|---|---|
+| Can one macro define packet classes? | Yes, for Ethernet, IPv4 and TCP |
+| Speed (OKR-3) | 0.39 µs against 31.2 µs for scapy: 81× |
+| Can malformed bytes make pnet panic? | Yes: 11 of 25 fuzzed types panicked in debug builds, 6 in release |
+| Can Ctrl-C end a wait? | Yes, 19 ms after the signal, using the 100 ms loop in AD-6 on a sleep |
+| Are stubs generated from the binary? | Yes, with `maturin develop --generate-stubs` |
+
+## Coupling radar
+
+| Signal | From | Settled by |
+|---|---|---|
+| Timeouts apply to both channel families | E02, E03 | AD-6 |
+| Received bytes become packets | E02, E03 | AD-3, AD-7 |
+| ICMPv6 header in E01, its messages in E04 | E01, E04 | AD-2 |
+| Python 3.9 and 3.12 floors disagree | E01, E05 | AD-10 |
+| Privileged tests | E02, E03 | [Structural seed](#structural-seed-and-operations) |
+
+## Design paradigm and boundaries
+
+A thin Rust core with a Python facade. The core does all work on bytes and sockets. The facade holds names, constants and documentation.
+
+```mermaid
+flowchart TD
+  U[User code] --> F[py_pnet: packet, datalink, transport]
+  F --> C[py_pnet._core]
+  C --> CH[Rust: channels]
+  C --> PK[Rust: packets]
+  CH --> S[Rust: support - guard, errors, addresses]
+  PK --> S
+  CH --> N[pnet]
+  PK --> N
+```
+
+- Packets never depend on channels.
+- Channels handle bytes. They do not choose a packet type for the user.
+- pnet types never appear in the Python API.
+
+## Invariants and decisions
+
+### AD-1 — Private core, public facade
+
+- **Binds:** all
+- **Prevents:** users importing names that later move.
+- **Rule:** `py_pnet._core` shall stay private. Public names shall live in `py_pnet.packet`, `py_pnet.datalink` and `py_pnet.transport`.
+
+### AD-2 — One macro declares every packet
+
+- **Binds:** E01, E04
+- **Prevents:** 36 handwritten classes that drift apart.
+- **Rule:** Each packet type shall be one declaration of a shared `macro_rules!` macro. The macro shall generate parsing, building, getters, `replace`, equality, hash and `repr`. An epic that needs new behaviour shall extend the macro, not bypass it.
+- **Why:** It settles OQ-2. Generating code from pnet's source would add a second toolchain for a crate that last released in May 2024.
+
+### AD-3 — Packets are immutable and own their bytes
+
+- **Binds:** all
+- **Prevents:** views into a channel buffer that the next read overwrites (INV-4).
+- **Rule:** A packet shall own a private copy of its bytes. Getters shall decode on access. `replace(**fields)` shall return a new packet.
+- **Why:** The maintainer chose it (OQ-3). Including the copies, the spike passes the 20× bound of OKR-3.
+
+### AD-4 — Fill what is knowable
+
+- **Binds:** E01, E04
+- **Prevents:** each packet type choosing its own defaults.
+- **Rule:**
+  - The builder shall compute omitted lengths.
+  - The builder shall compute omitted checksums that need only the packet itself.
+  - `with_checksum(source, destination)` shall set checksums that need IP addresses.
+  - The builder shall keep every value that the caller passes, even a wrong one.
+  - `replace` shall recompute a length or checksum unless the caller passed it to the builder or to `replace`.
+  - Parsed packets shall count every field as passed by the caller, so `replace` changes only what it names.
+- **Why:** The maintainer chose it.
+
+### AD-5 — Contain every pnet panic
+
+- **Binds:** all
+- **Prevents:** remote bytes ending a program (INV-1).
+- **Rule:**
+  - Every call into pnet packet code shall run inside one shared guard that turns a panic into `PacketError`.
+  - The guard shall keep the panic message off stderr.
+  - Builders shall check sizes and ranges first, so the guard is only a backstop.
+  - The release profile shall keep `panic = "unwind"`.
+  - The release profile shall enable `overflow-checks` for `pnet_packet`.
+- **Why:** Four neighbour-discovery message types and their option type panicked in debug builds but not in release builds. pnet multiplies an 8-bit length by 8, which wraps silently in release and gives wrong data.
+
+### AD-6 — One wait loop
+
+- **Binds:** E02, E03
+- **Prevents:** channels that ignore Ctrl-C, freeze other threads or treat timeouts differently (INV-2, INV-3).
+- **Rule:**
+  - Every blocking receive shall use one shared loop that waits at most 100 ms per step with the GIL released.
+  - Between steps the loop shall check signals, the caller's deadline and whether the channel closed.
+  - The loop shall retry when the system call is interrupted.
+  - The loop shall wait for a receiver that another thread holds in the same 100 ms steps.
+  - Sending and receiving shall use separate locks.
+- **Why:** pnet fixes the datalink timeout when the channel opens, so py-pnet must keep the caller's timeout itself.
+
+### AD-7 — Transport receives bytes, not pnet packets
+
+- **Binds:** E03
+- **Prevents:** a short packet from the network causing a panic inside pnet's iterators.
+- **Rule:** The transport receiver shall not use pnet's typed iterators. It shall receive raw bytes and then parse them through AD-2 and AD-5.
+- **Why:** pnet exports its iterator macro. The spike compiled it with a type that accepts any bytes.
+
+### AD-8 — One exception vocabulary
+
+- **Binds:** all
+- **Prevents:** each epic inventing errors.
+- **Rule:**
+
+| Condition | Exception |
+|---|---|
+| Bytes cannot be parsed, or a packet cannot be built | `PacketError`, a `ValueError` |
+| Wrong argument type | `TypeError` |
+| Timeout passed | `TimeoutError` |
+| Channel already closed | `ChannelClosedError`, an `OSError` |
+| Raw access denied | `PermissionError` (INV-5) |
+| Any other system failure | `OSError` with its `errno` |
+
+### AD-9 — Generated stubs, checked in
+
+- **Binds:** all
+- **Prevents:** stubs that disagree with the binary (INV-6).
+- **Rule:** maturin shall generate the `_core` stub from the binary. CI shall fail when the committed stub differs. The facade shall carry inline annotations.
+
+### AD-10 — One wheel per platform
+
+- **Binds:** E01, E05
+- **Prevents:** a build for every Python version.
+- **Rule:** The build shall use `abi3-py312` to match `requires-python`. It covers Python 3.12 and later (OKR-2).
+
+### AD-11 — Parity is checked against pnet's source
+
+- **Binds:** E01 to E04
+- **Prevents:** "full parity" resting on memory (OKR-1).
+- **Rule:** The repository shall hold an inventory of pnet's packet types, fields, constants, checksum helpers and channel options, extracted by script from the pinned release. A test shall compare the Python API with it. Each inventory entry shall be marked bound, pending with its epic, or excluded with a reason.
+
+## Consistency conventions
+
+| Concern | Convention |
+|---|---|
+| Class names | Protocol spelling: `Ethernet`, `IPv4`, `TCP`, `ICMPv6`. Messages carry their protocol: `ICMPEchoRequest`, `ICMPv6EchoRequest`. |
+| Field names | pnet's names. Misspellings are corrected and the pnet name is noted in the inventory. |
+| Parse and serialise | `TCP.parse(data)` and `bytes(packet)`. `len(packet)` is the size in bytes. |
+| Build | Keyword-only arguments, named like the fields |
+| Payload | Always `bytes` when read. Builders accept `bytes` or a packet. The user parses the next layer. |
+| Numbers | Plain `int`. A 1-bit field is a `bool`. |
+| Constants | `IntEnum` or `IntFlag` in the facade, for example `TCPFlags.SYN`. Getters return `int`, so unknown values stay valid. |
+| Optional fields | `None` when absent, such as a GRE key |
+| Addresses | `ipaddress` objects; `MACAddress` for link-layer addresses. Arguments also accept strings. |
+| Repeated items | Tuples of packets, such as TCP options |
+| Channels | `open_channel(...)` in each channel module; context manager; `send`, `receive(timeout=None)`, `close`; iterable until closed |
+| Timeouts | Seconds as `float`; `None` waits without limit |
+| Logging | None. Failures are exceptions. |
+
+## Stack
+
+Versions checked on crates.io, PyPI and endoflife.date on 2026-12-27.
+
+| Name | Version |
+|---|---|
+| pnet | 0.35.0, pinned exactly |
+| PyO3 | 0.30.1, with `abi3-py312` and `experimental-inspect`; the scaffold has 0.27 |
+| maturin | 1.17 or later, below 2 |
+| Rust | Stable, edition 2024, minimum 1.85 as PyO3 requires |
+| Python | 3.12 to 3.15 |
+| Tools | uv, pytest, hypothesis, mypy, ruff, clippy, rustfmt |
+
+## Structural seed and operations
+
+```text
+Cargo.toml  pyproject.toml  LICENSE-MIT  LICENSE-APACHE
+src/lib.rs            module definition only
+src/support/          guard, errors, address conversion
+src/packets/          the macro, then one file per protocol
+src/channels/         wait loop, datalink, transport
+src/py_pnet/          facade, constants, _core.pyi, py.typed
+parity/               inventory and its extraction script
+tests/packets/        no privileges
+tests/channels/       marked "privileged"
+benchmarks/           scapy comparison
+```
+
+| CI gate | Runs on | Proves |
+|---|---|---|
+| Lint, types, stub diff | Every change | INV-6 |
+| Packet and round-trip tests | Every change, Linux and macOS, as a normal user | INV-7 |
+| Property tests with random bytes, for every packet type | Every change | INV-1 |
+| Parity test | Every change | OKR-1 |
+| Privileged channel tests, under `sudo` | Every change, Linux and macOS | INV-2 to INV-5 |
+| Speed benchmark | Every release | OKR-3, held at 5× |
+| Wheel install on a clean machine | Every release | OKR-2 |
+
+- **Releases:** GitHub Actions publishes to PyPI through trusted publishing, so no token is stored. A tag starts a release. The first is the pre-release that ends E02.
+- **Cost:** none expected while the repository is public on GitHub.
+- **Telemetry:** the library collects none.
+
+## Contract index
+
+| Contract | Status | Owning epic | Canonical path |
+|---|---|---|---|
+| Packet macro and packet API | To build | E01 | `src/packets/` |
+| Guard and exceptions | To build | E01 | `src/support/` |
+| Parity inventory | To build | E01 | `parity/` |
+| Wait loop and channel API | To build | E02 | `src/channels/` |
+
+**E03 needs E02's wait loop.** To run both in parallel, build the wait loop as the first story of E02.
+
+## Capability map
+
+| Epic | Location | Governed by |
+|---|---|---|
+| E01 Core packets | `src/packets/`, `src/support/`, `parity/` | AD-1 to AD-5, AD-8 to AD-11 |
+| E02 Datalink | `src/channels/` | AD-1, AD-3, AD-5, AD-6, AD-8, AD-9, AD-11 |
+| E03 Transport | `src/channels/` | AD-1, AD-3, AD-5 to AD-9, AD-11 |
+| E04 Remaining packets | `src/packets/` | AD-2 to AD-5, AD-8, AD-9, AD-11 |
+| E05 Release | CI and packaging | AD-10 |
+
+## Explicitly deferred decisions
+
+| Decision | Owner | Revisit when |
+|---|---|---|
+| Exact macro syntax and how it stores caller-set fields (AD-4) | E01 | First story |
+| CI runner images and oldest supported Linux and macOS | E01 | CI is set up |
+| Python API for fanout, cooked mode and buffer options | E02 | Epic starts |
+| Correct IPv4 lengths on macOS receive. pnet compares against the whole buffer size, which looks like a bug. | E03 | Epic starts |
+| Setting TTL or ECN: when the call fails, pnet closes the socket and then closes it again on drop | E03 | Epic starts |
+| Valid DNS, DHCP, GRE and SLL packets that pnet cannot parse: work around or report upstream | E04 | Epic starts |
+| Free-threaded wheels through `abi3t` | After v1 | A user asks |
+
+## Open questions
+
+None.

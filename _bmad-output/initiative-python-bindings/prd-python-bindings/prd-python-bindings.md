@@ -54,7 +54,7 @@ pnet gives Rust programs packet parsing and building, link-layer capture and sen
 - All 36 packet types in `pnet_packet`, with their constants and checksum helpers.
 - Network interface listing.
 - Datalink channels: send, receive and the options that apply on Linux and macOS, including Linux fanout and cooked mode.
-- Transport channels: layer 3 and layer 4, over IPv4 and IPv6.
+- Transport channels: layer 4 over IPv4 and IPv6, and layer 3 over IPv4 only, as in pnet.
 - A Pythonic API: context managers, iterators, exceptions, `ipaddress` objects and keyword-argument packet builders.
 - Type stubs for the whole public API.
 - Wheels for Linux and macOS on x86_64 and arm64, for Python 3.12 and later. [ASSUMPTION: architectures are proposed; the Python floor comes from `pyproject.toml`.]
@@ -144,6 +144,7 @@ Each user first installs a wheel without Rust (E05).
 flowchart LR
   E01[E01 Core packets] --> E02[E02 Datalink]
   E01 --> E03[E03 Transport]
+  E02 -->|wait loop| E03
   E01 --> E04[E04 Remaining packets]
   E02 --> E05[E05 Release]
   E03 --> E05
@@ -177,7 +178,7 @@ Saved for this epic: Linux fanout, cooked mode, timeouts, buffer sizes and promi
 
 Owns CAP-3; moves OKR-1. A developer exchanges ICMP, ICMPv6, TCP, UDP or whole IPv4 packets without handling Ethernet.
 **Check:** a script pings localhost and gets a typed reply.
-**Needs:** the packet API from E01.
+**Needs:** the packet API from E01 and the wait loop from E02.
 
 Saved for this epic: TTL and ECN settings; the macOS IPv4 length differences that pnet corrects on receive.
 
@@ -197,14 +198,16 @@ Owns CAP-4; moves OKR-2. A developer runs `pip install py-pnet` and follows a do
 
 Saved for this epic: README, package metadata and permission setup guidance for each platform.
 
-**Start with E01.** Its API pattern is repeated 36 times, so a mistake there costs the most. E02, E03 and E04 can then run in parallel.
+**Start with E01.** Its API pattern is repeated 36 times, so a mistake there costs the most. E04 can then run in parallel with E02. E03 can join once E02 has built the shared wait loop (AD-6).
 
 ## Deferred decisions and risks
 
-| ID | Question | Settled by | Needed by |
-|---|---|---|---|
-| **OQ-2** | Write the 36 bindings by hand, with a macro, or generate them from pnet's source? | Architect | Before E01 |
-| **OQ-3** | Are packets immutable values, or editable in place? | Architect, with maintainer | Before E01 |
+No question is open. The [architecture spine](../arch-spine-python-bindings/arch-spine-python-bindings.md) settled the last two:
+
+| ID | Question | Decision |
+|---|---|---|
+| **OQ-2** | How to write the 36 bindings | One shared Rust macro (AD-2) |
+| **OQ-3** | Immutable or editable packets | Immutable (AD-3) |
 
 | Risk | Response |
 |---|---|
