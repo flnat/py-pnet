@@ -37,6 +37,9 @@ from pnet.packet import (
     IPv4Option,
     IPv4OptionNumber,
     IPv6,
+    IPv6Extension,
+    IPv6Fragment,
+    IPv6Routing,
     MACAddress,
     PacketError,
     TCPFlags,
@@ -58,7 +61,7 @@ from tests.packets.test_parse import hostile
 COMPUTED = {
     "header_length", "total_length", "data_offset", "length", "payload_length",
     "hw_addr_len", "proto_addr_len", "checksum", "link_layer_address_len",
-    "link_layer_address_length", "data_length", "hlen",
+    "link_layer_address_length", "data_length", "hlen", "hdr_ext_len",
 }  # fmt: skip
 
 ADDRESSES = (IPv4Address, IPv6Address, MACAddress)
@@ -303,7 +306,12 @@ RANGES = [
     (USBPcap, "reserved_endpoint", 3), (USBPcap, "endpoint", 4),
     (USBPcap, "transfer", 8), (USBPcap, "data_length", 32), (DHCP, "op", 8),
     (DHCP, "htype", 8), (DHCP, "hlen", 8), (DHCP, "hops", 8), (DHCP, "xid", 32),
-    (DHCP, "secs", 16), (DHCP, "flags", 16),
+    (DHCP, "secs", 16), (DHCP, "flags", 16), (IPv6Extension, "next_header", 8),
+    (IPv6Extension, "hdr_ext_len", 8), (IPv6Routing, "next_header", 8),
+    (IPv6Routing, "hdr_ext_len", 8), (IPv6Routing, "routing_type", 8),
+    (IPv6Routing, "segments_left", 8), (IPv6Fragment, "next_header", 8),
+    (IPv6Fragment, "reserved", 8), (IPv6Fragment, "fragment_offset", 13),
+    (IPv6Fragment, "reserved2", 2), (IPv6Fragment, "id", 32),
 ]  # fmt: skip
 
 
@@ -340,6 +348,15 @@ def test_numbers_must_fit_their_field(cls: Any, field: str, bits: int) -> None:
             "USBPcap.header_payload",
         ),
         (lambda: DHCP(**BUILD[DHCP], sname=bytes(65)), "DHCP.sname"),
+        (
+            lambda: IPv6Extension(next_header=6, options=bytes(2047)),
+            "IPv6Extension.options",
+        ),
+        (
+            lambda: IPv6Routing(**BUILD[IPv6Routing], data=bytes(2052)),
+            "IPv6Routing.data",
+        ),
+        (lambda: IPv6Routing(**BUILD[IPv6Routing], data=bytes(5)), "IPv6Routing.data"),
         (lambda: DHCP(**BUILD[DHCP], file=bytes(129)), "DHCP.file"),
         (lambda: DHCP(**BUILD[DHCP], chaddr_pad=bytes(11)), "DHCP.chaddr_pad"),
         (
@@ -372,6 +389,7 @@ def test_the_largest_packets_fit() -> None:
     assert IPv6(**BUILD[IPv6], payload=bytes(65535)).payload_length == 65535
     assert UDP(source=1, destination=2, payload=bytes(65527)).length == 65535
     assert TCPOption(number=2, data=bytes(253)).length == 255
+    assert IPv6Extension(next_header=6, options=bytes(2046)).hdr_ext_len == 255
     assert tcp(options=[TCPOption(number=1)] * 40).data_offset == 15
 
 

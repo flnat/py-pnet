@@ -25,6 +25,8 @@ mod _core {
     #[pymodule_export]
     use crate::packets::ipv6::IPv6;
     #[pymodule_export]
+    use crate::packets::ipv6_extensions::{IPv6Extension, IPv6Fragment, IPv6Routing};
+    #[pymodule_export]
     use crate::packets::sll::{SLL, SLL2};
     #[pymodule_export]
     use crate::packets::tcp::{TCP, TCPOption};

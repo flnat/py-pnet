@@ -95,6 +95,49 @@ ping = IPv6(
 print(ping.payload_length)  # 13
 ```
 
+## Skip IPv6 extension headers
+
+An IPv6 packet can have more headers before TCP or UDP. Each one names the next in `next_header`, so follow them until you reach a protocol that is not one of them.
+
+```python
+from pnet.packet import (
+    UDP,
+    IPProtocol,
+    IPv6,
+    IPv6Destination,
+    IPv6Fragment,
+    IPv6HopByHop,
+    IPv6Routing,
+)
+
+EXTENSIONS = {
+    IPProtocol.HOPOPT: IPv6HopByHop,
+    IPProtocol.IPV6_ROUTE: IPv6Routing,
+    IPProtocol.IPV6_FRAG: IPv6Fragment,
+    IPProtocol.IPV6_OPTS: IPv6Destination,
+}
+
+packet = IPv6(
+    source="2001:db8::1",
+    destination="2001:db8::2",
+    next_header=IPProtocol.HOPOPT,
+    payload=IPv6HopByHop(
+        next_header=IPProtocol.UDP,
+        options=bytes([5, 2, 0, 0]),  # router alert
+        payload=UDP(source=5000, destination=53),
+    ),
+)
+
+protocol, payload = packet.next_header, packet.payload
+while protocol in EXTENSIONS:
+    header = EXTENSIONS[protocol].parse(payload)
+    protocol, payload = header.next_header, header.payload
+
+print(IPProtocol(protocol).name, UDP.parse(payload).destination)  # UDP 53
+```
+
+Only the first fragment of a packet has the start of TCP or UDP. In the others, `fragment_offset` is not 0.
+
 ## DHCP discover
 
 Ask every DHCP server for an address. `DHCP` has the fixed fields. The options are plain bytes: four that say "DHCP options follow", then a number, a size and a value for each option.

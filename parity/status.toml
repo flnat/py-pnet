@@ -17,7 +17,10 @@
 "icmpv6::echo_request::EchoRequest" = "ICMPv6EchoRequest"
 "ipv4::Ipv4" = "IPv4"
 "ipv4::Ipv4Option" = "IPv4Option"
+"ipv6::Extension" = "IPv6Extension"
+"ipv6::Fragment" = "IPv6Fragment"
 "ipv6::Ipv6" = "IPv6"
+"ipv6::Routing" = "IPv6Routing"
 "sll2::SLL2" = "SLL2"
 "sll::SLL" = "SLL"
 "tcp::Tcp" = "TCP"
@@ -29,6 +32,8 @@
 
 # Second name of a pnet packet type = class in pnet.packet
 [aliases]
+"ipv6::Destination" = "IPv6Destination"
+"ipv6::HopByHop" = "IPv6HopByHop"
 
 # Constants: pnet module = enum in pnet.packet
 [constants]
@@ -69,6 +74,7 @@
 # Fields, constants and members whose name differs from pnet's by more than spelling style
 [renamed]
 "ipv4::Ipv4Option.class" = "class_" # a Python keyword
+"ipv6::Fragment.fragment_offset_with_flags" = "fragment_offset" # its flags are reserved2 and more_fragments
 "icmp::time_exceeded::IcmpCodes.FragmentReasemblyTimeExceeded" = "FRAGMENT_REASSEMBLY_TIME_EXCEEDED" # misspelled in pnet
 
 # Entries that later epics bind. A star stands for the rest of the name.
@@ -77,11 +83,6 @@ epic-remaining-packets = [
     "dns::*",
     "gre::Gre",
     "icmpv6::ndp::*",
-    "ipv6::Destination",
-    "ipv6::Extension",
-    "ipv6::Fragment",
-    "ipv6::HopByHop",
-    "ipv6::Routing",
 ]
 epic-datalink = ["datalink", "datalink::*"]
 epic-transport = ["transport", "transport::*"]

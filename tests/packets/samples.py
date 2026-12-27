@@ -26,6 +26,9 @@ from pnet.packet import (
     IPv4,
     IPv4Option,
     IPv6,
+    IPv6Extension,
+    IPv6Fragment,
+    IPv6Routing,
     MACAddress,
     TCPOption,
     USBPcap,
@@ -69,6 +72,9 @@ BUILD: dict[Any, dict[str, Any]] = {
     SLL2: {"link_layer_address": b"\2\0\0\0\0\1", "protocol_type": 0x800},
     USBPcap: {"function": 9, "bus": 1, "device": 2, "endpoint": 1, "transfer": 3},
     DHCP: {"op": 1, "chaddr": "02:00:00:00:00:01"},
+    IPv6Extension: {"next_header": 17},
+    IPv6Routing: {"next_header": 17, "routing_type": 4},
+    IPv6Fragment: {"next_header": 17},
 }
 CLASSES = list(BUILD)
 FIELDS: dict[str, list[str]] = {
@@ -138,6 +144,15 @@ FIELDS: dict[str, list[str]] = {
         "op", "htype", "hlen", "hops", "xid", "secs", "flags", "ciaddr", "yiaddr",
         "siaddr", "giaddr", "chaddr", "chaddr_pad", "sname", "file", "options",
     ],
+    "IPv6Extension": ["next_header", "hdr_ext_len", "options", "payload"],
+    "IPv6Routing": [
+        "next_header", "hdr_ext_len", "routing_type", "segments_left", "data",
+        "payload",
+    ],
+    "IPv6Fragment": [
+        "next_header", "reserved", "fragment_offset", "reserved2", "more_fragments",
+        "id", "payload",
+    ],
 }  # fmt: skip
 
 
@@ -156,6 +171,14 @@ ipv4_options = st.builds(
     data=st.binary(max_size=8),
 )
 macs = st.builds(MACAddress, st.binary(min_size=6, max_size=6))
+
+
+def words(first: int) -> st.SearchStrategy[bytes]:
+    """Bytes that end where a unit of 8 bytes ends, after `first` bytes in it."""
+    sizes = st.integers(1, 4).map(lambda units: units * 8 - first)
+    return sizes.flatmap(lambda size: st.binary(min_size=size, max_size=size))
+
+
 ICMP_FIELDS: dict[str, st.SearchStrategy[Any]] = {
     "icmp_type": bits(8),
     "icmp_code": bits(8),
@@ -259,5 +282,17 @@ VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
         "chaddr_pad": st.binary(min_size=10, max_size=10),
         "sname": st.binary(min_size=64, max_size=64),
         "file": st.binary(min_size=128, max_size=128), "options": st.binary(),
+    },
+    IPv6Extension: {
+        "next_header": bits(8), "options": words(2), "payload": st.binary(),
+    },
+    IPv6Routing: {
+        "next_header": bits(8), "routing_type": bits(8), "segments_left": bits(8),
+        "data": words(4), "payload": st.binary(),
+    },
+    IPv6Fragment: {
+        "next_header": bits(8), "reserved": bits(8), "fragment_offset": bits(13),
+        "reserved2": bits(2), "more_fragments": st.booleans(), "id": bits(32),
+        "payload": st.binary(),
     },
 }  # fmt: skip

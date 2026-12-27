@@ -65,14 +65,14 @@ print(closer.ttl)  # 1
 ## Supported packet types
 
 - **Link:** Ethernet, VLAN, ARP and flow control
-- **Network:** IPv4 and its options, IPv6
+- **Network:** IPv4 and its options, IPv6 and its extension headers (options, routing, fragment)
 - **Transport:** TCP and its options, UDP
 - **ICMP:** generic, echo request, echo reply, destination unreachable and time exceeded
 - **ICMPv6:** generic, echo request and echo reply
 - **Tunnels and services:** VXLAN and DHCP
 - **Capture headers:** Linux cooked captures (SLL and SLL2) and USBPcap
 
-That is 23 of pnet's 36 packet types. The rest are planned, along with channels for raw frames and transport protocols.
+That is 26 of pnet's 36 packet types. The rest are planned, along with channels for raw frames and transport protocols.
 
 ## License
 

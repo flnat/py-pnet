@@ -233,6 +233,13 @@ impl<H: Header> Draft<H> {
         self.check_size = true;
     }
 
+    /// Adds zeros until the header is a multiple of `unit` bytes long.
+    pub fn pad_extension(&mut self, unit: usize) {
+        let fixed = self.header.bytes().len();
+        let size = self.header_len().next_multiple_of(unit) - fixed;
+        self.extension.resize(size, 0);
+    }
+
     pub fn put_payload(&mut self, bytes: Vec<u8>) {
         self.payload = bytes;
         self.check_size = true;

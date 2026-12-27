@@ -28,6 +28,18 @@ Every packet class works the same way:
 
 ::: pnet.packet.IPv6
 
+## IPv6 extension headers
+
+::: pnet.packet.IPv6Extension
+
+::: pnet.packet.IPv6HopByHop
+
+::: pnet.packet.IPv6Destination
+
+::: pnet.packet.IPv6Routing
+
+::: pnet.packet.IPv6Fragment
+
 ## Transport
 
 ::: pnet.packet.TCP
