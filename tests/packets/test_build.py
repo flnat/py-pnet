@@ -14,6 +14,7 @@ from scapy.layers.l2 import Ether
 from pnet.packet import (
     ARP,
     DHCP,
+    DNS,
     GRE,
     ICMP,
     SLL,
@@ -22,6 +23,8 @@ from pnet.packet import (
     UDP,
     VLAN,
     VXLAN,
+    DNSQuery,
+    DNSResponse,
     Ethernet,
     EtherType,
     FlowControl,
@@ -69,11 +72,14 @@ COMPUTED = {
     "header_length", "total_length", "data_offset", "length", "payload_length",
     "hw_addr_len", "proto_addr_len", "checksum", "link_layer_address_len",
     "link_layer_address_length", "data_length", "hlen", "hdr_ext_len",
+    "query_count", "response_count", "authority_rr_count", "additional_rr_count",
+    "data_len",
 }  # fmt: skip
 
 # None removes these from the packet.
 OPTIONAL = {(GRE, "key"), (GRE, "sequence")}
-ADDRESSES = (IPv4Address, IPv6Address, MACAddress)
+# These may be passed as text.
+TEXT = (IPv4Address, IPv6Address, MACAddress, str)
 
 
 def tcp(**fields: Any) -> TCP:
@@ -331,7 +337,12 @@ RANGES = [
     (ICMPv6Redirect, "reserved", 32), (GRE, "recursion_control", 3),
     (GRE, "zero_flags", 5), (GRE, "version", 3), (GRE, "protocol_type", 16),
     (GRE, "checksum", 16), (GRE, "offset", 16), (GRE, "key", 32),
-    (GRE, "sequence", 32),
+    (GRE, "sequence", 32), (DNS, "id", 16), (DNS, "opcode", 4), (DNS, "rcode", 4),
+    (DNS, "query_count", 16), (DNS, "response_count", 16),
+    (DNS, "authority_rr_count", 16), (DNS, "additional_rr_count", 16),
+    (DNSQuery, "qtype", 16), (DNSQuery, "qclass", 16), (DNSResponse, "rtype", 16),
+    (DNSResponse, "rclass", 16), (DNSResponse, "ttl", 32),
+    (DNSResponse, "data_len", 16),
 ]  # fmt: skip
 
 
@@ -379,6 +390,14 @@ def test_numbers_must_fit_their_field(cls: Any, field: str, bits: int) -> None:
         (lambda: IPv6Routing(**BUILD[IPv6Routing], data=bytes(5)), "IPv6Routing.data"),
         (lambda: NDPOption(option_type=4, data=bytes(2039)), "NDPOption.data"),
         (
+            lambda: DNSResponse(name=".", rtype=1, data=bytes(65536)),
+            "DNSResponse.data",
+        ),
+        (
+            lambda: DNS(queries=[DNSQuery(qname=".", qtype=1)] * 65536),
+            "DNS.queries",
+        ),
+        (
             lambda: ICMPv6RouterSolicit(
                 options=[NDPOption(option_type=4, data=bytes(2038))] * 33
             ),
@@ -425,7 +444,7 @@ def test_wrong_types_and_names_are_type_errors(cls: Any) -> None:
     packet = cls(**BUILD[cls])
     for field in FIELDS[cls.__name__]:
         wrong: list[object] = [object(), 1.5]
-        if not isinstance(getattr(packet, field), ADDRESSES):  # those may be text
+        if not isinstance(getattr(packet, field), TEXT):
             wrong.append("5")
         if field not in COMPUTED and (cls, field) not in OPTIONAL:
             wrong.append(None)

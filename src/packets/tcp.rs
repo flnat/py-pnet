@@ -6,7 +6,7 @@ use pnet::packet::{Packet, PacketSize};
 use pyo3::PyResult;
 
 use crate::packets::build::{
-    Build, Draft, HeaderOption, OptionsInput, PayloadInput, UInt, WORD, WORDS_LIMIT, finish_option,
+    Build, Draft, Item, ItemsInput, PayloadInput, UInt, WORD, WORDS_LIMIT, finish_option,
 };
 use crate::packets::declare::Items;
 
@@ -50,7 +50,7 @@ packet! {
         options(omitted): Items<TCPOption> = |p| Items(
             p.get_options_iter().map(|option| TCPOption::own(&option)).collect(),
         ),
-            OptionsInput<TCPOption> => |p, v| p.put_extension(v);
+            ItemsInput<TCPOption> => |p, v| p.put_extension(v.bytes);
         /// The bytes after the header.
         payload(omitted): Vec<u8> = |p| p.payload().to_vec(),
             PayloadInput => |p, v| p.put_payload(v);
@@ -120,7 +120,7 @@ impl TCPOption {
     }
 }
 
-impl HeaderOption for TCPOption {
+impl Item for TCPOption {
     const UNIT: usize = WORD;
     const LIMIT: usize = WORDS_LIMIT;
 

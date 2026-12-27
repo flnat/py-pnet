@@ -208,6 +208,49 @@ print(discover.hlen, len(discover), packet.total_length)  # 6 244 272
 
 Option 53 is the kind of message, and 1 means discover. Option 255 ends the list.
 
+## DNS question
+
+Ask for the IPv4 address of a name. Send the packet to port 53 of a DNS server.
+
+```python
+from pnet.packet import DNS, UDP, DNSQuery, DNSType
+
+question = DNS(
+    id=0x1234,
+    is_recursion_desirable=True,
+    queries=[DNSQuery(qname="example.com", qtype=DNSType.A)],
+)
+udp = UDP(source=50000, destination=53, payload=question)
+
+print(question.query_count, len(question), udp.length)  # 1 29 37
+```
+
+## Read a DNS answer
+
+`responses`, `authorities` and `additional` are tuples of records. `data` is in the format of the record type: 4 bytes for `A`, 16 for `AAAA`.
+
+```python
+from ipaddress import IPv4Address
+
+from pnet.packet import DNS, DNSRetcode, DNSType
+
+answer = DNS.parse(
+    bytes.fromhex(
+        "123481800001000200000000076578616d706c6503636f6d0000010001"
+        "c00c000100010000003c0004c0000201c00c000100010000003c0004c0000202"
+    )
+)
+
+if answer.rcode == DNSRetcode.NO_ERROR:
+    records = [record for record in answer.responses if record.rtype == DNSType.A]
+    print(records[0].name, records[0].ttl)  # example.com 60
+    print([str(IPv4Address(record.data)) for record in records])  # ['192.0.2.1', '192.0.2.2']
+```
+
+Most answers write a name once and point to it afterwards. Records that you read have the whole name, so you can put them into another message.
+
+Answers come from the network, so any of them can be malformed. Reading a section then raises a `PacketError`.
+
 ## GRE tunnel with a key
 
 GRE puts one packet into another. The key, the sequence number and the checksum are optional, and `None` if the packet doesn't have them.

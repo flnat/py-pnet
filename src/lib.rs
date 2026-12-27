@@ -11,6 +11,8 @@ mod _core {
     #[pymodule_export]
     use crate::packets::dhcp::DHCP;
     #[pymodule_export]
+    use crate::packets::dns::{DNS, DNSQuery, DNSResponse};
+    #[pymodule_export]
     use crate::packets::ethernet::Ethernet;
     #[pymodule_export]
     use crate::packets::flowcontrol::FlowControl;

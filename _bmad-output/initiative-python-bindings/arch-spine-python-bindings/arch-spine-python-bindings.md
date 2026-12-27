@@ -171,6 +171,19 @@ flowchart TD
 - **Prevents:** "full parity" resting on memory (OKR-1).
 - **Rule:** The repository shall hold an inventory of pnet's packet types, fields, constants, checksum helpers and channel options, extracted by script from the pinned release. A test shall compare the Python API with it. Each inventory entry shall be marked bound, pending with its epic, or excluded with a reason.
 
+### AD-12 — DNS does not follow pnet
+
+- **Binds:** E04
+- **Prevents:** wrong DNS records without an error.
+- **Rule:**
+  - pnet shall decode and set only the 12-byte header of a DNS message, without the operation code and the response code.
+  - py-pnet shall find the names, the questions, the records and the section boundaries itself. It shall read each section by its own count.
+  - Records from a parsed message shall have every name written out, including compressed names inside the data of the types that may have them (RFC 3597, section 4, and RFC 6762, section 18.14).
+  - IF a pointer in a name does not go back, or a name needs more than 128 jumps or has more than 255 bytes, THEN reading it shall raise `PacketError`.
+  - Codes that pnet does not know shall stay plain numbers.
+  - The documentation of the class shall state the difference.
+- **Why:** pnet 0.35.0 reads all four sections with the number of questions, and expects every record name to be a pointer. An answer with 1 question and 3 records comes back as 1 answer, 1 authority and 1 additional record. Uncompressed names and unknown codes make it panic. The [samples](../tickets/epic-remaining-packets/pnet-findings.md) show each case. The maintainer chose this over wrong records and over leaving DNS out.
+
 ## Consistency conventions
 
 | Concern | Convention |
@@ -249,7 +262,7 @@ benchmarks/           scapy comparison
 | E01 Core packets | `src/packets/`, `src/support/`, `parity/` | AD-1 to AD-5, AD-8 to AD-11 |
 | E02 Datalink | `src/channels/` | AD-1, AD-3, AD-5, AD-6, AD-8, AD-9, AD-11 |
 | E03 Transport | `src/channels/` | AD-1, AD-3, AD-5 to AD-9, AD-11 |
-| E04 Remaining packets | `src/packets/` | AD-2 to AD-5, AD-8, AD-9, AD-11 |
+| E04 Remaining packets | `src/packets/` | AD-2 to AD-5, AD-8, AD-9, AD-11, AD-12 |
 | E05 Release | CI and packaging | AD-10 |
 
 ## Explicitly deferred decisions
@@ -261,7 +274,6 @@ benchmarks/           scapy comparison
 | Python API for fanout, cooked mode and buffer options | E02 | Epic starts |
 | Correct IPv4 lengths on macOS receive. pnet compares against the whole buffer size, which looks like a bug. | E03 | Epic starts |
 | Setting TTL or ECN: when the call fails, pnet closes the socket and then closes it again on drop | E03 | Epic starts |
-| Valid DNS, DHCP, GRE and SLL packets that pnet cannot parse: work around or report upstream | E04 | Epic starts |
 | Free-threaded wheels through `abi3t` | After v1 | A user asks |
 
 ## Open questions

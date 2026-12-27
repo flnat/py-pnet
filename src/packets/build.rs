@@ -21,7 +21,9 @@ use crate::support::errors::packet_error;
 
 /// How a packet was built, so that `replace` can build it again.
 pub struct Recipe {
+    header: usize,
     extension: usize,
+    parts: Vec<usize>,
     payload: usize,
     computed: Vec<&'static str>,
     addresses: Option<(IpAddr, IpAddr)>,
@@ -29,9 +31,11 @@ pub struct Recipe {
 
 impl Recipe {
     /// For parsed packets: every field counts as passed by the caller.
-    pub fn parsed(extension: usize, payload: usize) -> Self {
+    pub fn parsed(header: usize, extension: usize, parts: Vec<usize>, payload: usize) -> Self {
         Self {
+            header,
             extension,
+            parts,
             payload,
             computed: Vec::new(),
             addresses: None,
@@ -51,9 +55,14 @@ pub trait Header: Sized {
 pub trait Build {
     type Header: Header;
 
-    /// Size of the fixed part of the header.
+    /// Size of the smallest header, which is the fixed part for most types.
     fn header_size() -> usize {
         Self::Header::minimum_size()
+    }
+
+    /// Size of the header at the start of `data`, or what is wrong with it.
+    fn measure_header(_data: &[u8]) -> Result<usize, String> {
+        Ok(Self::header_size())
     }
 
     /// Sets defaults other than zero and names the computed fields.
@@ -62,6 +71,11 @@ pub trait Build {
     /// Size of the variable part of the header in a parsed packet.
     fn extension_size(_data: &[u8]) -> usize {
         0
+    }
+
+    /// Sizes of the parts of the variable part, for a type with several.
+    fn parts(_data: &[u8]) -> Vec<usize> {
+        Vec::new()
     }
 
     /// Size of the payload in a parsed packet. `found` asks pnet, which cannot
@@ -82,6 +96,8 @@ pub struct Draft<H> {
     header: H,
     /// The variable part of the header, such as options.
     extension: Vec<u8>,
+    /// Sizes of the parts of `extension`, for a type with several.
+    pub parts: Vec<usize>,
     payload: Vec<u8>,
     /// Bytes after the packet, such as Ethernet padding.
     trailer: Vec<u8>,
@@ -117,19 +133,19 @@ impl<H: Header> Draft<H> {
         Self::split(
             packet,
             &vec![0; header_size],
-            header_size,
-            &Recipe::parsed(0, 0),
+            &Recipe::parsed(header_size, 0, Vec::new(), 0),
         )
     }
 
-    pub fn split(packet: &'static str, data: &[u8], header_size: usize, recipe: &Recipe) -> Self {
-        let (header, rest) = data.split_at(header_size);
+    pub fn split(packet: &'static str, data: &[u8], recipe: &Recipe) -> Self {
+        let (header, rest) = data.split_at(recipe.header);
         let (extension, rest) = rest.split_at(recipe.extension.min(rest.len()));
         let (payload, trailer) = rest.split_at(recipe.payload.min(rest.len()));
         Self {
             packet,
             header: H::owned(header.to_vec()),
             extension: extension.to_vec(),
+            parts: recipe.parts.clone(),
             payload: payload.to_vec(),
             trailer: trailer.to_vec(),
             computed: recipe.computed.clone(),
@@ -143,7 +159,9 @@ impl<H: Header> Draft<H> {
 
     pub fn recipe(self) -> Recipe {
         Recipe {
+            header: self.header.bytes().len(),
             extension: self.extension.len(),
+            parts: self.parts,
             payload: self.payload.len(),
             computed: self.computed,
             addresses: self.addresses,
@@ -599,12 +617,12 @@ impl<const SIZE: usize> Input for FixedInput<SIZE> {
     }
 }
 
-/// A packet type that is an option inside another header.
-pub trait HeaderOption {
-    /// The header counts its options in units of this many bytes.
-    const UNIT: usize;
-    /// The most bytes that the options of one header can take.
-    const LIMIT: usize;
+/// A packet type that stands in a list inside another one, such as an option.
+pub trait Item {
+    /// The list is a multiple of this many bytes long.
+    const UNIT: usize = 1;
+    /// The most bytes that one list can take.
+    const LIMIT: usize = usize::MAX;
 
     fn data(&self) -> &[u8];
 }
@@ -614,15 +632,18 @@ pub trait HeaderOption {
 pub const WORD: usize = 4;
 pub const WORDS_LIMIT: usize = 15 * WORD - 20;
 
-/// Header options, joined and padded to the units that the header uses.
-pub struct OptionsInput<T> {
-    bytes: Vec<u8>,
+/// A list of items, joined and padded.
+pub struct ItemsInput<T> {
+    list: List,
     item: PhantomData<T>,
 }
 
-impl<'py, T: HeaderOption + PyClass<Frozen = True> + Sync> FromPyObject<'_, 'py>
-    for OptionsInput<T>
-{
+pub struct List {
+    pub bytes: Vec<u8>,
+    pub count: usize,
+}
+
+impl<'py, T: Item + PyClass<Frozen = True> + Sync> FromPyObject<'_, 'py> for ItemsInput<T> {
     type Error = PyErr;
 
     const INPUT_TYPE: PyStaticExpr = type_hint_subscript!(
@@ -632,29 +653,28 @@ impl<'py, T: HeaderOption + PyClass<Frozen = True> + Sync> FromPyObject<'_, 'py>
 
     fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let mut bytes = Vec::new();
-        for option in object.extract::<Vec<Bound<'py, PyAny>>>()? {
-            bytes.extend_from_slice(option.cast::<T>()?.get().data());
+        let items = object.extract::<Vec<Bound<'py, PyAny>>>()?;
+        for item in &items {
+            bytes.extend_from_slice(item.cast::<T>()?.get().data());
         }
         bytes.resize(bytes.len().next_multiple_of(T::UNIT), 0);
+        let count = items.len();
         Ok(Self {
-            bytes,
+            list: List { bytes, count },
             item: PhantomData,
         })
     }
 }
 
-impl<T: HeaderOption> Input for OptionsInput<T> {
-    type Value = Vec<u8>;
+impl<T: Item> Input for ItemsInput<T> {
+    type Value = List;
 
-    fn check(self) -> Result<Option<Vec<u8>>, String> {
-        if self.bytes.len() > T::LIMIT {
-            return Err(format!(
-                "take {} bytes, the limit is {}",
-                self.bytes.len(),
-                T::LIMIT
-            ));
+    fn check(self) -> Result<Option<List>, String> {
+        let size = self.list.bytes.len();
+        if size > T::LIMIT {
+            return Err(format!("take {size} bytes, the limit is {}", T::LIMIT));
         }
-        Ok(Some(self.bytes))
+        Ok(Some(self.list))
     }
 }
 

@@ -113,7 +113,13 @@ macro_rules! packet {
 
         impl $name {
             pub(crate) fn from_bytes(data: Box<[u8]>) -> pyo3::PyResult<Self> {
-                let minimum = <Self as $crate::packets::build::Build>::header_size();
+                use $crate::packets::build::Build;
+                let minimum = Self::measure_header(&data).map_err(|problem| {
+                    $crate::support::errors::packet_error(format!(
+                        "{} {problem}",
+                        stringify!($name),
+                    ))
+                })?;
                 if data.len() < minimum {
                     return Err($crate::support::errors::packet_error(format!(
                         "{} needs at least {} bytes, got {}",
@@ -139,22 +145,26 @@ macro_rules! packet {
                 ) -> pyo3::PyResult<()>,
             ) -> pyo3::PyResult<Self> {
                 use $crate::packets::build::{Build, Draft, Recipe};
-                let header_size = Self::header_size();
                 $crate::support::guard::contain(|| {
                     let mut draft = match original {
                         Some(Self { data, recipe: Some(recipe) }) => {
-                            Draft::split(stringify!($name), data, header_size, recipe)
+                            Draft::split(stringify!($name), data, recipe)
                         }
                         Some(Self { data, recipe: None }) => {
                             let payload = Self::payload_size(data, || {
                                 let view = $view::new(data).expect("the size was checked");
                                 pnet::packet::Packet::payload(&view).len()
                             });
-                            let recipe = Recipe::parsed(Self::extension_size(data), payload);
-                            Draft::split(stringify!($name), data, header_size, &recipe)
+                            let recipe = Recipe::parsed(
+                                Self::measure_header(data).expect("the size was checked"),
+                                Self::extension_size(data),
+                                Self::parts(data),
+                                payload,
+                            );
+                            Draft::split(stringify!($name), data, &recipe)
                         }
                         None => {
-                            let mut draft = Draft::new(stringify!($name), header_size);
+                            let mut draft = Draft::new(stringify!($name), Self::header_size());
                             Self::defaults(&mut draft);
                             draft
                         }

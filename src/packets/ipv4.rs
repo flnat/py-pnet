@@ -9,7 +9,7 @@ use pnet::packet::{Packet, PacketSize};
 use pyo3::PyResult;
 
 use crate::packets::build::{
-    AddressInput, Build, Draft, HeaderOption, OptionsInput, PayloadInput, UInt, WORD, WORDS_LIMIT,
+    AddressInput, Build, Draft, Item, ItemsInput, PayloadInput, UInt, WORD, WORDS_LIMIT,
     finish_option,
 };
 use crate::packets::declare::Items;
@@ -60,7 +60,7 @@ packet! {
         options(omitted): Items<IPv4Option> = |p| Items(
             p.get_options_iter().map(|option| IPv4Option::own(&option)).collect(),
         ),
-            OptionsInput<IPv4Option> => |p, v| p.put_extension(v);
+            ItemsInput<IPv4Option> => |p, v| p.put_extension(v.bytes);
         /// The bytes after the header, up to `total_length`.
         payload(omitted): Vec<u8> = |p| {
             let payload = p.payload();
@@ -150,7 +150,7 @@ impl IPv4Option {
     }
 }
 
-impl HeaderOption for IPv4Option {
+impl Item for IPv4Option {
     const UNIT: usize = WORD;
     const LIMIT: usize = WORDS_LIMIT;
 

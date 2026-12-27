@@ -15,6 +15,7 @@ from scapy.layers.l2 import Ether
 from pnet.packet import (
     ARP,
     DHCP,
+    DNS,
     GRE,
     ICMP,
     SLL,
@@ -23,6 +24,8 @@ from pnet.packet import (
     UDP,
     VLAN,
     VXLAN,
+    DNSQuery,
+    DNSResponse,
     Ethernet,
     EtherType,
     FlowControl,
@@ -92,6 +95,9 @@ MINIMUM_SIZES: list[tuple[Callable[[bytes], Any], int]] = [
     (ICMPv6NeighborAdvert.parse, 24),
     (ICMPv6Redirect.parse, 40),
     (GRE.parse, 4),
+    (DNS.parse, 12),
+    (DNSQuery.parse, 5),
+    (DNSResponse.parse, 11),
 ]
 
 
