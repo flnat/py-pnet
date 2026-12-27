@@ -1,0 +1,89 @@
+# What py-pnet does about each entry of pnet.json. The parity test fails for an
+# entry that is not listed here, and for a name here that pnet does not have.
+
+# pnet packet type = class in pnet.packet
+[packets]
+"arp::Arp" = "ARP"
+"ethernet::Ethernet" = "Ethernet"
+"icmp::Icmp" = "ICMP"
+"icmp::destination_unreachable::DestinationUnreachable" = "ICMPDestinationUnreachable"
+"icmp::echo_reply::EchoReply" = "ICMPEchoReply"
+"icmp::echo_request::EchoRequest" = "ICMPEchoRequest"
+"icmp::time_exceeded::TimeExceeded" = "ICMPTimeExceeded"
+"icmpv6::Icmpv6" = "ICMPv6"
+"ipv4::Ipv4" = "IPv4"
+"ipv4::Ipv4Option" = "IPv4Option"
+"ipv6::Ipv6" = "IPv6"
+"tcp::Tcp" = "TCP"
+"tcp::TcpOption" = "TCPOption"
+"udp::Udp" = "UDP"
+"vlan::Vlan" = "VLAN"
+
+# Constants: pnet module = enum in pnet.packet
+[constants]
+"arp::ArpHardwareTypes" = "ARPHardwareType"
+"arp::ArpOperations" = "ARPOperation"
+"ethernet::EtherTypes" = "EtherType"
+"icmp::IcmpTypes" = "ICMPType"
+"icmp::destination_unreachable::IcmpCodes" = "ICMPDestinationUnreachableCode"
+"icmp::echo_reply::IcmpCodes" = "ICMPEchoCode"
+"icmp::echo_request::IcmpCodes" = "ICMPEchoCode"
+"icmp::time_exceeded::IcmpCodes" = "ICMPTimeExceededCode"
+"icmpv6::Icmpv6Types" = "ICMPv6Type"
+"ip::IpNextHeaderProtocols" = "IPProtocol"
+"ipv4::Ipv4Flags" = "IPv4Flags"
+"ipv4::Ipv4OptionNumbers" = "IPv4OptionNumber"
+"tcp::TcpFlags" = "TCPFlags"
+"tcp::TcpOptionNumbers" = "TCPOptionNumber"
+"vlan::ClassesOfService" = "ClassOfService"
+
+# Checksum helper = what computes the same checksum
+[checksums]
+"icmp::checksum" = "ICMP.checksum"
+"icmpv6::checksum" = "ICMPv6.with_checksum"
+"ipv4::checksum" = "IPv4.checksum"
+"tcp::ipv4_checksum" = "TCP.with_checksum"
+"tcp::ipv6_checksum" = "TCP.with_checksum"
+"udp::ipv4_checksum" = "UDP.with_checksum"
+"udp::ipv6_checksum" = "UDP.with_checksum"
+
+# Fields and constants whose name differs from pnet's by more than spelling style
+[renamed]
+"ipv4::Ipv4Option.class" = "class_" # a Python keyword
+"icmp::time_exceeded::IcmpCodes.FragmentReasemblyTimeExceeded" = "FRAGMENT_REASSEMBLY_TIME_EXCEEDED" # misspelled in pnet
+
+# Entries that later epics bind. A star stands for the rest of the name.
+[pending]
+epic-remaining-packets = [
+    "dhcp::*",
+    "dns::*",
+    "flowcontrol::*",
+    "gre::Gre",
+    "icmpv6::echo_reply::*",
+    "icmpv6::echo_request::*",
+    "icmpv6::ndp::*",
+    "ipv6::Destination",
+    "ipv6::Extension",
+    "ipv6::Fragment",
+    "ipv6::HopByHop",
+    "ipv6::Routing",
+    "sll::SLL",
+    "sll2::SLL2",
+    "usbpcap::UsbPcap",
+    "vxlan::Vxlan",
+]
+epic-datalink = ["datalink", "datalink::*"]
+epic-transport = ["transport", "transport::*"]
+
+# Entries that py-pnet leaves out, with the reason
+[excluded]
+"arp::Arp.payload" = "pnet always returns it empty"
+"gre::U16BE" = "a helper inside pnet, not a packet"
+"gre::U32BE" = "a helper inside pnet, not a packet"
+"tcp::ipv4_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
+"tcp::ipv6_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
+"udp::ipv4_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
+"udp::ipv6_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
+"util::checksum" = "a building block; the packet classes compute their checksums"
+"util::ipv4_checksum" = "a building block; the packet classes compute their checksums"
+"util::ipv6_checksum" = "a building block; the packet classes compute their checksums"

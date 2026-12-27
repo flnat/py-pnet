@@ -219,10 +219,10 @@ benchmarks/           scapy comparison
 | CI gate | Runs on | Proves |
 |---|---|---|
 | Lint, types, stub diff | Every change | INV-6 |
-| Packet and round-trip tests | Every change, Linux and macOS, as a normal user | INV-7 |
+| Packet and round-trip tests | Linux on every change, macOS after each merge to `main`, as a normal user | INV-7 |
 | Property tests with random bytes, for every packet type | Every change | INV-1 |
 | Parity test | Every change | OKR-1 |
-| Privileged channel tests, under `sudo` | Every change, Linux and macOS | INV-2 to INV-5 |
+| Privileged channel tests, under `sudo` | Linux on every change, macOS after each merge to `main` | INV-2 to INV-5 |
 | Speed benchmark | Every release | OKR-3, held at 5× |
 | Wheel install on a clean machine | Every release | OKR-2 |
 

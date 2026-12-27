@@ -4,7 +4,7 @@
 //! draft works on bytes, so an edit keeps everything that it does not name.
 
 use std::marker::PhantomData;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::ops::{Deref, DerefMut};
 
 use pyo3::conversion::FromPyObjectOwned;
@@ -187,6 +187,19 @@ impl<H: Header> Draft<H> {
         self.addresses
     }
 
+    /// The checksum for the addresses that `with_checksum` was given, if any.
+    pub fn checksum_over_addresses(
+        &self,
+        ipv4: impl FnOnce(&Ipv4Addr, &Ipv4Addr) -> u16,
+        ipv6: impl FnOnce(&Ipv6Addr, &Ipv6Addr) -> u16,
+    ) -> Option<u16> {
+        match self.addresses? {
+            (IpAddr::V4(source), IpAddr::V4(destination)) => Some(ipv4(&source, &destination)),
+            (IpAddr::V6(source), IpAddr::V6(destination)) => Some(ipv6(&source, &destination)),
+            _ => None,
+        }
+    }
+
     pub fn put_extension(&mut self, bytes: Vec<u8>) {
         self.extension = bytes;
         self.check_size = true;
@@ -225,6 +238,11 @@ impl<H: Header> Draft<H> {
             return Err(self.error(field, &problem));
         }
         Ok(())
+    }
+
+    /// Converts a computed size to the 16 bits of its field.
+    pub fn fit(&self, field: &str, size: usize) -> PyResult<u16> {
+        u16::try_from(size).map_err(|_| self.error(field, "cannot hold the size of the packet"))
     }
 
     pub fn error(&self, field: &str, problem: &str) -> PyErr {
@@ -357,6 +375,19 @@ impl Address for Ipv4Addr {
 
     fn from_object(object: Borrowed<'_, '_, PyAny>) -> Option<Self> {
         packed::<[u8; 4]>(object).map(Self::from)
+    }
+}
+
+impl Address for Ipv6Addr {
+    const KIND: &str = "an IPv6 address";
+    const TYPE: PyStaticExpr = <Self as IntoPyObject<'static>>::OUTPUT_TYPE;
+
+    fn from_text(text: &str) -> Option<Self> {
+        text.parse().ok()
+    }
+
+    fn from_object(object: Borrowed<'_, '_, PyAny>) -> Option<Self> {
+        packed::<[u8; 16]>(object).map(Self::from)
     }
 }
 

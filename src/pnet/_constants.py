@@ -244,3 +244,100 @@ class TCPOptionNumber(IntEnum):
     SACK_PERMITTED = 4
     SACK = 5
     TIMESTAMPS = 8
+
+
+class ClassOfService(IntEnum):
+    """Priorities of a VLAN tag, as defined in IEEE 802.1p."""
+
+    BK = 1
+    BE = 0
+    EE = 2
+    CA = 3
+    VI = 4
+    VO = 5
+    IC = 6
+    NC = 7
+
+
+class ARPHardwareType(IntEnum):
+    """Kinds of link in an ARP packet."""
+
+    ETHERNET = 1
+
+
+class ARPOperation(IntEnum):
+    """Operations of an ARP packet."""
+
+    REQUEST = 1
+    REPLY = 2
+
+
+class ICMPType(IntEnum):
+    """Kinds of ICMP messages."""
+
+    ECHO_REPLY = 0
+    DESTINATION_UNREACHABLE = 3
+    SOURCE_QUENCH = 4
+    REDIRECT_MESSAGE = 5
+    ECHO_REQUEST = 8
+    ROUTER_ADVERTISEMENT = 9
+    ROUTER_SOLICITATION = 10
+    TIME_EXCEEDED = 11
+    PARAMETER_PROBLEM = 12
+    TIMESTAMP = 13
+    TIMESTAMP_REPLY = 14
+    INFORMATION_REQUEST = 15
+    INFORMATION_REPLY = 16
+    ADDRESS_MASK_REQUEST = 17
+    ADDRESS_MASK_REPLY = 18
+    TRACEROUTE = 30
+
+
+class ICMPEchoCode(IntEnum):
+    """Codes of ICMP echo requests and replies."""
+
+    NO_CODE = 0
+
+
+class ICMPDestinationUnreachableCode(IntEnum):
+    """Reasons why a packet could not be delivered."""
+
+    DESTINATION_NETWORK_UNREACHABLE = 0
+    DESTINATION_HOST_UNREACHABLE = 1
+    DESTINATION_PROTOCOL_UNREACHABLE = 2
+    DESTINATION_PORT_UNREACHABLE = 3
+    FRAGMENTATION_REQUIRED_AND_DF_FLAG_SET = 4
+    SOURCE_ROUTE_FAILED = 5
+    DESTINATION_NETWORK_UNKNOWN = 6
+    DESTINATION_HOST_UNKNOWN = 7
+    SOURCE_HOST_ISOLATED = 8
+    NETWORK_ADMINISTRATIVELY_PROHIBITED = 9
+    HOST_ADMINISTRATIVELY_PROHIBITED = 10
+    NETWORK_UNREACHABLE_FOR_TOS = 11
+    HOST_UNREACHABLE_FOR_TOS = 12
+    COMMUNICATION_ADMINISTRATIVELY_PROHIBITED = 13
+    HOST_PRECEDENCE_VIOLATION = 14
+    PRECEDENCE_CUTOFF_IN_EFFECT = 15
+
+
+class ICMPTimeExceededCode(IntEnum):
+    """Reasons why a packet was dropped on its way."""
+
+    TIME_TO_LIVE_EXCEEDED_IN_TRANSIT = 0
+    FRAGMENT_REASSEMBLY_TIME_EXCEEDED = 1
+
+
+class ICMPv6Type(IntEnum):
+    """Kinds of ICMPv6 messages."""
+
+    DESTINATION_UNREACHABLE = 1
+    PACKET_TOO_BIG = 2
+    TIME_EXCEEDED = 3
+    PARAMETER_PROBLEM = 4
+    ECHO_REQUEST = 128
+    ECHO_REPLY = 129
+    ROUTER_SOLICIT = 133
+    ROUTER_ADVERT = 134
+    NEIGHBOR_SOLICIT = 135
+    NEIGHBOR_ADVERT = 136
+    REDIRECT = 137
