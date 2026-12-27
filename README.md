@@ -7,10 +7,10 @@ Python bindings for [pnet](https://github.com/libpnet/libpnet), the Rust library
 ## Install
 
 ```sh
-pip install --pre py-pnet
+pip install py-pnet
 ```
 
-`--pre` is needed: without it, pip installs 0.1.0, an empty placeholder. There are wheels for Linux (glibc) and macOS, on x86_64 and arm64, for Python 3.12 and later. You don't need Rust.
+There are wheels for Linux (glibc) and macOS, on x86_64 and arm64, for Python 3.12 and later. You don't need Rust.
 
 The package is called `py-pnet`, and you import it as `pnet`.
 
