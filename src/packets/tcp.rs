@@ -82,7 +82,7 @@ impl Build for TCP {
             let sum = draft.checksum_over_addresses(
                 |source, destination| ipv4_checksum(&segment, source, destination),
                 |source, destination| ipv6_checksum(&segment, source, destination),
-            );
+            )?;
             packet.set_checksum(sum.unwrap_or(0));
         }
         Ok(data)

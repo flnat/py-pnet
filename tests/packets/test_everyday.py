@@ -15,6 +15,7 @@ from scapy.layers.l2 import Dot1Q, Ether
 from pnet.packet import (
     ARP,
     ICMP,
+    TCP,
     UDP,
     VLAN,
     ARPHardwareType,
@@ -316,3 +317,18 @@ def test_checksum_addresses_must_have_one_version(cls: Any) -> None:
 def test_icmpv6_needs_ipv6_addresses() -> None:
     with pytest.raises(PacketError, match="needs IPv6 addresses"):
         ICMPv6(icmpv6_type=128).with_checksum(SOURCE, DESTINATION)
+
+
+@pytest.mark.parametrize("cls", [TCP, UDP, ICMPv6])
+def test_computing_a_checksum_without_addresses_names_with_checksum(cls: Any) -> None:
+    packet = cls(**BUILD[cls]).with_checksum(SOURCE6, DESTINATION6)
+    parsed = cls.parse(bytes(packet))
+
+    with pytest.raises(PacketError, match=rf"{cls.__name__}\.checksum .*with_checksum"):
+        parsed.replace(payload=b"x", checksum=None)
+    with pytest.raises(PacketError, match="with_checksum"):
+        cls(**BUILD[cls], checksum=None)
+    # These know the addresses, or leave the checksum open without asking.
+    assert packet.replace(checksum=1).replace(checksum=None) == packet
+    assert parsed.replace(payload=b"").checksum == packet.checksum
+    assert cls(**BUILD[cls]).replace(payload=b"x").checksum == 0

@@ -73,6 +73,8 @@ pub struct Draft<H> {
     /// Bytes after the packet, such as Ethernet padding.
     trailer: Vec<u8>,
     computed: Vec<&'static str>,
+    /// The computed fields that the caller asked for by passing None.
+    requested: Vec<&'static str>,
     addresses: Option<(IpAddr, IpAddr)>,
     /// Whether the size limit applies. Parsed packets may already exceed it
     /// and stay editable, until an argument sets their size.
@@ -114,6 +116,7 @@ impl<H: Header> Draft<H> {
             payload: payload.to_vec(),
             trailer: trailer.to_vec(),
             computed: recipe.computed.clone(),
+            requested: Vec::new(),
             addresses: recipe.addresses,
             check_size: false,
         }
@@ -146,7 +149,10 @@ impl<H: Header> Draft<H> {
                 self.computed.retain(|name| *name != field);
                 write(self, value);
             }
-            None => self.compute(field),
+            None => {
+                self.compute(field);
+                self.requested.push(field);
+            }
         }
         Ok(())
     }
@@ -183,8 +189,14 @@ impl<H: Header> Draft<H> {
         Ok(())
     }
 
-    pub fn addresses(&self) -> Option<(IpAddr, IpAddr)> {
-        self.addresses
+    /// The addresses that `with_checksum` was given, if any. Fails when the
+    /// caller asked for a checksum that needs them.
+    pub fn addresses(&self) -> PyResult<Option<(IpAddr, IpAddr)>> {
+        if self.addresses.is_none() && self.requested.contains(&"checksum") {
+            let problem = "covers the IP addresses: call with_checksum to compute it";
+            return Err(self.error("checksum", problem));
+        }
+        Ok(self.addresses)
     }
 
     /// The checksum for the addresses that `with_checksum` was given, if any.
@@ -192,12 +204,16 @@ impl<H: Header> Draft<H> {
         &self,
         ipv4: impl FnOnce(&Ipv4Addr, &Ipv4Addr) -> u16,
         ipv6: impl FnOnce(&Ipv6Addr, &Ipv6Addr) -> u16,
-    ) -> Option<u16> {
-        match self.addresses? {
-            (IpAddr::V4(source), IpAddr::V4(destination)) => Some(ipv4(&source, &destination)),
-            (IpAddr::V6(source), IpAddr::V6(destination)) => Some(ipv6(&source, &destination)),
+    ) -> PyResult<Option<u16>> {
+        Ok(match self.addresses()? {
+            Some((IpAddr::V4(source), IpAddr::V4(destination))) => {
+                Some(ipv4(&source, &destination))
+            }
+            Some((IpAddr::V6(source), IpAddr::V6(destination))) => {
+                Some(ipv6(&source, &destination))
+            }
             _ => None,
-        }
+        })
     }
 
     pub fn put_extension(&mut self, bytes: Vec<u8>) {

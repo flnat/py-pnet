@@ -55,7 +55,7 @@ impl Build for UDP {
             let sum = draft.checksum_over_addresses(
                 |source, destination| ipv4_checksum(&datagram, source, destination),
                 |source, destination| ipv6_checksum(&datagram, source, destination),
-            );
+            )?;
             let mut packet = MutableUdpPacket::new(&mut data).expect("the header is complete");
             // Zero means "no checksum", so RFC 768 sends a computed zero as ones.
             packet.set_checksum(match sum {

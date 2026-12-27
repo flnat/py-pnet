@@ -184,6 +184,11 @@ macro_rules! packet {
             ///
             /// Lengths and checksums that you never passed are computed again.
             /// Pass None to compute one that you passed or parsed.
+            $(#[doc = concat!(
+                "For a checksum that covers the IP addresses, call `",
+                stringify!($with_checksum),
+                "` instead."
+            )])?
             #[pyo3(signature = (*, $($field = $crate::packets::build::omitted()),+))]
             fn replace(
                 &self,
