@@ -1,35 +1,67 @@
 name: Release
 
-# A version tag such as v0.2.0a1 builds, tests and uploads to PyPI.
-# A manual run or a pull request that touches packaging does everything except the upload.
+# On main, release-please keeps a release pull request up to date. Merging that pull
+# request creates the tag and the GitHub release, and uploads the packages to PyPI.
+# A manual run or a pull request that touches packaging builds and tests, without an upload.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
   workflow_dispatch:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - scripts/test_package.sh
       - pyproject.toml
       - Cargo.toml
+      - Cargo.lock
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-please
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+      # GitHub does not start workflows for pull requests that GITHUB_TOKEN opens.
+      - name: Start CI on the release pull request
+        if: steps.release.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
   sdist:
+    needs: release-please
+    # Runs on pull requests and manual runs, and on main only for a new release.
+    if: >-
+      !cancelled() && needs.release-please.result != 'failure' &&
+      (github.event_name != 'push' || needs.release-please.outputs.tag != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.release-please.outputs.tag }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Check that the tag matches the package version
-        if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "v$(uv version --short)"
+      - name: Check that the tag matches both package versions
+        if: needs.release-please.outputs.tag != ''
+        env:
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          grep -qxF "version = \"${TAG#v}\"" pyproject.toml
+          grep -qxF "version = \"${TAG#v}\"" Cargo.toml
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: uv build --sdist --out-dir dist
       - name: Test a build from the source package
@@ -41,6 +73,11 @@ jobs:
           if-no-files-found: error
 
   linux:
+    needs: release-please
+    # Runs on pull requests and manual runs, and on main only for a new release.
+    if: >-
+      !cancelled() && needs.release-please.result != 'failure' &&
+      (github.event_name != 'push' || needs.release-please.outputs.tag != '')
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.release-please.outputs.tag }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
@@ -68,11 +106,15 @@ jobs:
 
   # One runner builds both architectures. The Intel wheel is tested through Rosetta.
   macos:
-    if: github.event_name != 'pull_request'
+    needs: release-please
+    if: >-
+      !cancelled() && needs.release-please.result != 'failure' &&
+      (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.tag != '')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.release-please.outputs.tag }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: rustup toolchain install stable --profile minimal --target x86_64-apple-darwin,aarch64-apple-darwin && rustup default stable
@@ -89,8 +131,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [sdist, linux, macos]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [release-please, sdist, linux, macos]
+    if: needs.release-please.outputs.tag != ''
     runs-on: ubuntu-latest
     environment:
       name: pypi
