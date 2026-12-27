@@ -916,7 +916,8 @@ class UDP:
     @property
     def payload(self, /) -> bytes:
         """
-        Everything after the header, even beyond `length`.
+        Everything after the header, even beyond `length`. The checksum
+        covers only the bytes that `length` counts.
         """
     def replace(self, /, *, source: SupportsIndex = ..., destination: SupportsIndex = ..., length: SupportsIndex | None = ..., checksum: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> UDP:
         """

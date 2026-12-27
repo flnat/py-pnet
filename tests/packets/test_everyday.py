@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from scapy.layers.inet import ICMP as ScapyICMP
-from scapy.layers.inet import IP
+from scapy.layers.inet import IP, in4_chksum
 from scapy.layers.inet import UDP as ScapyUDP
 from scapy.layers.inet6 import ICMPv6EchoRequest
 from scapy.layers.inet6 import IPv6 as ScapyIPv6
@@ -269,6 +269,28 @@ def test_udp_checksum_of_zero_is_sent_as_ones() -> None:
 
     assert udp(payload).checksum == 0xFFFF
     assert bytes(udp(payload)) == bytes(expected)[20:]
+
+
+@pytest.mark.parametrize("payload", [b"", b"odd", b"even"])
+@pytest.mark.parametrize("addresses", [(SOURCE, DESTINATION), (SOURCE6, DESTINATION6)])
+def test_udp_checksum_leaves_out_bytes_beyond_the_length(
+    payload: bytes, addresses: tuple[str, str]
+) -> None:
+    datagram = UDP(source=50000, destination=53, payload=payload)
+    expected = datagram.with_checksum(*addresses)
+
+    padded = UDP.parse(bytes(datagram) + b"padding").with_checksum(*addresses)
+
+    assert padded.checksum == expected.checksum
+    assert bytes(padded) == bytes(expected) + b"padding"
+
+
+@pytest.mark.parametrize("length", [0, 7, 14, 0xFFFF])
+def test_udp_checksum_covers_everything_if_the_length_is_wrong(length: int) -> None:
+    datagram = UDP(source=50000, destination=53, length=length, payload=b"hello")
+    segment = bytes(datagram.with_checksum(SOURCE, DESTINATION))
+
+    assert in4_chksum(17, IP(src=SOURCE, dst=DESTINATION), segment) == 0
 
 
 def test_icmpv6_checksum_matches_scapy() -> None:
