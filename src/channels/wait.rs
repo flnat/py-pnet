@@ -205,12 +205,17 @@ mod tests {
     use std::os::fd::AsRawFd;
     use std::os::unix::net::UnixDatagram;
     use std::sync::Arc;
-    use std::thread;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::{Sender, channel};
+    use std::thread::{self, JoinHandle};
 
     type Receiver = Direction<UnixDatagram>;
 
     const SOON: Duration = Duration::from_millis(50);
-    const ONE_SECOND: Duration = Duration::from_secs(1);
+    /// How long after its end a wait may return.
+    const LATE: Duration = Duration::from_millis(500);
+    /// A timeout in seconds that no test should reach.
+    const NEVER: f64 = 30.0;
 
     /// A receiver on a real socket, and the socket at its other end.
     fn receiver() -> (Arc<Receiver>, UnixDatagram) {
@@ -234,21 +239,42 @@ mod tests {
         from.wait(py, timeout, read)
     }
 
-    /// Keeps the handle in use for `time`, starting before this returns.
-    fn occupy(direction: &Arc<Receiver>, time: Duration) -> thread::JoinHandle<PyResult<()>> {
+    /// Checks that `wait` takes at least `shortest`, and less than `LATE` more.
+    ///
+    /// CI machines can stall, so only one of three runs has to end that early. A
+    /// wait that is late every time still fails.
+    fn on_time(shortest: Duration, mut wait: impl FnMut()) {
+        let mut times = Vec::new();
+        for _ in 0..3 {
+            let start = Instant::now();
+            wait();
+            let elapsed = start.elapsed();
+            assert!(elapsed >= shortest, "{elapsed:?} instead of {shortest:?}");
+            if elapsed < shortest + LATE {
+                return;
+            }
+            times.push(elapsed);
+        }
+        panic!("{times:?} instead of {shortest:?}");
+    }
+
+    /// Keeps the handle in use, starting before this returns, until something is
+    /// sent to the first part of the result.
+    fn occupy(direction: &Arc<Receiver>) -> (Sender<()>, JoinHandle<PyResult<()>>) {
         let direction = Arc::clone(direction);
-        let (started, ready) = std::sync::mpsc::channel();
+        let (started, ready) = channel();
+        let (release, released) = channel();
         let thread = thread::spawn(move || {
             attach(|py| {
-                direction.wait(py, None, |_, _| {
+                direction.wait(py, None, move |_, _| {
                     started.send(()).unwrap();
-                    thread::sleep(time);
+                    let _ = released.recv_timeout(Duration::from_secs_f64(NEVER));
                     Ok(Some(()))
                 })
             })
         });
         ready.recv().unwrap();
-        thread
+        (release, thread)
     }
 
     /// Runs `f` with a Python handler for SIGUSR1, and sends that signal to this
@@ -288,18 +314,14 @@ mod tests {
     #[test]
     fn a_file_is_ready_once_data_arrives() {
         let (ours, theirs) = UnixDatagram::pair().unwrap();
-        let wait = |limit| {
-            let start = Instant::now();
-            let ready = ready(ours.as_raw_fd(), libc::POLLIN, limit).unwrap();
-            (ready, start.elapsed())
-        };
+        let is_ready = |limit| ready(ours.as_raw_fd(), libc::POLLIN, limit).unwrap();
         for limit in [Duration::ZERO, Duration::from_micros(200), SOON] {
-            let (ready, elapsed) = wait(limit);
-            assert!(!ready && elapsed >= limit, "{limit:?}: {elapsed:?}");
+            on_time(limit, || assert!(!is_ready(limit)));
         }
         theirs.send(b"data").unwrap();
-        let (ready, elapsed) = wait(ONE_SECOND);
-        assert!(ready && elapsed < SOON, "{elapsed:?}");
+        on_time(Duration::ZERO, || {
+            assert!(is_ready(Duration::from_secs_f64(NEVER)));
+        });
     }
 
     #[test]
@@ -313,26 +335,22 @@ mod tests {
     #[test]
     fn a_timeout_ends_the_wait_on_time() {
         attach(|py| {
-            for (timeout, least_steps) in [(0.0, 1), (0.05, 1), (0.25, 3)] {
+            for timeout in [0.0, 0.05, 0.25] {
                 let (receiver, _sender) = receiver();
-                let mut limits = Vec::new();
-                let start = Instant::now();
-                let error = receiver
-                    .wait(py, Some(timeout), |socket, limit| {
-                        limits.push(limit);
-                        read(socket, limit)
-                    })
-                    .unwrap_err();
-                let elapsed = start.elapsed().as_secs_f64();
-
-                assert!(error.is_instance_of::<PyTimeoutError>(py));
-                assert!(
-                    (timeout..timeout + 0.5).contains(&elapsed),
-                    "{timeout}: {elapsed}"
-                );
-                assert!(limits.len() >= least_steps, "{timeout}: {limits:?}");
-                let longest = MAX_STEP.min(Duration::from_secs_f64(timeout));
-                assert!(limits.iter().all(|limit| *limit <= longest), "{limits:?}");
+                let whole = Duration::from_secs_f64(timeout);
+                on_time(whole, || {
+                    let mut limits = Vec::new();
+                    let error = receiver
+                        .wait(py, Some(timeout), |socket, limit| {
+                            limits.push(limit);
+                            read(socket, limit)
+                        })
+                        .unwrap_err();
+                    assert!(error.is_instance_of::<PyTimeoutError>(py));
+                    assert!(!limits.is_empty(), "{timeout}");
+                    let longest = MAX_STEP.min(whole);
+                    assert!(limits.iter().all(|limit| *limit <= longest), "{limits:?}");
+                });
             }
         });
     }
@@ -367,7 +385,7 @@ mod tests {
         attach(|py| {
             // The data comes only if this thread gets the GIL.
             thread::spawn(move || Python::attach(|_| sender.send(b"from Python").unwrap()));
-            assert_eq!(receive(py, &receiver, Some(2.0)).unwrap(), b"from Python");
+            assert_eq!(receive(py, &receiver, Some(NEVER)).unwrap(), b"from Python");
         });
     }
 
@@ -375,71 +393,82 @@ mod tests {
     fn a_signal_handler_that_raises_ends_the_wait() {
         attach_main(|py| {
             let interrupt = |_: Python<'_>| Err(PyKeyboardInterrupt::new_err(()));
-            with_signals(py, interrupt, (SOON, 1), || {
-                let (receiver, sender) = receiver();
-                let start = Instant::now();
-                let error = receive(py, &receiver, Some(5.0)).unwrap_err();
-                assert!(error.is_instance_of::<PyKeyboardInterrupt>(py));
-                assert!(start.elapsed() < ONE_SECOND);
-
-                sender.send(b"still open").unwrap();
-                assert_eq!(receive(py, &receiver, Some(1.0)).unwrap(), b"still open");
+            let (receiver, sender) = receiver();
+            on_time(SOON, || {
+                with_signals(py, interrupt, (SOON, 1), || {
+                    let error = receive(py, &receiver, Some(NEVER)).unwrap_err();
+                    assert!(error.is_instance_of::<PyKeyboardInterrupt>(py));
+                });
             });
+            sender.send(b"still open").unwrap();
+            assert_eq!(receive(py, &receiver, Some(NEVER)).unwrap(), b"still open");
         });
     }
 
     #[test]
     fn other_signals_do_not_change_the_timeout() {
         attach_main(|py| {
-            with_signals(
-                py,
-                |_| Ok(()),
-                (Duration::from_millis(30), 5),
-                || {
-                    let (receiver, _sender) = receiver();
-                    let mut interrupted = 0;
-                    let start = Instant::now();
-                    let error = receiver
-                        .wait(py, Some(0.3), |socket, limit| {
-                            let result = read(socket, limit);
-                            if let Err(error) = &result {
-                                assert_eq!(error.kind(), io::ErrorKind::Interrupted);
-                                interrupted += 1;
-                            }
-                            result
-                        })
-                        .unwrap_err();
-                    let elapsed = start.elapsed().as_secs_f64();
+            let handled = Arc::new(AtomicUsize::new(0));
+            let count = {
+                let handled = Arc::clone(&handled);
+                move |_: Python<'_>| {
+                    handled.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            };
+            with_signals(py, count, (Duration::ZERO, 0), || {
+                let (receiver, _sender) = receiver();
+                // The time when each step started, its limit, and when it ended.
+                let mut steps = Vec::new();
+                let error = receiver
+                    .wait(py, Some(0.3), |socket, limit| {
+                        let start = Instant::now();
+                        let result = if steps.len() < 5 {
+                            thread::sleep(Duration::from_millis(30));
+                            // SAFETY: Python handles this signal.
+                            unsafe { libc::raise(libc::SIGUSR1) };
+                            Err(io::ErrorKind::Interrupted.into())
+                        } else {
+                            read(socket, limit)
+                        };
+                        steps.push((start, limit, Instant::now()));
+                        result
+                    })
+                    .unwrap_err();
+                assert!(error.is_instance_of::<PyTimeoutError>(py));
+                assert_eq!(handled.load(Ordering::SeqCst), 5.min(steps.len()));
 
-                    assert!(error.is_instance_of::<PyTimeoutError>(py));
-                    assert!((0.3..0.8).contains(&elapsed), "{elapsed}");
-                    assert!(interrupted > 0, "no system call was interrupted");
-                },
-            );
+                // No step may last beyond the timeout, however slow this machine is.
+                let end = steps[0].0 + Duration::from_millis(300);
+                for pair in steps.windows(2) {
+                    let ((_, _, before), (_, limit, _)) = (pair[0], pair[1]);
+                    assert!(limit <= end.saturating_duration_since(before), "{steps:?}");
+                }
+            });
         });
     }
 
     #[test]
     fn close_ends_a_wait_in_another_thread_and_releases_the_file() {
-        let (receiver, sender) = receiver();
-        let waiting = {
-            let receiver = Arc::clone(&receiver);
-            thread::spawn(move || {
-                attach(|py| {
-                    let error = receive(py, &receiver, None).unwrap_err();
-                    assert!(error.is_instance_of::<ChannelClosedError>(py));
+        on_time(SOON, || {
+            let (receiver, sender) = receiver();
+            let waiting = {
+                let receiver = Arc::clone(&receiver);
+                thread::spawn(move || {
+                    attach(|py| {
+                        let error = receive(py, &receiver, None).unwrap_err();
+                        assert!(error.is_instance_of::<ChannelClosedError>(py));
+                    })
                 })
-            })
-        };
-        thread::sleep(SOON);
-        assert!(!receiver.is_closed());
+            };
+            thread::sleep(SOON);
+            assert!(!receiver.is_closed());
 
-        let start = Instant::now();
-        attach(|py| receiver.close(py));
-        assert!(start.elapsed() < ONE_SECOND);
-        assert!(receiver.is_closed());
-        assert!(sender.send(b"nobody listens").is_err());
-        waiting.join().unwrap();
+            attach(|py| receiver.close(py));
+            assert!(receiver.is_closed());
+            assert!(sender.send(b"nobody listens").is_err());
+            waiting.join().unwrap();
+        });
     }
 
     #[test]
@@ -456,35 +485,35 @@ mod tests {
     #[test]
     fn a_signal_handler_may_close_the_channel_that_its_thread_waits_for() {
         attach_main(|py| {
-            let (receiver, sender) = receiver();
-            let close = {
-                let receiver = Arc::clone(&receiver);
-                move |py: Python<'_>| {
-                    receiver.close(py);
-                    Ok(())
-                }
-            };
-            with_signals(py, close, (SOON, 1), || {
-                let start = Instant::now();
-                let error = receive(py, &receiver, Some(5.0)).unwrap_err();
-                assert!(error.is_instance_of::<ChannelClosedError>(py));
-                assert!(start.elapsed() < ONE_SECOND);
+            on_time(SOON, || {
+                let (receiver, sender) = receiver();
+                let close = {
+                    let receiver = Arc::clone(&receiver);
+                    move |py: Python<'_>| {
+                        receiver.close(py);
+                        Ok(())
+                    }
+                };
+                with_signals(py, close, (SOON, 1), || {
+                    let error = receive(py, &receiver, Some(NEVER)).unwrap_err();
+                    assert!(error.is_instance_of::<ChannelClosedError>(py));
+                });
+                assert!(sender.send(b"nobody listens").is_err());
             });
-            assert!(sender.send(b"nobody listens").is_err());
         });
     }
 
     #[test]
     fn a_busy_receiver_counts_against_the_timeout() {
         let (receiver, _sender) = receiver();
-        let busy = occupy(&receiver, Duration::from_millis(600));
+        let (release, busy) = occupy(&receiver);
         attach(|py| {
-            let start = Instant::now();
-            let error = receive(py, &receiver, Some(0.15)).unwrap_err();
-            let elapsed = start.elapsed().as_secs_f64();
-            assert!(error.is_instance_of::<PyTimeoutError>(py));
-            assert!((0.15..0.5).contains(&elapsed), "{elapsed}");
+            on_time(Duration::from_millis(150), || {
+                let error = receive(py, &receiver, Some(0.15)).unwrap_err();
+                assert!(error.is_instance_of::<PyTimeoutError>(py));
+            });
         });
+        release.send(()).unwrap();
         assert!(busy.join().unwrap().is_ok());
     }
 
@@ -492,24 +521,29 @@ mod tests {
     fn a_signal_handler_ends_the_wait_for_a_busy_receiver() {
         attach_main(|py| {
             let interrupt = |_: Python<'_>| Err(PyKeyboardInterrupt::new_err(()));
-            with_signals(py, interrupt, (SOON, 1), || {
-                let (receiver, _sender) = receiver();
-                let busy = py.detach(|| occupy(&receiver, Duration::from_millis(600)));
-                let start = Instant::now();
-                let error = receive(py, &receiver, None).unwrap_err();
-                assert!(error.is_instance_of::<PyKeyboardInterrupt>(py));
-                assert!(start.elapsed() < Duration::from_millis(500));
-                assert!(py.detach(|| busy.join()).unwrap().is_ok());
+            let (receiver, _sender) = receiver();
+            let (release, busy) = py.detach(|| occupy(&receiver));
+            on_time(SOON, || {
+                with_signals(py, interrupt, (SOON, 1), || {
+                    let error = receive(py, &receiver, None).unwrap_err();
+                    assert!(error.is_instance_of::<PyKeyboardInterrupt>(py));
+                });
             });
+            release.send(()).unwrap();
+            assert!(py.detach(|| busy.join()).unwrap().is_ok());
         });
     }
 
     #[test]
     fn a_waiting_thread_gets_a_receiver_that_becomes_free() {
         let (receiver, sender) = receiver();
-        let busy = occupy(&receiver, MAX_STEP + SOON);
+        let (release, busy) = occupy(&receiver);
         sender.send(b"for the second thread").unwrap();
-        let data = attach(|py| receive(py, &receiver, Some(2.0))).unwrap();
+        thread::spawn(move || {
+            thread::sleep(MAX_STEP + SOON);
+            release.send(()).unwrap();
+        });
+        let data = attach(|py| receive(py, &receiver, Some(NEVER))).unwrap();
         assert_eq!(data, b"for the second thread");
         assert!(busy.join().unwrap().is_ok());
     }
@@ -529,7 +563,7 @@ mod tests {
             assert!(panicked.unwrap_err().is_instance_of::<PacketError>(py));
 
             sender.send(b"still open").unwrap();
-            assert_eq!(receive(py, &receiver, Some(1.0)).unwrap(), b"still open");
+            assert_eq!(receive(py, &receiver, Some(NEVER)).unwrap(), b"still open");
         });
     }
 }

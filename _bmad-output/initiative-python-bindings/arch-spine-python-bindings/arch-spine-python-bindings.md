@@ -154,7 +154,7 @@ flowchart TD
 | Timeout passed | `TimeoutError` |
 | Channel already closed | `ChannelClosedError`, an `OSError` |
 | Raw access denied | `PermissionError` (INV-5) |
-| An option that the operating system doesn't have | `NotImplementedError` that names the option |
+| An option or a kind of frame that the operating system doesn't support | `NotImplementedError` that names it |
 | Any other system failure | `OSError` with its `errno` |
 
 - **How:** `os_error` in `src/channels/errors.rs` converts system errors, because PyO3's own conversion drops the `errno`. `ChannelClosedError` is defined in Python, because PyO3 0.30 crashes when it frees an object of a Rust class that extends `OSError`.
@@ -196,6 +196,7 @@ flowchart TD
 - **Prevents:** received frames without their VLAN tag, which Linux takes out and reports separately.
 - **Rule:** py-pnet shall open the packet socket and ask for the VLAN tag. pnet shall bind the socket, set its options, send on it and close it. py-pnet shall receive with `recvmsg` on that socket and put the tag back.
 - **Why:** pnet's receiver doesn't ask for the tag, and a test in CI lost it. With the socket at hand, timeouts are exact, and an interface that goes down reports the system's own error.
+- **On macOS**, pnet hides the file that it opens, so pnet receives there. py-pnet looks at the interface through a short-lived file of its own before pnet opens the channel, and corrects the header of each frame afterwards.
 
 ## Consistency conventions
 

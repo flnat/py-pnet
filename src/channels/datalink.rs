@@ -2,7 +2,8 @@ use std::ffi::OsString;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 
-use pyo3::exceptions::{PyNotImplementedError, PyValueError};
+use pnet::packet::ethernet::{EtherType, EtherTypes};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
@@ -21,8 +22,9 @@ use super::wait::Direction;
 use crate::packets::build::{Input, PayloadInput};
 use crate::support::errors::packet_error;
 
-/// Size of an Ethernet header.
+/// Size of an Ethernet header, and of the two hardware addresses at its start.
 const HEADER: usize = 14;
+const ADDRESSES: usize = 12;
 
 const BUFFER_SIZES: std::ops::RangeInclusive<usize> = 64..=524_288;
 
@@ -154,11 +156,6 @@ pub fn open_datalink_channel(
             BUFFER_SIZES.end()
         )));
     }
-    if !cfg!(target_os = "linux") {
-        return Err(PyNotImplementedError::new_err(
-            "datalink channels work only on Linux so far",
-        ));
-    }
     py.detach(|| {
         let interface = interface.find()?;
         let (sender, receiver) = system::open(interface.pnet(), read_buffer_size)?;
@@ -169,4 +166,38 @@ pub fn open_datalink_channel(
         })
     })
     .map_err(|error| os_error(py, &error))
+}
+
+/// Puts an Ethernet header in front of an IP packet that has no link header. The
+/// addresses in it are empty.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+fn with_header(packet: &[u8]) -> Vec<u8> {
+    let EtherType(ethertype) = match packet.first().map(|byte| byte >> 4) {
+        Some(4) => EtherTypes::Ipv4,
+        Some(6) => EtherTypes::Ipv6,
+        _ => EtherType(0),
+    };
+    [&[0; ADDRESSES], &ethertype.to_be_bytes()[..], packet].concat()
+}
+
+/// Nothing arrived in time, or another thread or channel was faster.
+fn is_not_ready(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_packet_without_a_link_header_gets_one_that_matches() {
+        for (first, ethertype) in [(0x45, [0x08, 0x00]), (0x60, [0x86, 0xDD]), (0x10, [0, 0])] {
+            let expected = [&[0; 12][..], &ethertype, &[first, 1, 2]].concat();
+            assert_eq!(with_header(&[first, 1, 2]), expected);
+        }
+        assert_eq!(with_header(&[]), [0; HEADER]);
+    }
 }

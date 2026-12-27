@@ -1,6 +1,6 @@
 use std::io;
 
-use pyo3::exceptions::PyOSError;
+use pyo3::exceptions::{PyNotImplementedError, PyOSError};
 use pyo3::prelude::*;
 
 // Defined in Python, because PyO3 0.30 crashes when it frees an object of a
@@ -12,10 +12,14 @@ pub fn channel_closed() -> PyErr {
 }
 
 /// Keeps the `errno`, so that Python picks the subclass, such as
-/// `PermissionError`. PyO3's own conversion drops it.
+/// `PermissionError`. PyO3's own conversion drops it. An error of py-pnet itself
+/// has none, and tells what this system cannot do.
 pub fn os_error(py: Python<'_>, error: &io::Error) -> PyErr {
     let Some(errno) = error.raw_os_error() else {
-        return PyOSError::new_err(error.to_string());
+        return match error.kind() {
+            io::ErrorKind::Unsupported => PyNotImplementedError::new_err(error.to_string()),
+            _ => PyOSError::new_err(error.to_string()),
+        };
     };
     let message = py
         .import("os")
@@ -50,6 +54,16 @@ mod tests {
             let error = os_error(py, &io::Error::other("Unexpected poll event"));
             assert!(error.is_instance_of::<PyOSError>(py));
             assert_eq!(error.value(py).to_string(), "Unexpected poll event");
+        });
+    }
+
+    #[test]
+    fn something_that_the_system_cannot_do_is_not_an_os_error() {
+        attach(|py| {
+            let ours = io::Error::new(io::ErrorKind::Unsupported, "only on Linux");
+            assert!(os_error(py, &ours).is_instance_of::<PyNotImplementedError>(py));
+            let system = io::Error::from_raw_os_error(libc::ENOTSUP);
+            assert!(os_error(py, &system).is_instance_of::<PyOSError>(py));
         });
     }
 

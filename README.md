@@ -4,7 +4,7 @@ Python bindings for [pnet](https://github.com/libpnet/libpnet), the Rust library
 
 **[Documentation](https://flnat.github.io/py-pnet/)**: guide, recipes, example scripts and API reference.
 
-> **Alpha.** The API can still change. Packets and raw IP channels work today. Channels for raw Ethernet frames work only on Linux so far.
+> **Alpha.** The API can still change. Packets, raw IP channels and channels for raw Ethernet frames work today.
 
 ## Install
 
@@ -74,7 +74,7 @@ print(closer.ttl)  # 1
 
 These are all 36 packet types of pnet 0.35.
 
-`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host. `pnet.datalink` lists network interfaces, and sends and receives raw Ethernet frames on Linux.
+`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host. `pnet.datalink` lists network interfaces, and sends and receives raw Ethernet frames.
 
 ## License
 

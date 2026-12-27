@@ -9,10 +9,8 @@ use std::time::Duration;
 use libc::c_int;
 use pnet::datalink::{self, Channel, Config, DataLinkReceiver, DataLinkSender, NetworkInterface};
 
+use super::{ADDRESSES, is_not_ready};
 use crate::channels::wait::ready;
-
-/// Size of the two hardware addresses, which come before a VLAN tag.
-const ADDRESSES: usize = 12;
 
 pub struct Sender {
     pnet: Box<dyn DataLinkSender>,
@@ -131,14 +129,6 @@ impl Receiver {
         }
         Ok(Some(frame))
     }
-}
-
-/// Another thread or channel took the frame or the space first.
-fn is_not_ready(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-    )
 }
 
 /// The outer VLAN tag, which Linux takes out of every received frame.
