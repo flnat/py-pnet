@@ -237,7 +237,7 @@ target
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# BMad tooling. Restore it with:
+# BMad tooling. orca.yaml restores it in new Orca worktrees. By hand:
 #   npx skills install --copy -a claude-code
 #   uv run .claude/skills/bmad/scripts/setup.py --project-root . --skill .claude/skills/bmad
 .agents/skills/

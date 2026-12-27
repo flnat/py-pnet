@@ -1,0 +1,8 @@
+# Orca runs this in every new worktree. It restores the BMad tooling that
+# .gitignore leaves out, at the versions recorded in skills-lock.json.
+scripts:
+  setup: |
+    set -e
+    npx --yes skills@1.12.2 install --frozen-lockfile --copy -a claude-code </dev/null
+    uv run --no-cache .claude/skills/bmad/scripts/setup.py --project-root . --skill .claude/skills/bmad >/dev/null
+    echo "BMad is ready."
