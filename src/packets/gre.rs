@@ -70,7 +70,9 @@ fn put(draft: &mut GREDraft, field: &'static str, part: Part, value: Option<[u8;
     }
     let mut parts = draft.extension().to_vec();
     if let Some(start) = part.position(flags(draft)) {
-        parts.drain(start..start + PART_SIZE);
+        // The packet may have been cut off before or inside the part.
+        let end = parts.len().min(start + PART_SIZE);
+        parts.drain(start.min(end)..end);
     } else if matches!(part, Part::Checksum) && !draft.passed("checksum") {
         draft.compute("checksum");
     }
@@ -81,6 +83,9 @@ fn put(draft: &mut GREDraft, field: &'static str, part: Part, value: Option<[u8;
         Part::Sequence => draft.set_sequence_present(present),
     }
     if let (Some(value), Some(start)) = (value, part.position(flags(draft))) {
+        if start > parts.len() {
+            return draft.refuse(field, CUT_OFF);
+        }
         parts.splice(start..start, value);
     }
     draft.put_extension(parts);
@@ -112,13 +117,20 @@ fn put_value(
 /// Handles `checksum` and `offset`, which share a part.
 fn put_half(draft: &mut GREDraft, field: &'static str, start: usize, value: u16) {
     let mut part = [0; PART_SIZE];
-    if let Some(position) = Part::Checksum.position(flags(draft)) {
-        part.copy_from_slice(&draft.extension()[position..position + PART_SIZE]);
+    if Part::Checksum.position(flags(draft)).is_some() {
+        let old = draft.extension();
+        let size = old.len().min(PART_SIZE);
+        // An offset does not make up for a missing checksum.
+        if size < start {
+            return draft.refuse(field, CUT_OFF);
+        }
+        part[..size].copy_from_slice(&old[..size]);
     }
     part[start..start + 2].copy_from_slice(&value.to_be_bytes());
     put_value(draft, field, Part::Checksum, Some(part));
 }
 
+const CUT_OFF: &str = "cannot be set, because the header is cut off";
 const SOURCE_ROUTE: &str = "cannot be set, because source routes are not supported";
 
 packet! {
@@ -227,6 +239,9 @@ impl Build for GRE {
         }
         let mut data = draft.join();
         if draft.get_checksum_present() == 1 && draft.computes("checksum") {
+            if draft.extension_len() < PART_SIZE {
+                return Err(draft.error("checksum", CUT_OFF));
+            }
             let start = Self::header_size();
             let sum = checksum(&data, start / 2);
             data[start..start + 2].copy_from_slice(&sum.to_be_bytes());

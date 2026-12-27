@@ -225,6 +225,8 @@ udp = UDP(source=50000, destination=53, payload=question)
 print(question.query_count, len(question), udp.length)  # 1 29 37
 ```
 
+Characters outside ASCII are sent as UTF-8, which is right for mDNS. A DNS server on the internet needs the ASCII form instead, such as `xn--mller-kva.de` for `müller.de`. Otherwise it usually answers that the name doesn't exist.
+
 ## Read a DNS answer
 
 `responses`, `authorities` and `additional` are tuples of records. `data` is in the format of the record type: 4 bytes for `A`, 16 for `AAAA`.

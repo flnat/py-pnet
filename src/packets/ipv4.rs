@@ -82,7 +82,9 @@ impl Build for IPv4 {
     }
 
     fn extension_size(data: &[u8]) -> usize {
-        Ipv4Packet::new(data).map_or(0, |p| p.get_options_raw().len())
+        Ipv4Packet::new(data).map_or(0, |p| {
+            (usize::from(p.get_header_length()) * WORD).saturating_sub(Self::header_size())
+        })
     }
 
     /// pnet subtracts a header length below the minimum as it is, and so
@@ -96,8 +98,8 @@ impl Build for IPv4 {
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         draft.check_size("payload", u16::MAX.into())?;
         if draft.computes("header_length") {
-            let words = draft.header_len() / 4;
-            draft.set_header_length(words as u8);
+            let words = draft.header_words("header_length")?;
+            draft.set_header_length(words);
         }
         if draft.computes("total_length") {
             let size = draft.fit("total_length", draft.size())?;
@@ -162,8 +164,10 @@ impl Item for IPv4Option {
 impl Build for IPv4Option {
     type Header = MutableIpv4OptionPacket<'static>;
 
+    const PAYLOAD: &'static str = "data";
+
     fn extension_size(data: &[u8]) -> usize {
-        Ipv4OptionPacket::new(data).map_or(0, |p| p.get_length_raw().len())
+        Ipv4OptionPacket::new(data).map_or(0, |p| (!one_byte(p.get_number())).into())
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {

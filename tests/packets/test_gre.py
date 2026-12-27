@@ -192,6 +192,4 @@ def test_a_field_that_is_cut_off_is_malformed() -> None:
     assert packet.key_present
     with pytest.raises(PacketError, match=r"GRE\.key is malformed"):
         _ = packet.key
-    with pytest.raises(PacketError):
-        packet.replace(key=5)
     assert packet.payload == b""

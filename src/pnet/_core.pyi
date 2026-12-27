@@ -370,6 +370,10 @@ class DNSQuery:
         The name that the question is about, such as "example.com". The root
         is ".". A dot inside a label is `\\.`, and other special bytes are
         a backslash and 3 digits.
+
+        Characters outside ASCII are sent as UTF-8, which is right for mDNS.
+        For an internet name, pass the ASCII form: "xn--mller-kva.de" for
+        "müller.de".
         """
     @property
     def qtype(self, /) -> int:
@@ -421,6 +425,10 @@ class DNSResponse:
         The name that the record belongs to, such as "example.com". The root
         is ".". A dot inside a label is `\\.`, and other special bytes are
         a backslash and 3 digits.
+
+        Characters outside ASCII are sent as UTF-8, which is right for mDNS.
+        For an internet name, pass the ASCII form: "xn--mller-kva.de" for
+        "müller.de".
         """
     @staticmethod
     def parse(data: Buffer, /) -> DNSResponse:
