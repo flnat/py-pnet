@@ -31,6 +31,17 @@ jobs:
           uv run maturin generate-stubs --out src
           git diff --exit-code -- src/pnet/_core.pyi
 
+  oldest-rust:
+    runs-on: ubuntu-latest
+    env:
+      PYO3_NO_PYTHON: "1"
+    steps:
+      - uses: actions/checkout@v7
+      # Same version as rust-version in Cargo.toml.
+      - run: rustup toolchain install 1.85 --profile minimal && rustup default 1.85
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked
+
   test:
     strategy:
       fail-fast: false
