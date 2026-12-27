@@ -61,7 +61,10 @@ packet! {
         ),
             OptionsInput<IPv4Option> => |p, v| p.put_extension(v);
         /// The bytes after the header, up to `total_length`.
-        payload(omitted): Vec<u8> = |p| p.payload().to_vec(),
+        payload(omitted): Vec<u8> = |p| {
+            let payload = p.payload();
+            payload[..IPv4::payload_size(p.packet(), payload.len())].to_vec()
+        },
             PayloadInput => |p, v| p.put_payload(v);
     }
 }
@@ -79,6 +82,14 @@ impl Build for IPv4 {
 
     fn extension_size(data: &[u8]) -> usize {
         Ipv4Packet::new(data).map_or(0, |p| p.get_options_raw().len())
+    }
+
+    /// pnet subtracts a header length below the minimum as it is, and so
+    /// counts bytes beyond the total length.
+    fn payload_size(data: &[u8], found: usize) -> usize {
+        let header = Ipv4Packet::minimum_packet_size() + Self::extension_size(data);
+        let total = Ipv4Packet::new(data).map_or(0, |p| p.get_total_length().into());
+        found.min(usize::saturating_sub(total, header))
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {

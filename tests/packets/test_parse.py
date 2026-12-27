@@ -163,6 +163,18 @@ def test_ipv4_payload_excludes_ethernet_padding() -> None:
     assert bytes(IPv4.parse(padded)) == padded
 
 
+@pytest.mark.parametrize("words", range(5))
+def test_ipv4_payload_ends_at_total_length_if_the_header_length_is_too_small(
+    words: int,
+) -> None:
+    data = bytes([0x40 | words, 0, 0, 24]) + bytes(16) + b"datapadding"
+    packet = IPv4.parse(data)
+
+    assert packet.payload == b"data"
+    assert bytes(packet.replace(payload=b"new")) == data.replace(b"data", b"new")
+    assert IPv4.parse(data[:22]).payload == b"da"
+
+
 @pytest.mark.parametrize(("parse", "minimum"), MINIMUM_SIZES)
 def test_rejects_every_truncated_header(
     parse: Callable[[bytes], Packet], minimum: int

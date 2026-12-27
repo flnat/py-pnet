@@ -57,6 +57,11 @@ pub trait Build {
         0
     }
 
+    /// Size of the payload in a parsed packet, where pnet finds `found` bytes.
+    fn payload_size(_data: &[u8], found: usize) -> usize {
+        found
+    }
+
     /// Checks sizes, fills in the computed fields and returns the packet.
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         Ok(draft.join())
