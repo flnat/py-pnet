@@ -3,6 +3,8 @@
 import errno
 import os
 import signal
+import socket
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -57,6 +59,18 @@ def test_an_unknown_ip_version_is_a_value_error(version: int) -> None:
 def test_an_impossible_protocol_is_a_value_error(protocol: int) -> None:
     with pytest.raises(ValueError, match="^protocol must be between 0 and 255$"):
         transport.open_channel(protocol)
+
+
+@pytest.mark.parametrize("ttl", [-1, 0, 256, 2**70])
+def test_an_impossible_ttl_is_a_value_error(ttl: int) -> None:
+    with pytest.raises(ValueError, match="^ttl must be between 1 and 255$"):
+        transport.open_channel(PROTOCOL, ttl=ttl)
+
+
+@pytest.mark.parametrize("ecn", [-1, 4, 2**70])
+def test_an_impossible_ecn_is_a_value_error(ecn: int) -> None:
+    with pytest.raises(ValueError, match="^ecn must be between 0 and 3$"):
+        transport.open_channel(PROTOCOL, ecn=ecn)
 
 
 def receive_kind(
@@ -187,8 +201,8 @@ def test_the_socket_stays_in_this_process_and_goes_with_the_channel(
 ) -> None:
     before = open_files()
     channel = transport.open_channel(PROTOCOL)
-    (socket,) = open_files() - before
-    assert not os.get_inheritable(socket)
+    (file,) = open_files() - before
+    assert not os.get_inheritable(file)
     if close:
         channel.close()
     else:
@@ -227,3 +241,84 @@ def test_a_packet_that_is_too_large_keeps_the_channel_open(version: int) -> None
         assert error.value.errno == errno.EMSGSIZE
         channel.send(b"small", LOCALHOST[version])
         assert channel.receive(timeout=5)[0] == b"small"
+
+
+class Observer:
+    """Reads the TTL and the ECN value of the packets that arrive."""
+
+    def __init__(self, version: int) -> None:
+        family = socket.AF_INET if version == 4 else socket.AF_INET6
+        self.socket = socket.socket(family, socket.SOCK_RAW, PROTOCOL)
+        self.socket.settimeout(5)
+        if version == 6:
+            for option in (socket.IPV6_RECVHOPLIMIT, socket.IPV6_RECVTCLASS):
+                self.socket.setsockopt(socket.IPPROTO_IPV6, option, 1)
+
+    def next(self) -> tuple[int, int]:
+        data, details, _, _ = self.socket.recvmsg(100, 100)
+        if self.socket.family == socket.AF_INET:
+            return data[8], data[1] & 3
+        values = {
+            kind: int.from_bytes(value[:4], sys.byteorder) for _, kind, value in details
+        }
+        return values[socket.IPV6_HOPLIMIT], values[socket.IPV6_TCLASS] & 3
+
+
+@pytest.fixture
+def observer(request: pytest.FixtureRequest) -> Iterator[Observer]:
+    observer = Observer(request.getfixturevalue("version"))
+    with observer.socket:
+        yield observer
+
+
+@privileged
+@both_versions
+def test_packets_carry_the_ttl_and_ecn_that_was_set_last(
+    version: int, observer: Observer
+) -> None:
+    ecn = transport.ECN
+    with transport.open_channel(
+        PROTOCOL, version=version, ttl=9, ecn=ecn.ECT0
+    ) as channel:
+
+        def sent() -> tuple[int, int]:
+            channel.send(b"hello", LOCALHOST[version])
+            return observer.next()
+
+        assert sent() == (9, ecn.ECT0)
+        for ttl, value in [(255, ecn.CE), (1, ecn.ECT1), (64, ecn.NOT_ECT)]:
+            channel.set_ttl(ttl)
+            channel.set_ecn(value)
+            assert sent() == (ttl, value)
+
+        with pytest.raises(ValueError, match="^ttl must be between 1 and 255$"):
+            channel.set_ttl(0)
+        with pytest.raises(ValueError, match="^ecn must be between 0 and 3$"):
+            channel.set_ecn(4)
+        assert sent() == (64, ecn.NOT_ECT)
+
+
+@privileged
+@pytest.mark.skipif(sys.platform != "linux", reason="needs a network of its own")
+@pytest.mark.parametrize("version", [4])
+def test_the_ttl_also_applies_to_multicast(version: int, observer: Observer) -> None:
+    route = ["239.0.0.0/8", "dev", "lo"]
+    subprocess.run(["ip", "route", "add", *route], check=True)
+    try:
+        group = socket.inet_aton("239.1.1.1") + socket.inet_aton("127.0.0.1")
+        observer.socket.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, group)
+        with transport.open_channel(PROTOCOL, ttl=9) as channel:
+            channel.send(b"hello", "239.1.1.1")
+            assert observer.next() == (9, transport.ECN.NOT_ECT)
+    finally:
+        subprocess.run(["ip", "route", "del", *route], check=True)
+
+
+@privileged
+def test_a_closed_channel_takes_no_ttl_or_ecn() -> None:
+    channel = transport.open_channel(PROTOCOL)
+    channel.close()
+    with pytest.raises(transport.ChannelClosedError):
+        channel.set_ttl(1)
+    with pytest.raises(transport.ChannelClosedError):
+        channel.set_ecn(transport.ECN.CE)

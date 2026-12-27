@@ -2432,6 +2432,15 @@ class TransportChannel:
         The system adds the IP header. Raises `TimeoutError` if it doesn't take
         the packet within `timeout` seconds.
         """
+    def set_ecn(self, ecn: SupportsIndex, /) -> None:
+        """
+        Sets the congestion notification for the packets that are sent from now on.
+        """
+    def set_ttl(self, ttl: SupportsIndex, /) -> None:
+        """
+        Sets the TTL, or the hop limit of IPv6, for the packets that are sent from
+        now on, from 1 to 255. It also applies to multicast.
+        """
 
 @final
 class UDP:
@@ -2728,12 +2737,13 @@ def open_datalink_channel(interface: NetworkInterface | str, /, *, read_buffer_s
     whole. The rest of a longer frame is cut off.
     """
 
-def open_transport_channel(protocol: SupportsIndex, *, version: "SupportsIndex" = 4) -> TransportChannel:
+def open_transport_channel(protocol: SupportsIndex, *, version: "SupportsIndex" = 4, ttl: SupportsIndex | None = None, ecn: SupportsIndex | None = None) -> TransportChannel:
     """
     Opens a channel for an IP protocol, such as `IPProtocol.ICMP`.
 
     `version` is the IP version, 4 or 6. This usually needs root, and raises
-    `PermissionError` without it.
+    `PermissionError` without it. `ttl` and `ecn` are the values that `set_ttl`
+    and `set_ecn` change later. Without them, the system chooses.
 
     macOS never delivers TCP or UDP packets to a channel, and by default it
     sends no packet with more than 8192 bytes.

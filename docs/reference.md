@@ -130,6 +130,11 @@ Every packet class works the same way:
 
 ::: pnet.transport.TransportChannel
 
+::: pnet.transport.ECN
+    options:
+      members: false
+      show_source: true
+
 ::: pnet.transport.ChannelClosedError
 
 ## Constants
