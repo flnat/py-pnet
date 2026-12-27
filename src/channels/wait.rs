@@ -230,38 +230,38 @@ mod tests {
         thread
     }
 
-    /// Runs `f` with a Python `signal` module, a handler for SIGUSR1, and the
-    /// number of the signal.
-    fn with_handler<'py, R>(
-        py: Python<'py>,
+    /// Runs `f` with a Python handler for SIGUSR1, and sends that signal to this
+    /// thread `times` times, each after `delay`.
+    fn with_signals<R>(
+        py: Python<'_>,
         handler: impl Fn(Python<'_>) -> PyResult<()> + Send + Sync + 'static,
-        f: impl FnOnce(&Bound<'py, PyModule>, i32) -> R,
+        (delay, times): (Duration, usize),
+        f: impl FnOnce() -> R,
     ) -> R {
         let signal = py.import("signal").unwrap();
-        let number = signal.getattr("SIGUSR1").unwrap().extract().unwrap();
+        let number: i32 = signal.getattr("SIGUSR1").unwrap().extract().unwrap();
         let handler =
             PyCFunction::new_closure(py, None, None, move |args, _| handler(args.py())).unwrap();
         let previous = signal.call_method1("signal", (number, handler)).unwrap();
-        let result = f(&signal, number);
-        signal.call_method1("signal", (number, previous)).unwrap();
-        result
-    }
 
-    /// Sends the signal to the calling thread after `delay`, `times` times.
-    fn interrupt_me(signal: &Bound<'_, PyModule>, number: i32, delay: Duration, times: usize) {
-        let main = signal
-            .py()
+        let this_thread: u64 = py
             .import("threading")
             .and_then(|threading| threading.call_method0("get_ident"))
-            .and_then(|ident| ident.extract::<u64>())
+            .and_then(|ident| ident.extract())
             .unwrap();
         let kill = signal.getattr("pthread_kill").unwrap().unbind();
-        thread::spawn(move || {
+        let sending = thread::spawn(move || {
             for _ in 0..times {
                 thread::sleep(delay);
-                Python::attach(|py| kill.call1(py, (main, number)).map(drop)).unwrap();
+                Python::attach(|py| kill.call1(py, (this_thread, number)).map(drop)).unwrap();
             }
         });
+
+        let result = f();
+        // Without the handler, a late signal would end the test program.
+        py.detach(|| sending.join()).unwrap();
+        signal.call_method1("signal", (number, previous)).unwrap();
+        result
     }
 
     #[test]
@@ -337,9 +337,8 @@ mod tests {
     fn a_signal_handler_that_raises_ends_the_wait() {
         attach_main(|py| {
             let interrupt = |_: Python<'_>| Err(PyKeyboardInterrupt::new_err(()));
-            with_handler(py, interrupt, |signal, number| {
+            with_signals(py, interrupt, (SOON, 1), || {
                 let (receiver, sender) = receiver();
-                interrupt_me(signal, number, SOON, 1);
                 let start = Instant::now();
                 let error = receive(py, &receiver, Some(5.0)).unwrap_err();
                 assert!(error.is_instance_of::<PyKeyboardInterrupt>(py));
@@ -354,13 +353,13 @@ mod tests {
     #[test]
     fn other_signals_do_not_change_the_timeout() {
         attach_main(|py| {
-            with_handler(
+            with_signals(
                 py,
                 |_| Ok(()),
-                |signal, number| {
+                (Duration::from_millis(30), 5),
+                || {
                     let (receiver, _sender) = receiver();
                     let mut interrupted = 0;
-                    interrupt_me(signal, number, Duration::from_millis(30), 5);
                     let start = Instant::now();
                     let error = receiver
                         .wait(py, Some(0.3), |socket, limit| {
@@ -427,8 +426,7 @@ mod tests {
                     Ok(())
                 }
             };
-            with_handler(py, close, |signal, number| {
-                interrupt_me(signal, number, SOON, 1);
+            with_signals(py, close, (SOON, 1), || {
                 let start = Instant::now();
                 let error = receive(py, &receiver, Some(5.0)).unwrap_err();
                 assert!(error.is_instance_of::<ChannelClosedError>(py));
@@ -456,10 +454,9 @@ mod tests {
     fn a_signal_handler_ends_the_wait_for_a_busy_receiver() {
         attach_main(|py| {
             let interrupt = |_: Python<'_>| Err(PyKeyboardInterrupt::new_err(()));
-            with_handler(py, interrupt, |signal, number| {
+            with_signals(py, interrupt, (SOON, 1), || {
                 let (receiver, _sender) = receiver();
                 let busy = py.detach(|| occupy(&receiver, Duration::from_millis(600)));
-                interrupt_me(signal, number, SOON, 1);
                 let start = Instant::now();
                 let error = receive(py, &receiver, None).unwrap_err();
                 assert!(error.is_instance_of::<PyKeyboardInterrupt>(py));
