@@ -88,10 +88,17 @@
 
 # Channel type or module = what holds its members in the pnet package
 [channels]
+"datalink" = "datalink"
+"datalink::Channel" = "datalink.DatalinkChannel"
+"datalink::DataLinkReceiver" = "datalink.DatalinkChannel"
+"datalink::DataLinkSender" = "datalink.DatalinkChannel"
 "datalink::NetworkInterface" = "datalink.NetworkInterface"
 
 # Fields, constants and members whose name differs from pnet's by more than spelling style
 [renamed]
+"datalink.channel" = "open_channel" # the name in each channel module
+"datalink::DataLinkReceiver.next" = "receive" # the name in each channel module
+"datalink::DataLinkSender.send_to" = "send" # it takes no destination
 "ipv4::Ipv4Option.class" = "class_" # a Python keyword
 "dns::Dns.is_authoriative" = "is_authoritative" # misspelled in pnet
 "dns::DnsResponse.name_tag" = "name" # the whole name, where pnet has a pointer
@@ -100,12 +107,14 @@
 
 # Entries that later epics bind. A star stands for the rest of the name.
 [pending]
-epic-datalink = ["datalink", "datalink::[!N]*"]
+epic-datalink = ["datalink::ChannelType", "datalink::Config", "datalink::Fanout*"]
 epic-transport = ["transport", "transport::*"]
 
 # Entries that py-pnet leaves out, with the reason
 [excluded]
 "arp::Arp.payload" = "pnet always returns it empty"
+"datalink::Channel.Ethernet" = "the only kind of channel, so open_channel returns it directly"
+"datalink::DataLinkSender.build_and_send" = "saves a copy in Rust, but would call back into Python for each frame"
 "datalink::NetworkInterface.description" = "always empty on Linux and macOS"
 "dns::DnsQuery.payload" = "belongs to the message, not to the question"
 "dns::DnsResponse.payload" = "belongs to the message, not to the record"

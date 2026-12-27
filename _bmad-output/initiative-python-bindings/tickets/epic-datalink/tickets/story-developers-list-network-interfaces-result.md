@@ -31,7 +31,7 @@ Tests ran on macOS arm64 with Python 3.12 on 2026-12-27, in a debug build and as
 
 ## Known gap
 
-pnet reads 6 bytes of every hardware address on Linux. Tunnels such as SIT and GRE have 4 bytes and InfiniBand has 20, so `mac` would be wrong there. This follows from the source only. A test needs root to create a tunnel, so S3 confirms and corrects it.
+The hardware address of tunnels was wrong, and an address with a label looked like an interface. The next story, "Developers capture and send frames on Linux", corrects both.
 
 ## Review
 
