@@ -31,7 +31,27 @@ print(tcp.flags == TCPFlags.SYN)  # True
 print(bool(tcp.flags & TCPFlags.ACK))  # False
 ```
 
-Parsing doesn't check checksums. To check one yourself, see [Verify a checksum](recipes.md#verify-a-checksum).
+### What parse checks
+
+`parse` checks only that there are enough bytes for the fixed part of the header. It does not check that the packet makes sense, so bytes of another protocol parse too:
+
+```python
+nonsense = IPv4.parse(bytes(20))
+print(nonsense.version, nonsense.total_length)  # 0 0
+```
+
+Before you trust a packet from the network:
+
+- Choose the class by the field of the layer before, as in the example above.
+- Compare `version` with 4 or 6.
+- Compare lengths with the bytes that you have. If a packet was cut off, `payload` is shorter than the header says, without an error:
+
+```python
+cut_off = IPv4.parse(frame.payload[:30])
+print(cut_off.total_length, len(cut_off))  # 40 30
+```
+
+- Check the checksum if it matters to you. See [Verify a checksum](recipes.md#verify-a-checksum).
 
 ## Build
 
@@ -63,7 +83,7 @@ print(ip.checksum == closer.checksum)  # False
 
 !!! warning "Parsed packets keep their lengths and checksums"
 
-    A packet that you parsed has the lengths and checksums that were in the bytes, and `replace` keeps them. The same is true for one that you passed yourself. Pass `None` to compute it again.
+    A packet that you parsed has the lengths and checksums that were in the bytes, and `replace` keeps them. The same is true for one that you passed yourself. Pass `None` to compute it again, except for the checksum of `TCP`, `UDP` and `ICMPv6`: call [`with_checksum`](#checksums) for that one.
 
 ```python
 parsed = IPv4.parse(bytes(ip))
@@ -99,7 +119,11 @@ The copy remembers the addresses, so a later `replace` on it updates the checksu
 
 ## Errors
 
-`PacketError` means that bytes are not a valid packet, or that a value doesn't fit its field. It is a `ValueError`.
+`PacketError` is a `ValueError`. You get it when:
+
+- `parse` gets too few bytes for the header. [Other mistakes in the bytes](#what-parse-checks) don't raise it.
+- you read a field that pnet can't decode. `parse` doesn't look at the fields, so this happens later.
+- a value doesn't fit its field when you build or edit a packet.
 
 ```python
 from pnet.packet import PacketError

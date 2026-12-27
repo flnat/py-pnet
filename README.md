@@ -51,7 +51,7 @@ udp = UDP.parse(ip.payload)
 print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
 ```
 
-Bytes that don't form a valid packet raise `pnet.packet.PacketError`, which is a `ValueError`.
+`parse` checks only that there are enough bytes for the header. If there aren't, it raises `pnet.packet.PacketError`, which is a `ValueError`. It doesn't check versions, lengths or checksums.
 
 ## Edit a packet
 
