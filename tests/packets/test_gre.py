@@ -124,6 +124,27 @@ def test_the_checksum_follows_the_payload_until_it_is_passed() -> None:
     assert GRE(protocol_type=0x800, offset=3).checksum_present
 
 
+@pytest.mark.parametrize("key", [None, 7])
+def test_an_offset_adds_a_computed_checksum_to_a_parsed_packet(key: int | None) -> None:
+    def build(**fields: Any) -> GRE:
+        return GRE(protocol_type=0x800, key=key, payload=b"abc", **fields)
+
+    parsed = GRE.parse(bytes(build()))
+    expected = build(offset=3)
+    assert parsed.replace(offset=3) == expected
+    assert parsed.replace(offset=3, checksum=None) == expected
+    assert parsed.replace(offset=3, checksum=5) == build(offset=3, checksum=5)
+    # Like any other field, a checksum that is already there stays.
+    for checksum in (None, 5):
+        packet = build(checksum=checksum)
+        changed = GRE.parse(bytes(packet)).replace(offset=3)
+        assert (changed.offset, changed.checksum) == (3, packet.checksum)
+    # A checksum that was passed and removed is gone.
+    removed = build(checksum=5).replace(checksum_present=False)
+    assert removed.replace(offset=3) == expected
+    assert removed.replace(checksum_present=True) == build(checksum=None)
+
+
 @pytest.mark.parametrize(
     ("fields", "field"),
     [

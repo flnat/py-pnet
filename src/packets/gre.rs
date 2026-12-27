@@ -63,6 +63,7 @@ fn flags(draft: &GREDraft) -> u8 {
 }
 
 /// Adds, changes or removes a part, together with the bit that announces it.
+/// A checksum that is new in the packet is computed, unless it was passed.
 fn put(draft: &mut GREDraft, field: &'static str, part: Part, value: Option<[u8; PART_SIZE]>) {
     if draft.get_routing_present() == 1 {
         return draft.refuse(field, SOURCE_ROUTE);
@@ -70,6 +71,8 @@ fn put(draft: &mut GREDraft, field: &'static str, part: Part, value: Option<[u8;
     let mut parts = draft.extension().to_vec();
     if let Some(start) = part.position(flags(draft)) {
         parts.drain(start..start + PART_SIZE);
+    } else if matches!(part, Part::Checksum) && !draft.passed("checksum") {
+        draft.compute("checksum");
     }
     let present = value.is_some().into();
     match part {
@@ -89,9 +92,6 @@ fn put_flag(draft: &mut GREDraft, part: Part, present: bool) {
         draft.refuse(part.flag(), SOURCE_ROUTE);
     } else if present != part.position(flags(draft)).is_some() {
         put(draft, part.flag(), part, present.then_some([0; PART_SIZE]));
-        if matches!(part, Part::Checksum) {
-            draft.compute("checksum");
-        }
     }
 }
 
