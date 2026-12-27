@@ -2,6 +2,7 @@ name: Release
 
 # On main, release-please keeps a release pull request up to date. Merging that pull
 # request creates the tag and the GitHub release, and uploads the packages to PyPI.
+# GitHub holds the checks of that pull request until a person approves them.
 # A manual run or a pull request that touches packaging builds and tests, without an upload.
 on:
   push:
@@ -28,19 +29,11 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-      actions: write
     outputs:
       tag: ${{ steps.release.outputs.tag_name }}
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
-      # GitHub does not start workflows for pull requests that GITHUB_TOKEN opens.
-      - name: Start CI on the release pull request
-        if: steps.release.outputs.prs_created == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
-        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
 
   sdist:
     needs: release-please
