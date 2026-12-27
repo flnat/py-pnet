@@ -1,0 +1,30 @@
+name: Dependabot auto-merge
+
+# Lets GitHub merge small Dependabot updates once the required checks have passed.
+# These wait for a person:
+# - major versions, which often need code changes
+# - GitHub Actions, which run in the job that publishes to PyPI
+# - pnet, which needs a new parity/pnet.json
+on: pull_request
+
+permissions: {}
+
+jobs:
+  enable:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'flnat/py-pnet'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - id: update
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Merge when the required checks have passed
+        if: >-
+          contains(fromJSON('["cargo", "uv"]'), steps.update.outputs.package-ecosystem) &&
+          contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.update.outputs.update-type) &&
+          !contains(steps.update.outputs.dependency-names, 'pnet')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PULL_REQUEST"
