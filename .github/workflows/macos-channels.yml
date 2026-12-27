@@ -1,0 +1,46 @@
+name: Channels on macOS
+
+# Not a required check: macOS runners are often unavailable, and CI runs the
+# same tests on macOS after the merge.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/macos-channels.yml
+      - Cargo.lock
+      - src/channels/**
+      - src/pnet/datalink.py
+      - src/pnet/transport.py
+      - tests/channels/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  channels:
+    runs-on: macos-latest
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: uv sync --locked
+      - name: Rust tests
+        run: |
+          export PYO3_PYTHON="$(uv run python -c 'import sys; print(sys.executable)')"
+          # The tests start this Python inside the test program.
+          export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)')"
+          DYLD_LIBRARY_PATH="$PYTHONHOME/lib" cargo test --locked
+      - name: Channel tests as a normal user
+        run: |
+          test "$(id -u)" -ne 0
+          uv run pytest tests/channels
+      - name: Channel tests as root
+        run: sudo --preserve-env=GITHUB_ACTIONS "$PWD/.venv/bin/python" -B -m pytest -p no:cacheprovider -m privileged tests/channels

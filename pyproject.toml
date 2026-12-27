@@ -62,6 +62,8 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.rs" }, { file = "C
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["privileged: needs root, see tests/channels/root.py"]
+addopts = ["-m", "not privileged"]
 
 [tool.mypy]
 strict = true
