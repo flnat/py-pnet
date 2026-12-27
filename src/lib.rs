@@ -2,18 +2,18 @@ use pyo3::prelude::*;
 
 #[cfg_attr(
     not(test),
-    expect(
-        dead_code,
-        reason = "the first channel uses it in the next pull request"
-    )
+    expect(dead_code, reason = "no channel uses the wait loop yet")
 )]
 mod channels;
 mod packets;
 mod support;
 
-/// The compiled core of py-pnet. Import from `pnet.packet` instead.
+/// The compiled core of py-pnet. Import from `pnet.packet` or
+/// `pnet.datalink` instead.
 #[pymodule]
 mod _core {
+    #[pymodule_export]
+    use crate::channels::interface::{NetworkInterface, interfaces};
     #[pymodule_export]
     use crate::packets::arp::ARP;
     #[pymodule_export]

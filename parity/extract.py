@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -115,6 +116,19 @@ def variants(code: list[str], name: str) -> dict[str, int]:
     return {}
 
 
+def iterators(code: list[str]) -> Iterator[tuple[str, str, list[str]]]:
+    """Yield (struct, function, methods) for each iterator that pnet's macro makes."""
+    start = code.index("{", code.index("macro_rules"))
+    stop = end(code, start)
+    triples = zip(code[start:], code[start + 1 : stop], code[start + 2 :], strict=False)
+    methods = [name for *words, name in triples if words == ["pub", "fn"]]
+    methods.remove("$")  # the function that makes the iterator
+    for index in range(stop, len(code)):
+        if code[index : index + 2] == ["transport_channel_iterator", "!"]:
+            _, struct, function = members(code[index + 3 : end(code, index + 2) - 1])
+            yield struct, function, methods
+
+
 def number(body: list[str]) -> int:
     values = [t for t in body[body.index("=") :] if t[0].isdigit()]
     if len(values) != 1:
@@ -153,9 +167,17 @@ def extract() -> dict[str, Any]:
         ):
             if kind in ("struct", "enum"):
                 channels[name] = list(dict.fromkeys(members(body)))
+            elif kind == "trait":
+                methods = [name for fn, name in pairwise(body) if fn == "fn"]
+                channels[name] = [f"{method}()" for method in methods]
             elif kind == "fn":
                 parent, _, short = name.rpartition("::")
                 channels.setdefault(parent, []).append(f"{short}()")
+    for struct, function, methods in iterators(
+        tokens(crates["pnet_transport"][1] / "lib.rs")
+    ):
+        channels[f"transport::{struct}"] = [f"{method}()" for method in methods]
+        channels["transport"].append(f"{function}()")
     return {
         "version": version,
         "packets": packets,

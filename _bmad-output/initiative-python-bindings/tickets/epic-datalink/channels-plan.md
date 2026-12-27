@@ -190,6 +190,7 @@ The firewall of this Mac runs in stealth mode and drops pings to itself; the sys
 | 16 | pnet drops the zone of IPv6 addresses such as `fe80::1%eth0` | Read | Link-local targets can't be reached | Raise `ValueError` for now |
 | 17 | pnet closes a passed `socket_fd`, even if opening fails | Read | Surprises the owner of the socket | Give pnet a duplicate |
 | 18 | On macOS loopback, a frame under 14 bytes panics when sent | Read | Caught by the guard, unclear error | Check the size first |
+| 19 | On Linux, pnet reads 6 bytes of every hardware address. SIT and GRE tunnels have 4 bytes, InfiniBand has 20. | Read | Wrong hardware address | Confirm it in S3 with a tunnel, then return `None` for other sizes |
 
 **`Send`:** both halves of a datalink channel are `Send`, and the transport types are `Send` and `Sync`. The compiler confirmed it. A lock around each datalink half is enough for PyO3, which AD-6 asks for anyway.
 

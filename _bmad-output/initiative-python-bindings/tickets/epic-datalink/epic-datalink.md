@@ -100,7 +100,7 @@ S1 comes first, because epic-transport needs it too. S2 can run at the same time
 ## Notes
 
 - Decision: 2026-12-27 — The wait loop comes first in this epic, because epic-transport waits for it.
-- Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](channels-plan.md): root tests only on GitHub's machines, an error for Linux-only options on macOS, plain bytes from `receive`, and corrections for pnet's bugs in py-pnet. It holds the Python API, the test plan and 18 findings in pnet.
+- Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](channels-plan.md): root tests only on GitHub's machines, an error for Linux-only options on macOS, plain bytes from `receive`, and corrections for pnet's bugs in py-pnet. It holds the Python API, the test plan and 19 findings in pnet.
 - Decision: 2026-12-27 — The maintainer does not want bug reports at libpnet for now.
 - Decision: 2026-12-27 — A finding that was only read needs a test that shows it before py-pnet works around it, where a test is possible. If it turns out to be wrong, the workaround is dropped.
 - The "Done when" script for macOS runs on GitHub's machines.

@@ -855,6 +855,13 @@
    "channel()",
    "interfaces()"
   ],
+  "datalink::DataLinkSender": [
+   "build_and_send()",
+   "send_to()"
+  ],
+  "datalink::DataLinkReceiver": [
+   "next()"
+  ],
   "datalink::NetworkInterface": [
    "name",
    "description",
@@ -902,7 +909,32 @@
   ],
   "transport": [
    "transport_channel()",
-   "transport_channel_with()"
+   "transport_channel_with()",
+   "ipv4_packet_iter()",
+   "udp_packet_iter()",
+   "icmp_packet_iter()",
+   "icmpv6_packet_iter()",
+   "tcp_packet_iter()"
+  ],
+  "transport::Ipv4TransportChannelIterator": [
+   "next()",
+   "next_with_timeout()"
+  ],
+  "transport::UdpTransportChannelIterator": [
+   "next()",
+   "next_with_timeout()"
+  ],
+  "transport::IcmpTransportChannelIterator": [
+   "next()",
+   "next_with_timeout()"
+  ],
+  "transport::Icmpv6TransportChannelIterator": [
+   "next()",
+   "next_with_timeout()"
+  ],
+  "transport::TcpTransportChannelIterator": [
+   "next()",
+   "next_with_timeout()"
   ]
  }
 }
