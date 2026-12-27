@@ -53,6 +53,8 @@ exclude = [
     { path = "_bmad-output/**/*", format = "sdist" },
     { path = "skills-lock.json", format = "sdist" },
     { path = "orca.yaml", format = "sdist" },
+    { path = "release-please-config.json", format = "sdist" },
+    { path = ".release-please-manifest.json", format = "sdist" },
 ]
 
 [tool.uv]
