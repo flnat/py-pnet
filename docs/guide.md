@@ -83,7 +83,7 @@ print(ip.checksum == closer.checksum)  # False
 
 !!! warning "Parsed packets keep their lengths and checksums"
 
-    A packet that you parsed has the lengths and checksums that were in the bytes, and `replace` keeps them. The same is true for one that you passed yourself. Pass `None` to compute it again, except for the checksum of `TCP`, `UDP` and `ICMPv6`: call [`with_checksum`](#checksums) for that one.
+    A packet that you parsed has the lengths and checksums that were in the bytes, and `replace` keeps them. The same is true for one that you passed yourself. Pass `None` to compute it again, except for the checksum of `TCP`, `UDP` and `ICMPv6`: call [`with_checksum`](#checksums) for that one. `None` raises a `PacketError` there, because the packet doesn't know the IP addresses.
 
 ```python
 parsed = IPv4.parse(bytes(ip))
@@ -115,7 +115,7 @@ tcp = tcp.with_checksum("192.0.2.1", "192.0.2.2")
 print(tcp.checksum != 0)  # True
 ```
 
-The copy remembers the addresses, so a later `replace` on it updates the checksum.
+The copy remembers the addresses, so a later `replace` on it updates the checksum. `checksum=None` works on it too.
 
 ## Errors
 
