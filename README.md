@@ -1,0 +1,70 @@
+# py-pnet
+
+Python bindings for [pnet](https://github.com/libpnet/libpnet), the Rust library for low-level networking. Parse, build and edit network packets from typed Python, without root.
+
+> **Alpha.** The API can still change. Packets work today; sending and receiving on a network interface is not included yet.
+
+## Install
+
+```sh
+pip install --pre py-pnet
+```
+
+`--pre` is needed: without it, pip installs 0.1.0, an empty placeholder. There are wheels for Linux (glibc) and macOS, on x86_64 and arm64, for Python 3.12 and later. You don't need Rust.
+
+The package is called `py-pnet`, and you import it as `pnet`.
+
+## Build a packet
+
+Lengths are filled in for you, and so are checksums that need nothing outside the packet. TCP, UDP and ICMPv6 checksums also cover the IP addresses, so you pass those to `with_checksum`.
+
+```python
+from pnet.packet import UDP, Ethernet, EtherType, IPProtocol, IPv4
+
+source, destination = "192.0.2.1", "192.0.2.2"
+
+udp = UDP(source=5000, destination=53, payload=b"hello")
+ip = IPv4(
+    source=source,
+    destination=destination,
+    next_level_protocol=IPProtocol.UDP,
+    payload=udp.with_checksum(source, destination),
+)
+frame = Ethernet(
+    source="02:00:00:00:00:01",
+    destination="02:00:00:00:00:02",
+    ethertype=EtherType.IPV4,
+    payload=ip,
+)
+data = bytes(frame)
+```
+
+## Parse a packet
+
+```python
+frame = Ethernet.parse(data)
+ip = IPv4.parse(frame.payload)
+udp = UDP.parse(ip.payload)
+
+print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
+```
+
+Bytes that don't form a valid packet raise `pnet.packet.PacketError`, which is a `ValueError`.
+
+## Edit a packet
+
+Packets don't change. `replace` returns a new one, with computed lengths and checksums updated.
+
+```python
+closer = ip.replace(ttl=1)
+```
+
+## Supported packet types
+
+Ethernet, VLAN, ARP, IPv4 and its options, IPv6, TCP and its options, UDP, ICMP (generic, echo request, echo reply, destination unreachable, time exceeded) and the ICMPv6 header.
+
+That is 15 of pnet's 36 packet types. The rest are planned, along with channels for raw frames and transport protocols.
+
+## License
+
+MIT or Apache-2.0, at your option.
