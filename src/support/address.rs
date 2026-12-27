@@ -1,0 +1,75 @@
+use std::hash::Hash;
+
+use pnet::util::MacAddr;
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+
+/// A 48-bit link-layer address.
+#[pyclass(frozen, eq, ord, hash, module = "py_pnet.packet")]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MACAddress([u8; 6]);
+
+impl From<MacAddr> for MACAddress {
+    fn from(address: MacAddr) -> Self {
+        Self(address.octets())
+    }
+}
+
+#[derive(FromPyObject)]
+pub enum MACAddressInput {
+    #[pyo3(transparent)]
+    Text(String),
+    #[pyo3(transparent)]
+    Octets(Vec<u8>),
+}
+
+#[pymethods]
+impl MACAddress {
+    /// Accepts text such as "02:00:00:00:00:01", or 6 bytes.
+    #[new]
+    #[pyo3(signature = (address, /))]
+    fn new(address: MACAddressInput) -> PyResult<Self> {
+        match address {
+            MACAddressInput::Octets(octets) => {
+                octets.try_into().map(Self).map_err(|octets: Vec<u8>| {
+                    PyValueError::new_err(format!(
+                        "a MAC address has 6 bytes, got {}",
+                        octets.len()
+                    ))
+                })
+            }
+            MACAddressInput::Text(text) => parse(&text).map(Self).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "{text:?} is not a MAC address like 02:00:00:00:00:01"
+                ))
+            }),
+        }
+    }
+
+    fn __str__(&self) -> String {
+        let [a, b, c, d, e, f] = self.0;
+        format!("{a:02x}:{b:02x}:{c:02x}:{d:02x}:{e:02x}:{f:02x}")
+    }
+
+    fn __repr__(&self) -> String {
+        format!("MACAddress('{}')", self.__str__())
+    }
+
+    fn __bytes__(&self) -> [u8; 6] {
+        self.0
+    }
+}
+
+fn parse(text: &str) -> Option<[u8; 6]> {
+    let mut octets = [0; 6];
+    let mut parts = text.split(':');
+    for octet in &mut octets {
+        let part = parts.next()?;
+        // from_str_radix alone would also accept a sign, such as "+f".
+        if part.len() != 2 || !part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        *octet = u8::from_str_radix(part, 16).ok()?;
+    }
+    parts.next().is_none().then_some(octets)
+}

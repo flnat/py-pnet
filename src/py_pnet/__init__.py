@@ -1,5 +1,1 @@
-from py_pnet._core import hello_from_bin
-
-
-def main() -> None:
-    print(hello_from_bin())
+"""Python bindings for pnet, the Rust low-level networking library."""

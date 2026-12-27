@@ -1,25 +1,60 @@
 [project]
 name = "py-pnet"
 version = "0.1.0"
-description = "Add your description here"
+description = "Python bindings for pnet, the Rust low-level networking library"
 readme = "README.md"
 authors = [
     { name = "Florian Natterer"}
 ]
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 requires-python = ">=3.12"
 dependencies = []
 
-[project.scripts]
-py-pnet = "py_pnet:main"
+[dependency-groups]
+dev = [
+    "hypothesis",
+    "maturin>=1.17,<2.0",
+    "mypy",
+    "pytest",
+    "ruff",
+    "scapy",
+]
 
 [tool.maturin]
 module-name = "py_pnet._core"
 python-packages = ["py_pnet"]
 python-source = "src"
+exclude = [
+    { path = ".claude/**/*", format = "sdist" },
+    { path = ".github/**/*", format = "sdist" },
+    { path = "_bmad/**/*", format = "sdist" },
+    { path = "_bmad-output/**/*", format = "sdist" },
+    { path = "skills-lock.json", format = "sdist" },
+]
 
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.rs" }, { file = "Cargo.toml" }, { file = "Cargo.lock" }]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests", "benchmarks"]
+
+[[tool.mypy.overrides]]
+module = "scapy.*"
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.ruff]
+include = ["src/**/*.py", "src/**/*.pyi", "tests/**/*.py", "benchmarks/**/*.py"]
+extend-exclude = ["src/py_pnet/_core.pyi"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
 [build-system]
-requires = ["maturin>=1.0,<2.0"]
+requires = ["maturin>=1.17,<2.0"]
 build-backend = "maturin"
