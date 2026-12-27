@@ -1,0 +1,67 @@
+[project]
+site_name = "py-pnet"
+site_description = "Parse, build and edit network packets from typed Python"
+site_url = "https://flnat.github.io/py-pnet/"
+repo_url = "https://github.com/flnat/py-pnet"
+repo_name = "flnat/py-pnet"
+edit_uri = "edit/main/docs/"
+nav = [
+  { "Start" = "index.md" },
+  { "Guide" = "guide.md" },
+  { "Recipes" = "recipes.md" },
+  { "Example scripts" = "examples.md" },
+  { "API reference" = "reference.md" },
+]
+
+[project.theme]
+# System fonts, so that the site loads nothing from Google.
+font = false
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.instant",
+  "navigation.top",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+tables = {}
+toc.permalink = true
+# Classes are in the table of contents, their fields are not.
+toc.toc_depth = 3
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
+
+# Reads the committed type stub, so the docs build without Rust.
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+allow_inspection = false
+heading_level = 3
+show_root_heading = true
+show_root_full_path = false
+show_source = false
+show_labels = false
+separate_signature = true
+show_signature_annotations = true
+# The page describes parse and replace once, because they are the same everywhere.
+filters = ["!^_(?!_new__$)", "!^(parse|replace)$"]

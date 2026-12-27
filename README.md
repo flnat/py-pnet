@@ -2,6 +2,8 @@
 
 Python bindings for [pnet](https://github.com/libpnet/libpnet), the Rust library for low-level networking. Parse, build and edit network packets from typed Python, without root.
 
+**[Documentation](https://flnat.github.io/py-pnet/)**: guide, recipes, example scripts and API reference.
+
 > **Alpha.** The API can still change. Packets work today; sending and receiving on a network interface is not included yet.
 
 ## Install
@@ -49,14 +51,15 @@ udp = UDP.parse(ip.payload)
 print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
 ```
 
-Bytes that don't form a valid packet raise `pnet.packet.PacketError`, which is a `ValueError`.
+`parse` checks only that there are enough bytes for the header. If there aren't, it raises `pnet.packet.PacketError`, which is a `ValueError`. It doesn't check versions, lengths or checksums.
 
 ## Edit a packet
 
-Packets don't change. `replace` returns a new one, with computed lengths and checksums updated.
+Packets don't change. `replace` returns a new one. A parsed packet keeps the checksum it came with, so pass `None` to compute it again.
 
 ```python
-closer = ip.replace(ttl=1)
+closer = ip.replace(ttl=1, checksum=None)
+print(closer.ttl)  # 1
 ```
 
 ## Supported packet types

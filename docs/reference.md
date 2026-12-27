@@ -1,0 +1,129 @@
+# API reference
+
+Import everything from `pnet.packet`.
+
+Every packet class works the same way:
+
+- **Build** a packet with its fields as keyword arguments. The signature under `__new__` shows them, and `= ...` marks the ones that you can leave out.
+- `parse(data)` reads a packet from bytes. The packet keeps its own copy. It checks only that there are [enough bytes for the header](guide.md#what-parse-checks).
+- `replace(...)` returns a copy with some fields changed. It takes the same arguments as building. Lengths and checksums that you passed or parsed stay as they are, unless you pass `None` to compute them again. For the checksum of `TCP`, `UDP` and `ICMPv6`, call `with_checksum` instead.
+- `bytes(packet)` and `len(packet)` give its bytes and their number.
+- Packets of the same class with the same bytes are equal. They work in sets and as dictionary keys.
+
+## Link layer
+
+::: pnet.packet.Ethernet
+
+::: pnet.packet.VLAN
+
+::: pnet.packet.ARP
+
+## IP
+
+::: pnet.packet.IPv4
+
+::: pnet.packet.IPv4Option
+
+::: pnet.packet.IPv6
+
+## Transport
+
+::: pnet.packet.TCP
+
+::: pnet.packet.TCPOption
+
+::: pnet.packet.UDP
+
+## ICMP
+
+::: pnet.packet.ICMP
+
+::: pnet.packet.ICMPEchoRequest
+
+::: pnet.packet.ICMPEchoReply
+
+::: pnet.packet.ICMPDestinationUnreachable
+
+::: pnet.packet.ICMPTimeExceeded
+
+::: pnet.packet.ICMPv6
+
+## Addresses and errors
+
+::: pnet.packet.MACAddress
+
+::: pnet.packet.PacketError
+
+## Constants
+
+These are Python enums whose members are also plain integers, with the same values as in pnet. Open the source under each one to see its members.
+
+::: pnet.packet.EtherType
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ClassOfService
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ARPHardwareType
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ARPOperation
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.IPProtocol
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.IPv4Flags
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.IPv4OptionNumber
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.TCPFlags
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.TCPOptionNumber
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ICMPType
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ICMPEchoCode
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ICMPDestinationUnreachableCode
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ICMPTimeExceededCode
+    options:
+      members: false
+      show_source: true
+
+::: pnet.packet.ICMPv6Type
+    options:
+      members: false
+      show_source: true

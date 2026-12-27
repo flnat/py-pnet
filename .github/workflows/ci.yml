@@ -37,6 +37,8 @@ jobs:
           uv run python parity/extract.py
           git diff --exit-code -- parity/pnet.json
           uv run python -m parity.check
+      - name: Check that the docs build without broken links
+        run: uv run --isolated --only-group docs zensical build --strict
 
   oldest-rust:
     runs-on: ubuntu-latest
@@ -76,6 +78,9 @@ jobs:
           export PYO3_PYTHON="$(uv run python -c 'import sys; print(sys.executable)')"
           library="$(uv run python -c 'import sys; print(sys.base_prefix)')/lib"
           LD_LIBRARY_PATH="$library" DYLD_LIBRARY_PATH="$library" cargo test --locked
+      - name: Allow ping sockets, which the ping example needs
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
       - name: Packet tests as a normal user
         run: |
           test "$(id -u)" -ne 0

@@ -23,6 +23,7 @@ classifiers = [
 ]
 
 [project.urls]
+Documentation = "https://flnat.github.io/py-pnet/"
 Repository = "https://github.com/flnat/py-pnet"
 Issues = "https://github.com/flnat/py-pnet/issues"
 
@@ -34,6 +35,11 @@ dev = [
     "pytest",
     "ruff",
     "scapy",
+]
+docs = [
+    "mkdocstrings-python",
+    "ruff", # formats the signatures in the API reference
+    "zensical",
 ]
 
 [tool.maturin]
@@ -57,7 +63,7 @@ testpaths = ["tests"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "benchmarks", "parity"]
+files = ["src", "tests", "benchmarks", "parity", "examples"]
 
 [[tool.mypy.overrides]]
 module = "scapy.*"
@@ -65,7 +71,7 @@ ignore_missing_imports = true
 follow_imports = "skip"
 
 [tool.ruff]
-include = ["src/**/*.py", "src/**/*.pyi", "tests/**/*.py", "benchmarks/**/*.py", "parity/**/*.py"]
+include = ["src/**/*.py", "src/**/*.pyi", "tests/**/*.py", "benchmarks/**/*.py", "parity/**/*.py", "examples/**/*.py"]
 extend-exclude = ["src/pnet/_core.pyi"]
 
 [tool.ruff.lint]
