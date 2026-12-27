@@ -48,7 +48,7 @@ A developer parses and builds the 15 everyday packet types without root.
 - **E01-REQ-08 — Speed (OKR-3):** WHEN the benchmark runs, the benchmark shall report the parse speed as a multiple of scapy's speed on the same machine.
 - **E01-REQ-09 — Speed floor (OKR-3):** IF the benchmark result is below 5×, THEN the benchmark shall fail.
 - **E01-REQ-10 — Stub check:** IF the committed type stub differs from the built module, THEN CI shall fail.
-- **E01-REQ-11 — Platforms:** WHEN a change is pushed, CI shall run the packet tests on Linux and macOS as a normal user.
+- **E01-REQ-11 — Platforms:** CI shall run the packet tests as a normal user, on Linux for every pull request and on Linux and macOS after each merge to `main`.
 - **E01-REQ-12 — Build:** WHEN a developer calls a packet class with keyword arguments, the class shall return a packet that holds those values.
 - **E01-REQ-13 — Lengths:** WHEN a developer omits a length field, the builder shall compute the length.
 - **E01-REQ-14 — IPv4 checksum:** WHEN a developer omits the IPv4 checksum, the builder shall compute the checksum.
