@@ -12,14 +12,24 @@ from scapy.layers.inet6 import IPv6 as ScapyIPv6
 from scapy.layers.l2 import Ether
 
 from pnet.packet import (
+    ARP,
+    ICMP,
     TCP,
+    UDP,
+    VLAN,
     Ethernet,
     EtherType,
+    ICMPDestinationUnreachable,
+    ICMPEchoReply,
+    ICMPEchoRequest,
+    ICMPTimeExceeded,
+    ICMPv6,
     IPProtocol,
     IPv4,
     IPv4Flags,
     IPv4Option,
     IPv4OptionNumber,
+    IPv6,
     MACAddress,
     PacketError,
     TCPFlags,
@@ -34,23 +44,15 @@ from tests.packets.frames import (
     SEGMENT,
     TCP_HEADER,
 )
-from tests.packets.test_parse import FIELDS, hostile
+from tests.packets.samples import BUILD, CLASSES, DESTINATION, FIELDS, SOURCE, VALID
+from tests.packets.test_parse import hostile
+
+COMPUTED = {
+    "header_length", "total_length", "data_offset", "length", "payload_length",
+    "hw_addr_len", "proto_addr_len", "checksum",
+}  # fmt: skip
 
 type Packet = Ethernet | IPv4 | IPv4Option | TCP | TCPOption
-
-SOURCE, DESTINATION = "192.0.2.1", "198.51.100.7"
-CLASSES: list[Any] = [Ethernet, IPv4, IPv4Option, TCP, TCPOption]
-BUILD: dict[Any, dict[str, Any]] = {
-    Ethernet: {
-        "destination": "02:00:00:00:00:02",
-        "source": "02:00:00:00:00:01",
-        "ethertype": 0x800,
-    },
-    IPv4: {"source": SOURCE, "destination": DESTINATION, "next_level_protocol": 6},
-    IPv4Option: {"number": 20},
-    TCP: {"source": 50000, "destination": 443},
-    TCPOption: {"number": 2},
-}
 
 
 def tcp(**fields: Any) -> TCP:
@@ -265,6 +267,19 @@ RANGES = [
     (TCP, "acknowledgement", 32), (TCP, "data_offset", 4), (TCP, "reserved", 4),
     (TCP, "flags", 8), (TCP, "window", 16), (TCP, "checksum", 16),
     (TCP, "urgent_ptr", 16), (TCPOption, "number", 8), (TCPOption, "length", 8),
+    (VLAN, "priority_code_point", 3), (VLAN, "vlan_identifier", 12),
+    (VLAN, "ethertype", 16), (ARP, "hardware_type", 16), (ARP, "protocol_type", 16),
+    (ARP, "hw_addr_len", 8), (ARP, "proto_addr_len", 8), (ARP, "operation", 16),
+    (IPv6, "version", 4), (IPv6, "traffic_class", 8), (IPv6, "flow_label", 20),
+    (IPv6, "payload_length", 16), (IPv6, "next_header", 8), (IPv6, "hop_limit", 8),
+    (UDP, "source", 16), (UDP, "destination", 16), (UDP, "length", 16),
+    (UDP, "checksum", 16), (ICMP, "icmp_type", 8), (ICMP, "icmp_code", 8),
+    (ICMP, "checksum", 16), (ICMPEchoRequest, "identifier", 16),
+    (ICMPEchoRequest, "sequence_number", 16), (ICMPEchoReply, "identifier", 16),
+    (ICMPEchoReply, "sequence_number", 16),
+    (ICMPDestinationUnreachable, "unused", 16),
+    (ICMPDestinationUnreachable, "next_hop_mtu", 16), (ICMPTimeExceeded, "unused", 32),
+    (ICMPv6, "icmpv6_type", 8), (ICMPv6, "icmpv6_code", 8), (ICMPv6, "checksum", 16),
 ]  # fmt: skip
 
 
@@ -286,6 +301,15 @@ def test_numbers_must_fit_their_field(cls: Any, field: str, bits: int) -> None:
         (lambda: ipv4(payload=bytes(65516)), "IPv4.payload"),
         (lambda: tcp(payload=bytes(65516)), "TCP.payload"),
         (lambda: tcp().replace(payload=bytes(65516)), "TCP.payload"),
+        (lambda: UDP(source=1, destination=2, payload=bytes(65528)), "UDP.payload"),
+        (lambda: ICMP(icmp_type=8, payload=bytes(65532)), "ICMP.payload"),
+        (lambda: ICMPEchoReply(payload=bytes(65528)), "ICMPEchoReply.payload"),
+        (lambda: ICMPv6(icmpv6_type=1, payload=bytes(65532)), "ICMPv6.payload"),
+        (lambda: IPv6(**BUILD[IPv6], payload=bytes(65536)), "IPv6.payload"),
+        (
+            lambda: IPv6(source="192.0.2.1", destination="::1", next_header=6),
+            "IPv6.source",
+        ),
         (lambda: TCPOption(number=2, data=bytes(254)), "TCPOption.data"),
         (lambda: tcp(options=[TCPOption(number=1)] * 41), "TCP.options"),
         (lambda: ipv4(options=[IPv4Option(number=1)] * 41), "IPv4.options"),
@@ -309,6 +333,8 @@ def test_values_that_do_not_fit_name_the_field(
 
 def test_the_largest_packets_fit() -> None:
     assert ipv4(payload=bytes(65515)).total_length == 65535
+    assert IPv6(**BUILD[IPv6], payload=bytes(65535)).payload_length == 65535
+    assert UDP(source=1, destination=2, payload=bytes(65527)).length == 65535
     assert TCPOption(number=2, data=bytes(253)).length == 255
     assert tcp(options=[TCPOption(number=1)] * 40).data_offset == 15
 
@@ -318,15 +344,9 @@ def test_wrong_types_and_names_are_type_errors(cls: Any) -> None:
     packet = cls(**BUILD[cls])
     for field in FIELDS[cls.__name__]:
         wrong: list[object] = [object(), 1.5]
-        if field not in ("source", "destination") or cls is TCP:
+        if not isinstance(BUILD[cls].get(field), str):  # text is fine for addresses
             wrong.append("5")
-        if field not in (
-            "header_length",
-            "total_length",
-            "data_offset",
-            "length",
-            "checksum",
-        ):
+        if field not in COMPUTED:
             wrong.append(None)
         for value in wrong:
             with pytest.raises(TypeError):
@@ -487,6 +507,18 @@ def test_equal_bytes_make_equal_packets(cls: Any) -> None:
     assert built != bytes(built)
 
 
+@pytest.mark.parametrize("cls", CLASSES)
+def test_packets_keep_their_own_copy(cls: Any) -> None:
+    data = bytes(cls(**BUILD[cls])) + b"rest"
+    buffer = bytearray(data)
+    packet = cls.parse(buffer)
+    before = values(packet)
+    buffer[:] = b"\xff" * len(buffer)
+
+    assert bytes(packet) == data
+    assert values(packet) == before
+
+
 def test_packets_of_different_classes_differ() -> None:
     data = bytes(20)
     first: object = IPv4.parse(data)
@@ -497,48 +529,7 @@ def test_packets_of_different_classes_differ() -> None:
 # Round trips
 
 
-def bits(size: int) -> st.SearchStrategy[int]:
-    return st.integers(0, (1 << size) - 1)
-
-
-tcp_options = st.builds(
-    TCPOption, number=st.integers(2, 255), data=st.binary(max_size=8)
-)
-ipv4_options = st.builds(
-    IPv4Option,
-    copied=st.booleans(),
-    class_=bits(2),
-    number=st.integers(2, 31),
-    data=st.binary(max_size=8),
-)
-macs = st.builds(MACAddress, st.binary(min_size=6, max_size=6))
-VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
-    Ethernet: {
-        "destination": macs, "source": macs, "ethertype": bits(16),
-        "payload": st.binary(),
-    },
-    IPv4: {
-        "version": bits(4), "dscp": bits(6), "ecn": bits(2), "identification": bits(16),
-        "flags": bits(3), "fragment_offset": bits(13), "ttl": bits(8),
-        "next_level_protocol": bits(8), "checksum": bits(16),
-        "source": st.ip_addresses(v=4), "destination": st.ip_addresses(v=4),
-        "options": st.lists(ipv4_options, max_size=4), "payload": st.binary(),
-    },
-    IPv4Option: {
-        "copied": st.booleans(), "class_": bits(2), "number": st.integers(2, 31),
-        "data": st.binary(max_size=253),
-    },
-    TCP: {
-        "source": bits(16), "destination": bits(16), "sequence": bits(32),
-        "acknowledgement": bits(32), "reserved": bits(4), "flags": bits(8),
-        "window": bits(16), "checksum": bits(16), "urgent_ptr": bits(16),
-        "options": st.lists(tcp_options, max_size=4), "payload": st.binary(),
-    },
-    TCPOption: {"number": st.integers(2, 255), "data": st.binary(max_size=253)},
-}  # fmt: skip
-
-
-@pytest.mark.parametrize("cls", CLASSES)
+@pytest.mark.parametrize("cls", VALID)
 @given(data=st.data())
 def test_built_packets_parse_back_to_the_same_values(
     cls: Any, data: st.DataObject

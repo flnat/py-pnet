@@ -12,14 +12,24 @@ from scapy.layers.inet import TCP as ScapyTCP
 from scapy.layers.l2 import Ether
 
 from pnet.packet import (
+    ARP,
+    ICMP,
     TCP,
+    UDP,
+    VLAN,
     Ethernet,
     EtherType,
+    ICMPDestinationUnreachable,
+    ICMPEchoReply,
+    ICMPEchoRequest,
+    ICMPTimeExceeded,
+    ICMPv6,
     IPProtocol,
     IPv4,
     IPv4Flags,
     IPv4Option,
     IPv4OptionNumber,
+    IPv6,
     MACAddress,
     PacketError,
     TCPFlags,
@@ -27,8 +37,13 @@ from pnet.packet import (
     TCPOptionNumber,
 )
 from tests.packets.frames import FRAME, IPV4_HEADER, PACKET, PAYLOAD, SEGMENT
+from tests.packets.samples import FIELDS
 
-type Packet = Ethernet | IPv4 | IPv4Option | TCP | TCPOption
+type Packet = (
+    Ethernet | IPv4 | IPv4Option | TCP | TCPOption | VLAN | ARP | IPv6 | UDP | ICMP
+    | ICMPEchoRequest | ICMPEchoReply | ICMPDestinationUnreachable | ICMPTimeExceeded
+    | ICMPv6
+)  # fmt: skip
 
 MINIMUM_SIZES: list[tuple[Callable[[bytes], Packet], int]] = [
     (Ethernet.parse, 14),
@@ -36,21 +51,17 @@ MINIMUM_SIZES: list[tuple[Callable[[bytes], Packet], int]] = [
     (IPv4Option.parse, 1),
     (TCP.parse, 20),
     (TCPOption.parse, 1),
+    (VLAN.parse, 4),
+    (ARP.parse, 28),
+    (IPv6.parse, 40),
+    (UDP.parse, 8),
+    (ICMP.parse, 4),
+    (ICMPEchoRequest.parse, 8),
+    (ICMPEchoReply.parse, 8),
+    (ICMPDestinationUnreachable.parse, 8),
+    (ICMPTimeExceeded.parse, 8),
+    (ICMPv6.parse, 4),
 ]
-FIELDS: dict[str, list[str]] = {
-    "Ethernet": ["destination", "source", "ethertype", "payload"],
-    "IPv4": [
-        "version", "header_length", "dscp", "ecn", "total_length", "identification",
-        "flags", "fragment_offset", "ttl", "next_level_protocol", "checksum",
-        "source", "destination", "options", "payload",
-    ],
-    "IPv4Option": ["copied", "class_", "number", "length", "data"],
-    "TCP": [
-        "source", "destination", "sequence", "acknowledgement", "data_offset",
-        "reserved", "flags", "window", "checksum", "urgent_ptr", "options", "payload",
-    ],
-    "TCPOption": ["number", "length", "data"],
-}  # fmt: skip
 
 
 def test_reads_every_ethernet_field() -> None:
@@ -231,11 +242,12 @@ def test_hostile_bytes_give_a_value_or_packet_error(
 def test_hostile_bytes_leave_stderr_empty() -> None:
     script = """
 import random
-from pnet.packet import TCP, Ethernet, IPv4, IPv4Option, PacketError, TCPOption
+from pnet.packet import PacketError
+from tests.packets.samples import CLASSES
 random.seed(1)
 for _ in range(20_000):
     data = random.randbytes(random.randrange(80))
-    for cls in (Ethernet, IPv4, IPv4Option, TCP, TCPOption):
+    for cls in CLASSES:
         try:
             repr(cls.parse(data))
         except PacketError:

@@ -42,7 +42,7 @@ testpaths = ["tests"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "benchmarks"]
+files = ["src", "tests", "benchmarks", "parity"]
 
 [[tool.mypy.overrides]]
 module = "scapy.*"
@@ -50,7 +50,7 @@ ignore_missing_imports = true
 follow_imports = "skip"
 
 [tool.ruff]
-include = ["src/**/*.py", "src/**/*.pyi", "tests/**/*.py", "benchmarks/**/*.py"]
+include = ["src/**/*.py", "src/**/*.pyi", "tests/**/*.py", "benchmarks/**/*.py", "parity/**/*.py"]
 extend-exclude = ["src/pnet/_core.pyi"]
 
 [tool.ruff.lint]

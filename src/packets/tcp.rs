@@ -1,5 +1,3 @@
-use std::net::IpAddr;
-
 use pnet::packet::tcp::{
     MutableTcpOptionPacket, MutableTcpPacket, TcpOptionNumber, TcpOptionNumbers, TcpOptionPacket,
     TcpPacket, ipv4_checksum, ipv6_checksum,
@@ -81,16 +79,11 @@ impl Build for TCP {
         if draft.computes("checksum") {
             let mut packet = MutableTcpPacket::new(&mut data).expect("the header is complete");
             let segment = packet.to_immutable();
-            let sum = match draft.addresses() {
-                Some((IpAddr::V4(source), IpAddr::V4(destination))) => {
-                    ipv4_checksum(&segment, &source, &destination)
-                }
-                Some((IpAddr::V6(source), IpAddr::V6(destination))) => {
-                    ipv6_checksum(&segment, &source, &destination)
-                }
-                _ => 0,
-            };
-            packet.set_checksum(sum);
+            let sum = draft.checksum_over_addresses(
+                |source, destination| ipv4_checksum(&segment, source, destination),
+                |source, destination| ipv6_checksum(&segment, source, destination),
+            );
+            packet.set_checksum(sum.unwrap_or(0));
         }
         Ok(data)
     }

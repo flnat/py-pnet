@@ -9,7 +9,81 @@ from ipaddress import IPv4Address, IPv6Address
 from typing import SupportsBytes, SupportsIndex, final
 from typing_extensions import disjoint_base
 
-__all__ = ["Ethernet", "IPv4", "IPv4Option", "MACAddress", "PacketError", "TCP", "TCPOption"]
+__all__ = ["ARP", "Ethernet", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "IPv4", "IPv4Option", "IPv6", "MACAddress", "PacketError", "TCP", "TCPOption", "UDP", "VLAN"]
+
+@final
+class ARP:
+    """
+    An ARP packet for IPv4 over Ethernet.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, hardware_type: SupportsIndex = ..., protocol_type: SupportsIndex = ..., hw_addr_len: SupportsIndex | None = ..., proto_addr_len: SupportsIndex | None = ..., operation: SupportsIndex, sender_hw_addr: MACAddress | str, sender_proto_addr: IPv4Address | str, target_hw_addr: MACAddress | str, target_proto_addr: IPv4Address | str) -> ARP:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def hardware_type(self, /) -> int:
+        """
+        Kind of link, Ethernet by default. Compare with `ARPHardwareType`.
+        """
+    @property
+    def hw_addr_len(self, /) -> int:
+        """
+        Size of a link-layer address in bytes.
+        """
+    @property
+    def operation(self, /) -> int:
+        """
+        Request or reply. Compare with `ARPOperation`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ARP:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def proto_addr_len(self, /) -> int:
+        """
+        Size of a protocol address in bytes.
+        """
+    @property
+    def protocol_type(self, /) -> int:
+        """
+        Kind of protocol address, IPv4 by default. Compare with `EtherType`.
+        """
+    def replace(self, /, *, hardware_type: SupportsIndex = ..., protocol_type: SupportsIndex = ..., hw_addr_len: SupportsIndex | None = ..., proto_addr_len: SupportsIndex | None = ..., operation: SupportsIndex = ..., sender_hw_addr: MACAddress | str = ..., sender_proto_addr: IPv4Address | str = ..., target_hw_addr: MACAddress | str = ..., target_proto_addr: IPv4Address | str = ...) -> ARP:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def sender_hw_addr(self, /) -> MACAddress:
+        """
+        Link-layer address of the sender.
+        """
+    @property
+    def sender_proto_addr(self, /) -> IPv4Address:
+        """
+        IPv4 address of the sender.
+        """
+    @property
+    def target_hw_addr(self, /) -> MACAddress:
+        """
+        Link-layer address of the target, all zero in a request.
+        """
+    @property
+    def target_proto_addr(self, /) -> IPv4Address:
+        """
+        IPv4 address of the target.
+        """
 
 @final
 class Ethernet:
@@ -58,6 +132,345 @@ class Ethernet:
     def source(self, /) -> MACAddress:
         """
         Link-layer address of the sender.
+        """
+
+@final
+class ICMP:
+    """
+    Any ICMP message, with everything after the checksum as its payload.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmp_type: SupportsIndex, icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> ICMP:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def icmp_code(self, /) -> int:
+        """
+        Reason within the kind of message.
+        """
+    @property
+    def icmp_type(self, /) -> int:
+        """
+        Kind of message. Compare with `ICMPType`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMP:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        The bytes after the checksum.
+        """
+    def replace(self, /, *, icmp_type: SupportsIndex = ..., icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> ICMP:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+
+@final
+class ICMPDestinationUnreachable:
+    """
+    An ICMP message that says a packet could not be delivered.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmp_type: SupportsIndex = ..., icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., unused: SupportsIndex = ..., next_hop_mtu: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> ICMPDestinationUnreachable:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def icmp_code(self, /) -> int:
+        """
+        Reason. Compare with `ICMPDestinationUnreachableCode`.
+        """
+    @property
+    def icmp_type(self, /) -> int:
+        """
+        Kind of message, destination unreachable by default. Compare with
+        `ICMPType`.
+        """
+    @property
+    def next_hop_mtu(self, /) -> int:
+        """
+        Largest packet that fits, if the packet needed fragmentation.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPDestinationUnreachable:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        Start of the packet that was not delivered.
+        """
+    def replace(self, /, *, icmp_type: SupportsIndex = ..., icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., unused: SupportsIndex = ..., next_hop_mtu: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> ICMPDestinationUnreachable:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def unused(self, /) -> int:
+        """
+        Not used by the protocol.
+        """
+
+@final
+class ICMPEchoReply:
+    """
+    An ICMP echo reply, the answer to an echo request.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmp_type: SupportsIndex = ..., icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., identifier: SupportsIndex = ..., sequence_number: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> ICMPEchoReply:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def icmp_code(self, /) -> int:
+        """
+        Always 0 in a valid message. Compare with `ICMPEchoCode`.
+        """
+    @property
+    def icmp_type(self, /) -> int:
+        """
+        Kind of message, echo reply by default. Compare with `ICMPType`.
+        """
+    @property
+    def identifier(self, /) -> int:
+        """
+        Identifier of the request.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPEchoReply:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        Data of the request.
+        """
+    def replace(self, /, *, icmp_type: SupportsIndex = ..., icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., identifier: SupportsIndex = ..., sequence_number: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> ICMPEchoReply:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def sequence_number(self, /) -> int:
+        """
+        Sequence number of the request.
+        """
+
+@final
+class ICMPEchoRequest:
+    """
+    An ICMP echo request, as sent by ping.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmp_type: SupportsIndex = ..., icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., identifier: SupportsIndex = ..., sequence_number: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> ICMPEchoRequest:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def icmp_code(self, /) -> int:
+        """
+        Always 0 in a valid message. Compare with `ICMPEchoCode`.
+        """
+    @property
+    def icmp_type(self, /) -> int:
+        """
+        Kind of message, echo request by default. Compare with `ICMPType`.
+        """
+    @property
+    def identifier(self, /) -> int:
+        """
+        Tells apart the requests of different programs.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPEchoRequest:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        Data that the reply sends back.
+        """
+    def replace(self, /, *, icmp_type: SupportsIndex = ..., icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., identifier: SupportsIndex = ..., sequence_number: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> ICMPEchoRequest:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def sequence_number(self, /) -> int:
+        """
+        Tells apart the requests of one program.
+        """
+
+@final
+class ICMPTimeExceeded:
+    """
+    An ICMP message that says a packet took too many hops or too long.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmp_type: SupportsIndex = ..., icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., unused: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> ICMPTimeExceeded:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def icmp_code(self, /) -> int:
+        """
+        Reason. Compare with `ICMPTimeExceededCode`.
+        """
+    @property
+    def icmp_type(self, /) -> int:
+        """
+        Kind of message, time exceeded by default. Compare with `ICMPType`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPTimeExceeded:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        Start of the packet that was dropped.
+        """
+    def replace(self, /, *, icmp_type: SupportsIndex = ..., icmp_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., unused: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> ICMPTimeExceeded:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def unused(self, /) -> int:
+        """
+        Not used by the protocol.
+        """
+
+@final
+class ICMPv6:
+    """
+    Any ICMPv6 message, with everything after the checksum as its payload.
+
+    The checksum covers the IPv6 addresses, so building leaves it at zero.
+    Call `with_checksum` to fill it in.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, icmpv6_type: SupportsIndex, icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> ICMPv6:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the message.
+        """
+    @property
+    def icmpv6_code(self, /) -> int:
+        """
+        Reason within the kind of message.
+        """
+    @property
+    def icmpv6_type(self, /) -> int:
+        """
+        Kind of message. Compare with `ICMPv6Type`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> ICMPv6:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        The bytes after the checksum.
+        """
+    def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> ICMPv6:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> ICMPv6:
+        """
+        Return a copy with the checksum for these IP addresses.
+
+        `replace` on the copy computes it again for the same addresses.
         """
 
 @final
@@ -216,6 +629,80 @@ class IPv4Option:
 
         Lengths and checksums that you never passed are computed again.
         Pass None to compute one that you passed or parsed.
+        """
+
+@final
+class IPv6:
+    """
+    An IPv6 packet. Extension headers are part of the payload.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, version: SupportsIndex = ..., traffic_class: SupportsIndex = ..., flow_label: SupportsIndex = ..., payload_length: SupportsIndex | None = ..., next_header: SupportsIndex, hop_limit: SupportsIndex = ..., source: IPv6Address | str, destination: IPv6Address | str, payload: Buffer | SupportsBytes = ...) -> IPv6:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def destination(self, /) -> IPv6Address:
+        """
+        Address of the receiver.
+        """
+    @property
+    def flow_label(self, /) -> int:
+        """
+        Shared by all packets of one flow.
+        """
+    @property
+    def hop_limit(self, /) -> int:
+        """
+        Hops that the packet may still take, 64 by default.
+        """
+    @property
+    def next_header(self, /) -> int:
+        """
+        Protocol of the payload. Compare with `IPProtocol`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> IPv6:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        The bytes after the header, up to `payload_length`.
+        """
+    @property
+    def payload_length(self, /) -> int:
+        """
+        Size of the payload in bytes.
+        """
+    def replace(self, /, *, version: SupportsIndex = ..., traffic_class: SupportsIndex = ..., flow_label: SupportsIndex = ..., payload_length: SupportsIndex | None = ..., next_header: SupportsIndex = ..., hop_limit: SupportsIndex = ..., source: IPv6Address | str = ..., destination: IPv6Address | str = ..., payload: Buffer | SupportsBytes = ...) -> IPv6:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def source(self, /) -> IPv6Address:
+        """
+        Address of the sender.
+        """
+    @property
+    def traffic_class(self, /) -> int:
+        """
+        Differentiated services and congestion notification.
+        """
+    @property
+    def version(self, /) -> int:
+        """
+        IP version, 6 in a valid packet and by default.
         """
 
 @final
@@ -385,4 +872,121 @@ class TCPOption:
 
         Lengths and checksums that you never passed are computed again.
         Pass None to compute one that you passed or parsed.
+        """
+
+@final
+class UDP:
+    """
+    A UDP datagram.
+
+    The checksum covers the IP addresses, so building leaves it at zero,
+    which means "no checksum". Call `with_checksum` to fill it in.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, source: SupportsIndex, destination: SupportsIndex, length: SupportsIndex | None = ..., checksum: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> UDP:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def checksum(self, /) -> int:
+        """
+        Checksum as it is in the datagram.
+        """
+    @property
+    def destination(self, /) -> int:
+        """
+        Port of the receiver.
+        """
+    @property
+    def length(self, /) -> int:
+        """
+        Size of the header and payload in bytes.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> UDP:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        Everything after the header, even beyond `length`.
+        """
+    def replace(self, /, *, source: SupportsIndex = ..., destination: SupportsIndex = ..., length: SupportsIndex | None = ..., checksum: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> UDP:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def source(self, /) -> int:
+        """
+        Port of the sender.
+        """
+    def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> UDP:
+        """
+        Return a copy with the checksum for these IP addresses.
+
+        `replace` on the copy computes it again for the same addresses.
+        """
+
+@final
+class VLAN:
+    """
+    A VLAN tag. It follows an Ethernet header with the EtherType `VLAN`.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, priority_code_point: SupportsIndex = ..., drop_eligible_indicator: bool = ..., vlan_identifier: SupportsIndex = ..., ethertype: SupportsIndex, payload: Buffer | SupportsBytes = ...) -> VLAN:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def drop_eligible_indicator(self, /) -> bool:
+        """
+        Whether the frame may be dropped first when the network is busy.
+        """
+    @property
+    def ethertype(self, /) -> int:
+        """
+        Protocol of the payload. Compare with `EtherType`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> VLAN:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        Everything after the tag, including any padding.
+        """
+    @property
+    def priority_code_point(self, /) -> int:
+        """
+        Priority of the frame. Compare with `ClassOfService`.
+        """
+    def replace(self, /, *, priority_code_point: SupportsIndex = ..., drop_eligible_indicator: bool = ..., vlan_identifier: SupportsIndex = ..., ethertype: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> VLAN:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def vlan_identifier(self, /) -> int:
+        """
+        Number of the VLAN.
         """

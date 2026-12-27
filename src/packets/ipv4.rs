@@ -88,8 +88,7 @@ impl Build for IPv4 {
             draft.set_header_length(words as u8);
         }
         if draft.computes("total_length") {
-            let size = u16::try_from(draft.size())
-                .map_err(|_| draft.error("total_length", "cannot hold the size of the packet"))?;
+            let size = draft.fit("total_length", draft.size())?;
             draft.set_total_length(size);
         }
         let mut data = draft.join();

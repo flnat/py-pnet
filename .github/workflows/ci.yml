@@ -30,6 +30,11 @@ jobs:
         run: |
           uv run maturin generate-stubs --out src
           git diff --exit-code -- src/pnet/_core.pyi
+      - name: Check that py-pnet accounts for everything in pnet
+        run: |
+          uv run python parity/extract.py
+          git diff --exit-code -- parity/pnet.json
+          uv run python -m parity.check
 
   oldest-rust:
     runs-on: ubuntu-latest
