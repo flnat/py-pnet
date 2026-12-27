@@ -19,6 +19,9 @@
 "udp::Udp" = "UDP"
 "vlan::Vlan" = "VLAN"
 
+# Second name of a pnet packet type = class in pnet.packet
+[aliases]
+
 # Constants: pnet module = enum in pnet.packet
 [constants]
 "arp::ArpHardwareTypes" = "ARPHardwareType"
@@ -47,7 +50,10 @@
 "udp::ipv4_checksum" = "UDP.with_checksum"
 "udp::ipv6_checksum" = "UDP.with_checksum"
 
-# Fields and constants whose name differs from pnet's by more than spelling style
+# Channel type or module = what holds its members, such as "datalink.Interface"
+[channels]
+
+# Fields, constants and members whose name differs from pnet's by more than spelling style
 [renamed]
 "ipv4::Ipv4Option.class" = "class_" # a Python keyword
 "icmp::time_exceeded::IcmpCodes.FragmentReasemblyTimeExceeded" = "FRAGMENT_REASSEMBLY_TIME_EXCEEDED" # misspelled in pnet
