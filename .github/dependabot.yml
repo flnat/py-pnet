@@ -11,14 +11,12 @@ updates:
     # The wheels contain these crates, so users get an update only with a new release.
     commit-message:
       prefix: fix
+    # pnet and pyo3 often need a person, so they must not hold up other updates.
     groups:
-      cargo:
-        update-types: [minor, patch]
-        # pnet needs a new parity/pnet.json, so it must not hold up the others.
-        exclude-patterns: ["pnet*"]
       cargo-security:
         applies-to: security-updates
         patterns: ["*"]
+        exclude-patterns: ["pnet*", "pyo3*"]
 
   - package-ecosystem: uv
     directory: /
