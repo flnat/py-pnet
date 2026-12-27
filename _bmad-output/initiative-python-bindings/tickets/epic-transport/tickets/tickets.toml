@@ -1,0 +1,65 @@
+# Stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Developers ping a host over IPv4 and IPv6"
+description = "A developer sends an echo request over IPv4 or IPv6 and receives the reply with the address of its sender."
+verify = "Ping localhost in CI on Linux and macOS, and parse the reply."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03", "E03-REQ-04", "E03-REQ-05", "E03-REQ-06", "E03-REQ-07"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = []
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Developers set the TTL and ECN"
+description = "A developer sets the TTL and the ECN value of the packets that a channel sends."
+verify = "Read both values back from a packet that arrived over loopback."
+covers = ["E03-REQ-08", "E03-REQ-09", "E03-REQ-10"]
+okrs = []
+invariants = ["INV-1", "INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Developers exchange whole IPv4 packets"
+description = "A developer sends and receives IPv4 packets with their header, and gets the same bytes on Linux and macOS."
+verify = "Send a packet with the DF flag over loopback in CI and compare every header field; the coverage report shows the transport family bound."
+covers = ["E03-REQ-11", "E03-REQ-12", "E03-REQ-13", "E03-REQ-14"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Developers follow the ping and traceroute guide"
+description = "A developer follows a ping and a traceroute in the documentation."
+verify = "Run the examples of the documentation in CI."
+covers = ["E03-REQ-15"]
+okrs = []
+invariants = ["INV-5", "INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = [2, 3]
+hitl = false
+risk = "low"
+refine = true

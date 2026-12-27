@@ -8,7 +8,7 @@ invariants: ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"]
 sources: [_bmad-output/initiative-python-bindings/initiative-python-bindings.md, _bmad-output/initiative-python-bindings/prd-python-bindings/prd-python-bindings.md]
 companions: [_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md, _bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md]
 after: []
-refined: false
+refined: true
 risk: high
 ---
 
@@ -67,7 +67,7 @@ A developer lists interfaces, then receives and sends frames through a context-m
 
 ## Story Coverage Matrix
 
-Proposed on 2026-12-27. The maintainer has not approved the stories yet.
+The maintainer agreed to the stories on 2026-12-27.
 
 | Story | Chunky Vertical Slice | Requirements Covered | Binding Invariants | OKRs Moved | After | Testable without root |
 |---|---|---|---|---|---|---|
@@ -78,7 +78,7 @@ Proposed on 2026-12-27. The maintainer has not approved the stories yet.
 | **S5** | Developers tune a capture on Linux | E02-REQ-20, E02-REQ-21, E02-REQ-22, E02-REQ-23 | INV-1, INV-6 | OKR-1 | S3 | Options on macOS, invalid values, parity |
 | **S6** | Developers follow the channel documentation | E02-REQ-25 | INV-5, INV-6 | — | S4, S5 | Everything except the examples that open a channel |
 
-S1 comes first, because epic-transport needs it too. S2 can run at the same time. S3 also adds the root step to CI, which decision 1 in the plan must allow. The pre-release needs no story: merging the release pull request publishes it.
+S1 comes first, because epic-transport needs it too. S2 can run at the same time. S3 also adds the root step to CI. The pre-release needs no story: merging the release pull request publishes it.
 
 ## Done when
 
@@ -100,5 +100,7 @@ S1 comes first, because epic-transport needs it too. S2 can run at the same time
 ## Notes
 
 - Decision: 2026-12-27 — The wait loop comes first in this epic, because epic-transport waits for it.
-- Proposal: 2026-12-27 — [channels-plan.md](channels-plan.md) holds the Python API, the test plan, 18 findings in pnet and 5 decisions for the maintainer. It answers the parked question about fanout, cooked mode, timeouts, buffer sizes and promiscuous mode. The epic stays unrefined until the maintainer has decided.
-- Assumption: The "Done when" script runs on GitHub's macOS machines, if the maintainer chooses CI only.
+- Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](channels-plan.md): root tests only on GitHub's machines, an error for Linux-only options on macOS, plain bytes from `receive`, and corrections for pnet's bugs in py-pnet. It holds the Python API, the test plan and 18 findings in pnet.
+- Decision: 2026-12-27 — The maintainer does not want bug reports at libpnet for now.
+- Decision: 2026-12-27 — A finding that was only read needs a test that shows it before py-pnet works around it, where a test is possible. If it turns out to be wrong, the workaround is dropped.
+- The "Done when" script for macOS runs on GitHub's machines.

@@ -8,7 +8,7 @@ invariants: ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"]
 sources: [_bmad-output/initiative-python-bindings/initiative-python-bindings.md, _bmad-output/initiative-python-bindings/prd-python-bindings/prd-python-bindings.md]
 companions: [_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md, _bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md]
 after: []
-refined: false
+refined: true
 risk: medium
 ---
 
@@ -57,7 +57,7 @@ A developer exchanges ICMP, ICMPv6, TCP, UDP or whole IPv4 packets without handl
 
 ## Story Coverage Matrix
 
-Proposed on 2026-12-27. The maintainer has not approved the stories yet.
+The maintainer agreed to the stories on 2026-12-27.
 
 | Story | Chunky Vertical Slice | Requirements Covered | Binding Invariants | OKRs Moved | After | Testable without root |
 |---|---|---|---|---|---|---|
@@ -86,7 +86,7 @@ S2 and S3 can swap places. Both change the same file, so they run one after anot
 
 ## Notes
 
-- Proposal: 2026-12-27 — [channels-plan.md](../epic-datalink/channels-plan.md) holds the Python API, the test plan, the findings in pnet and the decisions for the maintainer. The epic stays unrefined until the maintainer has decided.
+- Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](../epic-datalink/channels-plan.md), which holds the Python API, the test plan and the findings in pnet. The architecture spine describes the wait loop that this epic uses.
 - Finding: 2026-12-27 — The double close is real in pnet's source, and a TTL of 0 triggers it on Linux. py-pnet sets both options itself (finding 9 in the plan).
 - Finding: 2026-12-27 — The IPv4 length on macOS is wrong. A recorded reply with 26 payload bytes came out with 6. py-pnet corrects the header itself (finding 6 in the plan).
 - Assumption: The ping to localhost under "Done when" runs on GitHub's macOS machines. The maintainer's Mac drops pings to itself.

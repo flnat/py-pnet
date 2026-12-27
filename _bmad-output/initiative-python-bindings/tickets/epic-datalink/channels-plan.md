@@ -1,6 +1,6 @@
 ---
 title: "Plan for the network channels (E02 and E03)"
-status: proposal
+status: accepted
 created: 2026-12-27
 sources:
   - epic-datalink.md
@@ -10,7 +10,7 @@ sources:
 
 # Plan for the network channels (E02 and E03)
 
-This is a proposal. The maintainer decides the five points in [Decisions](#decisions-for-the-maintainer) before any story starts. The stories are in the two epic files.
+The maintainer agreed to this plan on 2026-12-27, with all five recommendations under [Decisions](#decisions-of-the-maintainer). The stories are in the two epic files.
 
 ## Python API
 
@@ -195,16 +195,16 @@ The firewall of this Mac runs in stealth mode and drops pings to itself; the sys
 
 ## Changes to the architecture
 
-If the maintainer agrees:
+The architecture spine contains these changes:
 
 - **AD-7:** receive with `pnet_sys::recv_from` on the channel's socket, instead of pnet's iterator macro. The macro contains findings 6 and 7.
 - **AD-8:** add `NotImplementedError` for an option that the system doesn't have.
 - **AD-6:** the loop also covers sending.
 - **Stack:** `libc` becomes a direct dependency. It is already in `Cargo.lock`.
 
-## Decisions for the maintainer
+## Decisions of the maintainer
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | 1 | May CI run the channel tests as root on GitHub's machines? | Yes |
 | 2 | Should root tests also run on your Mac? | No, CI only |

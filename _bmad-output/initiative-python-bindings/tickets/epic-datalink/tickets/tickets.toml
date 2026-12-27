@@ -1,0 +1,97 @@
+# Stories in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Waits end on time, on Ctrl-C and on close"
+description = "Every wait of a channel ends when its time is over, when the user presses Ctrl-C or when another thread closes the channel. Other Python threads keep running."
+verify = "Run the Rust tests: a wait on a real socket ends on time, on a signal and on close."
+covers = ["E02-REQ-01", "E02-REQ-02", "E02-REQ-03", "E02-REQ-04", "E02-REQ-05", "E02-REQ-06"]
+okrs = []
+invariants = ["INV-2", "INV-3"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = []
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Developers list network interfaces"
+description = "A developer lists the network interfaces with their addresses, flags and state, without root."
+verify = "Compare interfaces() with the output of the system's own tool on Linux and macOS."
+covers = ["E02-REQ-07", "E02-REQ-08"]
+okrs = []
+invariants = ["INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = []
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Developers capture and send frames on Linux"
+description = "A developer opens a channel on a Linux interface, sends a frame and receives it at the other end. CI runs these tests as root in a network of its own."
+verify = "Send a frame through a virtual cable in CI and compare it byte by byte."
+covers = ["E02-REQ-09", "E02-REQ-10", "E02-REQ-11", "E02-REQ-12", "E02-REQ-13", "E02-REQ-14", "E02-REQ-15", "E02-REQ-16", "E02-REQ-19", "E02-REQ-24"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = [1, 2]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Developers capture and send frames on macOS"
+description = "The same script works on macOS, also on interfaces without a link header."
+verify = "Send a frame over loopback and over a pair of virtual interfaces on GitHub's macOS machine."
+covers = ["E02-REQ-17", "E02-REQ-18"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = [3]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "Developers tune a capture on Linux"
+description = "A developer uses promiscuous mode, one protocol only, fanout and an existing socket on Linux, and gets a clear error for them on macOS."
+verify = "Share frames between two channels with fanout; the coverage report shows the datalink family bound."
+covers = ["E02-REQ-20", "E02-REQ-21", "E02-REQ-22", "E02-REQ-23"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = [3]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 6
+type = "story"
+title = "Developers follow the channel documentation"
+description = "A developer finds out from the documentation how to list interfaces, capture and send, and what differs between Linux and macOS."
+verify = "Run the examples of the documentation in CI."
+covers = ["E02-REQ-25"]
+okrs = []
+invariants = ["INV-5", "INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md", "_bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-6, AD-8, The wait loop)"]
+after = [4, 5]
+hitl = false
+risk = "low"
+refine = true
