@@ -1,6 +1,6 @@
 [project]
 name = "py-pnet"
-version = "0.1.0"
+version = "0.2.0a1"
 description = "Python bindings for pnet, the Rust low-level networking library"
 readme = "README.md"
 authors = [
@@ -10,6 +10,21 @@ license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 requires-python = ">=3.12"
 dependencies = []
+keywords = ["network", "packet", "pnet", "libpnet", "ethernet", "tcp", "icmp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: System :: Networking",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/flnat/py-pnet"
+Issues = "https://github.com/flnat/py-pnet/issues"
 
 [dependency-groups]
 dev = [

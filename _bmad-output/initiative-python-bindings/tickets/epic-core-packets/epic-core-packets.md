@@ -68,6 +68,10 @@ A developer parses and builds the 15 everyday packet types without root.
 - **E01-REQ-28 — Round trips (OKR-1):** IF an included packet type has no round-trip test, THEN the parity test shall fail.
 - **E01-REQ-29 — Checksum left open:** WHEN a developer omits a checksum that needs IP addresses, the builder shall set the checksum to zero.
 - **E01-REQ-30 — Replace after with_checksum:** WHEN a developer calls `replace` on a packet that `with_checksum` returned, the copy shall recompute the checksum with the same addresses.
+- **E01-REQ-31 — Wheels:** WHEN a release is built, the workflow shall produce wheels for Linux (glibc) and macOS on x86_64 and arm64, and a source package.
+- **E01-REQ-32 — Package test:** IF the tests fail against an installed wheel or source package, THEN the workflow shall upload nothing.
+- **E01-REQ-33 — Tagged upload:** WHEN a version tag is pushed, the workflow shall upload the packages to PyPI through trusted publishing. IF the tag differs from the package version, THEN the workflow shall upload nothing.
+- **E01-REQ-34 — Project page:** The README shall hold install instructions and examples that a test runs.
 
 ## Story Coverage Matrix
 

@@ -226,7 +226,7 @@ benchmarks/           scapy comparison
 | Speed benchmark | Every release | OKR-3, held at 5× |
 | Wheel install on a clean machine | Every release | OKR-2 |
 
-- **Releases:** GitHub Actions publishes to PyPI through trusted publishing, so no token is stored. A tag starts a release. The first is the pre-release that ends E02.
+- **Releases:** GitHub Actions publishes to PyPI through trusted publishing, so no token is stored. A tag starts a release. The first is the alpha 0.2.0a1 at the end of E01, then a pre-release ends E02.
 - **Cost:** none expected while the repository is public on GitHub.
 - **Telemetry:** the library collects none.
 

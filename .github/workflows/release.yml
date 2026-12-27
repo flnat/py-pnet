@@ -1,0 +1,101 @@
+name: Release
+
+# A version tag such as v0.2.0a1 builds, tests and uploads to PyPI.
+# A manual run or a pull request that touches packaging does everything except the upload.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - pyproject.toml
+      - Cargo.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Check that the tag matches the package version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(uv version --short)"
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: uv build --sdist --out-dir dist
+      - name: Test a build from the source package
+        run: scripts/test_package.sh 3.12 dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-source
+          path: dist
+          if-no-files-found: error
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-latest }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: PyO3/maturin-action@v1.51.0
+        with:
+          target: ${{ matrix.arch }}
+          manylinux: auto
+          args: --release --locked --out dist
+      - run: scripts/test_package.sh 3.12 dist/*.whl
+      - run: scripts/test_package.sh 3.15 dist/*.whl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-linux-${{ matrix.arch }}
+          path: dist
+          if-no-files-found: error
+
+  # One runner builds both architectures. The Intel wheel is tested through Rosetta.
+  macos:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: rustup toolchain install stable --profile minimal --target x86_64-apple-darwin,aarch64-apple-darwin && rustup default stable
+      - run: uvx 'maturin>=1.17,<2.0' build --release --locked --target aarch64-apple-darwin --out dist
+      - run: uvx 'maturin>=1.17,<2.0' build --release --locked --target x86_64-apple-darwin --out dist
+      - run: scripts/test_package.sh cpython-3.12-macos-aarch64 dist/*_arm64.whl
+      - run: scripts/test_package.sh cpython-3.15-macos-aarch64 dist/*_arm64.whl
+      - run: scripts/test_package.sh cpython-3.12-macos-x86_64 dist/*_x86_64.whl
+      - run: scripts/test_package.sh cpython-3.15-macos-x86_64 dist/*_x86_64.whl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-macos
+          path: dist
+          if-no-files-found: error
+
+  publish:
+    needs: [sdist, linux, macos]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/py-pnet/
+    permissions:
+      # PyPI trusted publishing: no stored token.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@v1.14.3

@@ -74,7 +74,7 @@ pnet gives Rust programs packet parsing and building, link-layer capture and sen
 - Protocols that pnet does not implement.
 - Packet dissection displays, a sniffing CLI or a scapy-compatible layer.
 
-**Pre-release:** py-pnet goes to PyPI as a pre-release after E01 and E02, to get feedback on the API early. The v1 scope stays full parity.
+**Pre-release:** py-pnet goes to PyPI as an alpha after E01 and as a second pre-release after E02, to get feedback on the API early. The v1 scope stays full parity.
 
 **Licence:** `MIT OR Apache-2.0`, the same as pnet.
 

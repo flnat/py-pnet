@@ -63,7 +63,7 @@ A Python developer can do with py-pnet what a Rust developer can do with pnet, o
 - Non-goal: protocols that pnet does not implement.
 - Non-goal: packet dissection displays, a sniffing CLI or a scapy-compatible layer.
 - Later: Windows wheels, `asyncio` channels, free-threaded wheels, and pnet's `pcap` and `netmap` backends.
-- Touch point: PyPI project `py-pnet` — pre-release and release uploads; owner: E02 for the pre-release, E05 for v1.
+- Touch point: PyPI project `py-pnet` — pre-release and release uploads; owner: E01 for the first alpha, E02 for the next pre-release, E05 for v1.
 
 ## References
 
@@ -74,3 +74,4 @@ A Python developer can do with py-pnet what a Rust developer can do with pnet, o
 
 - Decision: 2026-12-27 — The epic split comes unchanged from the PRD.
 - Decision: 2026-12-27 — A pre-release goes to PyPI at the end of E02.
+- Decision: 2026-12-27 — A first alpha, 0.2.0a1, goes to PyPI after E01 already. 0.1.0 is taken by a placeholder from December 2025.
