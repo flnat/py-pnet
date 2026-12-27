@@ -78,6 +78,9 @@ jobs:
           export PYO3_PYTHON="$(uv run python -c 'import sys; print(sys.executable)')"
           library="$(uv run python -c 'import sys; print(sys.base_prefix)')/lib"
           LD_LIBRARY_PATH="$library" DYLD_LIBRARY_PATH="$library" cargo test --locked
+      - name: Allow ping sockets, which the ping example needs
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
       - name: Packet tests as a normal user
         run: |
           test "$(id -u)" -ne 0
