@@ -76,8 +76,9 @@ jobs:
       - name: Rust tests
         run: |
           export PYO3_PYTHON="$(uv run python -c 'import sys; print(sys.executable)')"
-          library="$(uv run python -c 'import sys; print(sys.base_prefix)')/lib"
-          LD_LIBRARY_PATH="$library" DYLD_LIBRARY_PATH="$library" cargo test --locked
+          # The tests start this Python inside the test program.
+          export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)')"
+          LD_LIBRARY_PATH="$PYTHONHOME/lib" DYLD_LIBRARY_PATH="$PYTHONHOME/lib" cargo test --locked
       - name: Allow ping sockets, which the ping example needs
         if: runner.os == 'Linux'
         run: sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"

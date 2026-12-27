@@ -1,5 +1,13 @@
 use pyo3::prelude::*;
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the first channel uses it in the next pull request"
+    )
+)]
+mod channels;
 mod packets;
 mod support;
 

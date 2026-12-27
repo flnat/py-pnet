@@ -1,7 +1,7 @@
 ---
 title: "Architecture spine: Python bindings for pnet"
 template: arch-spine
-version: 1.0.0
+version: 1.1.0
 status: final
 created: 2026-12-27
 updated: 2026-12-27
@@ -124,19 +124,22 @@ flowchart TD
 - **Binds:** E02, E03
 - **Prevents:** channels that ignore Ctrl-C, freeze other threads or treat timeouts differently (INV-2, INV-3).
 - **Rule:**
-  - Every blocking receive shall use one shared loop that waits at most 100 ms per step with the GIL released.
+  - Every blocking receive and send shall use one shared loop that waits at most 100 ms per step with the GIL released.
   - Between steps the loop shall check signals, the caller's deadline and whether the channel closed.
   - The loop shall retry when the system call is interrupted.
   - The loop shall wait for a receiver that another thread holds in the same 100 ms steps.
+  - A thread shall hold the receiver or sender only during a step, never while Python code runs. A signal handler can then close the channel that its own thread waits for.
+  - `close` shall return after the file is released.
   - Sending and receiving shall use separate locks.
-- **Why:** pnet fixes the datalink timeout when the channel opens, so py-pnet must keep the caller's timeout itself.
+- **Why:** pnet fixes the datalink timeout when the channel opens, so py-pnet must keep the caller's timeout itself. pnet's sending has no time limit by default.
+- **Interface:** [The wait loop](#the-wait-loop)
 
 ### AD-7 — Transport receives bytes, not pnet packets
 
 - **Binds:** E03
-- **Prevents:** a short packet from the network causing a panic inside pnet's iterators.
-- **Rule:** The transport receiver shall not use pnet's typed iterators. It shall receive raw bytes and then parse them through AD-2 and AD-5.
-- **Why:** pnet exports its iterator macro. The spike compiled it with a type that accepts any bytes.
+- **Prevents:** a short packet from the network causing a panic inside pnet's iterators, and wrong IPv4 headers on macOS.
+- **Rule:** The transport receiver shall not use pnet's iterators or its iterator macro. It shall receive with `pnet_sys::recv_from` on the channel's socket, correct the IPv4 header fields that macOS changes, and return bytes.
+- **Why:** pnet's macro takes the size of its buffer for the size of the packet on macOS. A recorded reply lost 20 of its 26 payload bytes that way.
 
 ### AD-8 — One exception vocabulary
 
@@ -151,7 +154,10 @@ flowchart TD
 | Timeout passed | `TimeoutError` |
 | Channel already closed | `ChannelClosedError`, an `OSError` |
 | Raw access denied | `PermissionError` (INV-5) |
+| An option that the operating system doesn't have | `NotImplementedError` that names the option |
 | Any other system failure | `OSError` with its `errno` |
+
+- **How:** `os_error` in `src/channels/errors.rs` converts system errors, because PyO3's own conversion drops the `errno`. `ChannelClosedError` is defined in Python, because PyO3 0.30 crashes when it frees an object of a Rust class that extends `OSError`.
 
 ### AD-9 — Generated stubs, checked in
 
@@ -209,6 +215,7 @@ Versions checked on crates.io, PyPI and endoflife.date on 2026-12-27.
 | Name | Version |
 |---|---|
 | pnet | 0.35.0, pinned exactly |
+| libc | 0.2, the release that pnet uses. A direct dependency from the first story that needs it |
 | PyO3 | 0.30.1, with `abi3-py312` and `experimental-inspect`; the scaffold has 0.27 |
 | maturin | 1.17 or later, below 2 |
 | Rust | Stable, edition 2024, minimum 1.85 as PyO3 requires |
@@ -236,7 +243,8 @@ benchmarks/           scapy comparison
 | Packet and round-trip tests | Linux on every change, macOS after each merge to `main`, as a normal user | INV-7 |
 | Property tests with random bytes, for every packet type | Every change | INV-1 |
 | Parity test | Every change | OKR-1 |
-| Privileged channel tests, under `sudo` | Linux on every change, macOS after each merge to `main` | INV-2 to INV-5 |
+| Wait loop, with an embedded Python and a real socket | Linux on every change, macOS after each merge to `main`, as a normal user | INV-2, INV-3 |
+| Privileged channel tests, under `sudo` | Linux on every change, in a network of its own. macOS after each merge to `main` and on pull requests that change channel code, never as a required check. | INV-2 to INV-5 |
 | Speed benchmark | Every release | OKR-3, held at 5× |
 | Wheel install on a clean machine | Every release | OKR-2 |
 
@@ -251,9 +259,45 @@ benchmarks/           scapy comparison
 | Packet macro and packet API | To build | E01 | `src/packets/` |
 | Guard and exceptions | To build | E01 | `src/support/` |
 | Parity inventory | To build | E01 | `parity/` |
-| Wait loop and channel API | To build | E02 | `src/channels/` |
+| Wait loop | Built | E02 | `src/channels/wait.rs` |
+| Channel API | To build | E02 | `src/channels/` |
 
-**E03 needs E02's wait loop.** To run both in parallel, build the wait loop as the first story of E02.
+**E03 needs E02's wait loop.** It is the first story of E02, so both can run in parallel after it.
+
+### The wait loop
+
+`src/channels/wait.rs` holds everything that waits. A channel is a Python class with one `Direction` for its receiver and one for its sender:
+
+```rust
+Direction::new(handle) -> Direction<T>              // T: Send
+direction.wait(py, timeout, step) -> PyResult<R>    // timeout: Option<f64>, as Python passes it
+direction.close(py)                                 // returns when the handle is dropped
+direction.is_closed() -> bool
+```
+
+`step` is `FnMut(&mut T, Duration) -> io::Result<Option<R>>`. It runs without the GIL, and `wait` repeats it until it returns a value:
+
+| `step` returns | `wait` does |
+|---|---|
+| `Ok(Some(value))` | Returns the value |
+| `Ok(None)`: nothing happened in the given time | Checks signals, `close` and the timeout, then goes on |
+| `Err` with the kind `Interrupted` | The same |
+| Any other `Err` | Raises `OSError` with its `errno`; the channel stays open |
+| A panic | Raises `PacketError`; the channel stays open |
+
+Rules for a step:
+
+- It never blocks for longer than the duration that it gets. That is 100 ms at most, and zero for `timeout=0`.
+- It reports its own timeout as `Ok(None)`. pnet's `TimedOut` and the system's `WouldBlock` would otherwise be raised.
+- It copies received bytes out of pnet's buffer (AD-3).
+
+```rust
+fn receive(&self, py: Python<'_>, timeout: Option<f64>) -> PyResult<Vec<u8>> {
+    self.receiver.wait(py, timeout, |socket, limit| read(socket, limit))
+}
+```
+
+The tests in the same file use a real socket pair in place of a channel. `src/channels/testing.rs` starts Python for them; tests with signals run on its main thread through `attach_main`.
 
 ## Capability map
 
@@ -271,9 +315,6 @@ benchmarks/           scapy comparison
 |---|---|---|
 | Exact macro syntax and how it stores caller-set fields (AD-4) | E01 | First story |
 | CI runner images and oldest supported Linux and macOS | E01 | CI is set up |
-| Python API for fanout, cooked mode and buffer options | E02 | Epic starts |
-| Correct IPv4 lengths on macOS receive. pnet compares against the whole buffer size, which looks like a bug. | E03 | Epic starts |
-| Setting TTL or ECN: when the call fails, pnet closes the socket and then closes it again on drop | E03 | Epic starts |
 | Free-threaded wheels through `abi3t` | After v1 | A user asks |
 
 ## Open questions
