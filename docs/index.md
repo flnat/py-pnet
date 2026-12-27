@@ -55,8 +55,9 @@ print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
 ## Where to go next
 
 - [Guide](guide.md): how parsing, building, editing, checksums and errors work.
+- [Raw IP channels](channels.md): how to send and receive packets, for example to ping a host.
 - [Recipes](recipes.md): short answers, such as a TCP SYN with options or an ARP request.
-- [Example scripts](examples.md): complete programs that read a capture, write one and ping a host.
+- [Example scripts](examples.md): complete programs that read a capture, write one, ping a host and trace a route.
 - [API reference](reference.md): every class, field and constant.
 
 ## Supported packet types

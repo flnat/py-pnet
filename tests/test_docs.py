@@ -12,6 +12,7 @@ from pnet import datalink, packet, transport
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
+# tests/channels/test_examples.py runs docs/channels.md, which needs root.
 PAGES = ["README.md", "docs/index.md", "docs/guide.md", "docs/recipes.md"]
 
 
@@ -19,6 +20,10 @@ PAGES = ["README.md", "docs/index.md", "docs/guide.md", "docs/recipes.md"]
 def test_code_on_page_prints_what_it_says(
     page: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    check_page(page, capsys)
+
+
+def check_page(page: str, capsys: pytest.CaptureFixture[str]) -> None:
     """Every `print` has its output in a comment on the same line."""
     blocks = re.findall(r"```python\n(.*?)```", (ROOT / page).read_text(), re.DOTALL)
     code = "\n".join(blocks)

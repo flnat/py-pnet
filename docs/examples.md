@@ -43,3 +43,17 @@ $ python ping.py 1.1.1.1
 ```python title="examples/ping.py"
 --8<-- "examples/ping.py"
 ```
+
+## Trace the route to a host
+
+Shows the routers on the way, through [raw IP channels](channels.md). It needs root. Routers that don't answer are normal.
+
+```console
+$ sudo python traceroute.py 10.0.2.2
+ 1 10.0.1.1
+ 2 10.0.2.2
+```
+
+```python title="examples/traceroute.py"
+--8<-- "examples/traceroute.py"
+```

@@ -532,3 +532,19 @@ def test_a_closed_channel_takes_no_ttl_or_ecn() -> None:
         channel.set_ttl(1)
     with pytest.raises(transport.ChannelClosedError):
         channel.set_ecn(transport.ECN.CE)
+
+
+@privileged
+def test_only_linux_delivers_tcp_and_udp() -> None:
+    with (
+        transport.open_channel(IPProtocol.UDP) as udp,
+        transport.open_channel(IPProtocol.TCP) as tcp,
+    ):
+        for channel in (udp, tcp):
+            segment = bytes(UDP(source=1, destination=9)) + bytes(12)
+            channel.send(segment, "127.0.0.1")
+            if sys.platform == "linux":
+                assert channel.receive(timeout=5)[0] == segment
+            else:
+                with pytest.raises(TimeoutError):
+                    channel.receive(timeout=0.3)
