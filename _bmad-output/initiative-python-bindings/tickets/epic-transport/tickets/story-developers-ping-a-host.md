@@ -42,8 +42,9 @@ A developer sends an echo request over IPv4 or IPv6 and receives the reply with 
 |---|---|---|---|
 | Root tests | Another network interface on Linux, or a Mac that is not GitHub's | They refuse before the first test runs | Automated test, as a normal user |
 | E03-REQ-01, E03-REQ-02, E03-REQ-03 | A ping to `127.0.0.1` and to `::1` | A reply with the same identifier, number and payload, and the address of its sender | Automated test as root |
-| E03-REQ-02, E03-REQ-03 | Bytes, a packet object, no bytes and 8000 bytes, over a protocol for experiments | The same bytes arrive | Automated test as root |
+| E03-REQ-02, E03-REQ-03 | Bytes, a packet object, no bytes and 8192 bytes, over a protocol for experiments | The same bytes arrive | Automated test as root |
 | E03-REQ-02 | A packet that is too large | `OSError` with `EMSGSIZE`; the channel stays open | Automated test as root |
+| E03-REQ-03 | A packet that doesn't fit into the default queue of macOS | It arrives; if the queue can't grow, opening raises `OSError` | Automated test as root, Rust test |
 | E03-REQ-04 | A normal user opens a channel | `PermissionError` with `EPERM` | Automated test |
 | E03-REQ-05 | The other IP version, a zone, and text that is no address | `ValueError` | Automated test, with and without a channel |
 | E03-REQ-06 | A timeout, Ctrl-C, and `close` from another thread | `TimeoutError` on time, `KeyboardInterrupt` within 1 second, the loop ends | Automated test as root |

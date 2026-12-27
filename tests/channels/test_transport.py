@@ -97,9 +97,11 @@ def test_pings_localhost_over_ipv6() -> None:
 @both_versions
 def test_delivers_what_was_sent(version: int) -> None:
     address = ip_address(LOCALHOST[version])
+    # The most that macOS sends. Its default queue is too small to receive it.
+    large = bytes(8192)
     packet = UDP(source=1, destination=2, payload=b"in a packet")
     with transport.open_channel(PROTOCOL, version=version) as channel:
-        for sent in (b"hello", bytearray(b"\x45" * 60), bytes(8000), packet, b""):
+        for sent in (b"hello", bytearray(b"\x45" * 60), large, packet, b""):
             channel.send(sent, address)
             assert channel.receive(timeout=5) == (bytes(sent), address)
 

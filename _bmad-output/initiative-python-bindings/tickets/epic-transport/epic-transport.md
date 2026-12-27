@@ -89,4 +89,5 @@ S2 and S3 can swap places. Both change the same file, so they run one after anot
 - Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](../epic-datalink/channels-plan.md), which holds the Python API, the test plan and the findings in pnet. The architecture spine describes the wait loop that this epic uses.
 - Finding: 2026-12-27 — The double close is real in pnet's source, and a TTL of 0 triggers it on Linux. py-pnet sets both options itself (finding 9 in the plan).
 - Finding: 2026-12-27 — The IPv4 length on macOS is wrong. A recorded reply with 26 payload bytes came out with 6. py-pnet corrects the header itself (finding 6 in the plan).
+- Finding: 2026-12-27 — macOS gives a raw socket a queue of 8192 bytes, and drops a packet without an error if it and the address of its sender don't fit. pnet leaves it at that. On IPv4, packets of more than 8176 bytes with their header never arrived. py-pnet raises the queue to 262144 bytes.
 - Assumption: The ping to localhost under "Done when" runs on GitHub's macOS machines. The maintainer's Mac drops pings to itself.

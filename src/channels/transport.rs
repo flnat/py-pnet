@@ -26,6 +26,10 @@ use crate::support::errors::packet_error;
 /// No IP packet is larger.
 const BUFFER_SIZE: usize = 65_536;
 
+/// What macOS keeps of the packets that nobody has received yet. By default it
+/// is 8192 bytes, and macOS drops a larger packet without an error.
+const MACOS_QUEUE_SIZE: libc::c_int = 262_144;
+
 /// Sends and receives the packets of one IP protocol. Open it with
 /// `open_channel`, and use it in a `with` statement to close it at the end.
 ///
@@ -284,7 +288,22 @@ fn unless_blocked<T>(result: io::Result<T>) -> io::Result<Option<T>> {
     }
 }
 
-/// Keeps the socket from blocking, and from staying open in child processes.
+fn set_option(
+    socket: &FileDesc,
+    level: libc::c_int,
+    option: libc::c_int,
+    value: libc::c_int,
+) -> io::Result<()> {
+    let size = mem::size_of_val(&value) as libc::socklen_t;
+    // SAFETY: The pointer is valid for the size that the call gets.
+    match unsafe { libc::setsockopt(socket.fd, level, option, (&raw const value).cast(), size) } {
+        -1 => Err(io::Error::last_os_error()),
+        _ => Ok(()),
+    }
+}
+
+/// Keeps the socket from blocking, from staying open in child processes, and
+/// from dropping large packets.
 fn prepare(socket: &Arc<FileDesc>) -> io::Result<()> {
     let set = |command, value: libc::c_int| {
         // SAFETY: These commands take an integer, and the socket is open.
@@ -296,6 +315,9 @@ fn prepare(socket: &Arc<FileDesc>) -> io::Result<()> {
     let status = set(libc::F_GETFL, 0)?;
     set(libc::F_SETFL, status | libc::O_NONBLOCK)?;
     set(libc::F_SETFD, libc::FD_CLOEXEC)?;
+    if cfg!(target_os = "macos") {
+        set_option(socket, libc::SOL_SOCKET, libc::SO_RCVBUF, MACOS_QUEUE_SIZE)?;
+    }
     Ok(())
 }
 
@@ -322,6 +344,10 @@ mod tests {
         theirs.connect(ours.local_addr().unwrap()).unwrap();
         let fd = ours.into_raw_fd();
         let socket = Arc::new(FileDesc { fd });
+        if cfg!(target_os = "macos") {
+            // The default for raw sockets. UDP sockets have more.
+            set_option(&socket, libc::SOL_SOCKET, libc::SO_RCVBUF, 8192).unwrap();
+        }
         prepare(&socket).unwrap();
         let receiver = TransportReceiver {
             socket,
@@ -392,6 +418,26 @@ mod tests {
             let (data, _) = receive(py, &receiver, Some(5.0)).unwrap();
             assert_eq!(data.as_bytes(), b"fine");
         });
+    }
+
+    #[test]
+    fn receives_a_packet_that_is_larger_than_the_default_queue_of_macos() {
+        let (receiver, sender) = receiver(Ipv6(Test1));
+        // macOS counts the address of the sender too. UDP allows 9216 bytes.
+        for length in [8176, 8177, 8192, 9216] {
+            sender.send(&vec![7; length]).unwrap();
+            let received = attach(|py| receiver.wait(py, Some(5.0), read)).unwrap();
+            assert_eq!(received.0.map(|data| data.len()), Some(length));
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_queue_that_cannot_grow_is_an_error() {
+        // The system refuses the option for a file that is no socket.
+        let fd = std::fs::File::open("/dev/null").unwrap().into_raw_fd();
+        let error = prepare(&Arc::new(FileDesc { fd })).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(libc::ENOTSOCK));
     }
 
     #[test]
