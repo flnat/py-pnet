@@ -12,7 +12,7 @@ TESTED = {cls.__name__ for cls in VALID}
 def test_everything_in_pnet_is_accounted_for() -> None:
     assert list(gaps(INVENTORY, STATUS, pnet, TESTED)) == []
     assert coverage(INVENTORY, STATUS) == (
-        "23 of 36 packet types of pnet 0.35.0 bound, 13 pending"
+        "26 of 36 packet types of pnet 0.35.0 bound, 10 pending"
     )
 
 
@@ -70,14 +70,14 @@ def test_names_a_status_for_something_pnet_does_not_have() -> None:
 
 def test_checks_an_alias_like_the_type_that_it_stands_for() -> None:
     status = copy.deepcopy(STATUS)
-    status["pending"]["epic-remaining-packets"].remove("ipv6::HopByHop")
     fields = {"next_header": 1, "hdr_ext_len": 2, "options": 3}
 
     def found(tested: set[str], **classes: Any) -> list[str]:
-        api = SimpleNamespace(packet=SimpleNamespace(**vars(pnet.packet), **classes))
-        return sorted(gaps(INVENTORY, status, api, tested))
+        packet = SimpleNamespace(**vars(pnet.packet))
+        del packet.IPv6HopByHop
+        vars(packet).update(classes)
+        return sorted(gaps(INVENTORY, status, SimpleNamespace(packet=packet), tested))
 
-    status["aliases"]["ipv6::HopByHop"] = "IPv6HopByHop"
     assert found(TESTED) == ["ipv6::HopByHop: pnet.packet has no IPv6HopByHop"]
 
     complete = SimpleNamespace(**fields)

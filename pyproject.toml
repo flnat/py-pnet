@@ -77,7 +77,7 @@ include = ["src/**/*.py", "src/**/*.pyi", "tests/**/*.py", "benchmarks/**/*.py",
 extend-exclude = ["src/pnet/_core.pyi"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "RUF022"]
 
 [build-system]
 requires = ["maturin>=1.17,<2.0"]

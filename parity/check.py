@@ -57,7 +57,8 @@ def gaps(
         if cls is None:
             yield f"{entry}: pnet.packet has no {name}"
             continue
-        if name not in tested:
+        # A second name of a class shares the test of that class.
+        if getattr(cls, "__name__", name) not in tested:
             yield f"{entry}: {name} has no round-trip test"
         for field in fields:
             ours = renamed.get(f"{origin}.{field}", field)

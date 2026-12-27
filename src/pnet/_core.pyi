@@ -9,7 +9,7 @@ from ipaddress import IPv4Address, IPv6Address
 from typing import SupportsBytes, SupportsIndex, final
 from typing_extensions import disjoint_base
 
-__all__ = ["ARP", "DHCP", "Ethernet", "FlowControl", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "IPv4", "IPv4Option", "IPv6", "MACAddress", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "UDP", "USBPcap", "VLAN", "VXLAN"]
+__all__ = ["ARP", "DHCP", "Ethernet", "FlowControl", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "UDP", "USBPcap", "VLAN", "VXLAN"]
 
 @final
 class ARP:
@@ -998,6 +998,185 @@ class IPv6:
     def version(self, /) -> int:
         """
         IP version, 6 in a valid packet and by default.
+        """
+
+@final
+class IPv6Extension:
+    """
+    Options of an IPv6 packet, for every router (`IPv6HopByHop`) or only for
+    the destination (`IPv6Destination`).
+
+    `IPv6HopByHop` and `IPv6Destination` are other names for this class. The
+    field `next_header` of the header before tells them apart.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, next_header: SupportsIndex, hdr_ext_len: SupportsIndex | None = ..., options: Buffer | SupportsBytes = ..., payload: Buffer | SupportsBytes = ...) -> IPv6Extension:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def hdr_ext_len(self, /) -> int:
+        """
+        Size of the header in units of 8 bytes, without the first 8 bytes.
+        """
+    @property
+    def next_header(self, /) -> int:
+        """
+        Protocol of the payload. Compare with `IPProtocol`.
+        """
+    @property
+    def options(self, /) -> bytes:
+        """
+        The bytes of the options. If `hdr_ext_len` is computed, building
+        adds zeros until the header is a multiple of 8 bytes long.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> IPv6Extension:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        The bytes after this header.
+        """
+    def replace(self, /, *, next_header: SupportsIndex = ..., hdr_ext_len: SupportsIndex | None = ..., options: Buffer | SupportsBytes = ..., payload: Buffer | SupportsBytes = ...) -> IPv6Extension:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+
+@final
+class IPv6Fragment:
+    """
+    The IPv6 fragment header, for one piece of a packet that was too large.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, next_header: SupportsIndex, reserved: SupportsIndex = ..., fragment_offset: SupportsIndex = ..., reserved2: SupportsIndex = ..., more_fragments: bool = ..., id: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> IPv6Fragment:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def fragment_offset(self, /) -> int:
+        """
+        Position of the piece in the whole packet, in units of 8 bytes.
+        """
+    @property
+    def id(self, /) -> int:
+        """
+        Number that all pieces of one packet share.
+        """
+    @property
+    def more_fragments(self, /) -> bool:
+        """
+        False for the last piece.
+        """
+    @property
+    def next_header(self, /) -> int:
+        """
+        Protocol of the whole packet. Compare with `IPProtocol`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> IPv6Fragment:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        The bytes after this header. Only the piece with offset 0 has the
+        start of the next header.
+        """
+    def replace(self, /, *, next_header: SupportsIndex = ..., reserved: SupportsIndex = ..., fragment_offset: SupportsIndex = ..., reserved2: SupportsIndex = ..., more_fragments: bool = ..., id: SupportsIndex = ..., payload: Buffer | SupportsBytes = ...) -> IPv6Fragment:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def reserved(self, /) -> int:
+        """
+        Reserved bits after `next_header`, zero by default.
+        """
+    @property
+    def reserved2(self, /) -> int:
+        """
+        Reserved bits before `more_fragments`, zero by default.
+        """
+
+@final
+class IPv6Routing:
+    """
+    The IPv6 routing header, a list of places to visit on the way.
+    """
+    def __bytes__(self, /) -> bytes: ...
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __len__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, *, next_header: SupportsIndex, hdr_ext_len: SupportsIndex | None = ..., routing_type: SupportsIndex, segments_left: SupportsIndex = ..., data: Buffer | SupportsBytes = ..., payload: Buffer | SupportsBytes = ...) -> IPv6Routing:
+        """
+        Build a packet. Omitted lengths are computed, and checksums where
+        the packet alone is enough.
+        """
+    def __repr__(self, /) -> str: ...
+    @property
+    def data(self, /) -> bytes:
+        """
+        The rest of the header, which depends on `routing_type`. It has 4
+        bytes or 8, 16, 24, ... more. By default, it is 4 zeros.
+        """
+    @property
+    def hdr_ext_len(self, /) -> int:
+        """
+        Size of the header in units of 8 bytes, without the first 8 bytes.
+        """
+    @property
+    def next_header(self, /) -> int:
+        """
+        Protocol of the payload. Compare with `IPProtocol`.
+        """
+    @staticmethod
+    def parse(data: Buffer, /) -> IPv6Routing:
+        """
+        Parse a packet from bytes. The packet keeps its own copy.
+        """
+    @property
+    def payload(self, /) -> bytes:
+        """
+        The bytes after this header.
+        """
+    def replace(self, /, *, next_header: SupportsIndex = ..., hdr_ext_len: SupportsIndex | None = ..., routing_type: SupportsIndex = ..., segments_left: SupportsIndex = ..., data: Buffer | SupportsBytes = ..., payload: Buffer | SupportsBytes = ...) -> IPv6Routing:
+        """
+        Return a copy with the named fields changed.
+
+        Lengths and checksums that you never passed are computed again.
+        Pass None to compute one that you passed or parsed.
+        """
+    @property
+    def routing_type(self, /) -> int:
+        """
+        Kind of routing header, such as 4 for segment routing.
+        """
+    @property
+    def segments_left(self, /) -> int:
+        """
+        How many of the places are still ahead.
         """
 
 @final

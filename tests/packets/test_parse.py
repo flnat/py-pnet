@@ -38,6 +38,9 @@ from pnet.packet import (
     IPv4Option,
     IPv4OptionNumber,
     IPv6,
+    IPv6Extension,
+    IPv6Fragment,
+    IPv6Routing,
     MACAddress,
     PacketError,
     TCPFlags,
@@ -72,6 +75,9 @@ MINIMUM_SIZES: list[tuple[Callable[[bytes], Any], int]] = [
     (SLL2.parse, 20),
     (USBPcap.parse, 27),
     (DHCP.parse, 236),
+    (IPv6Extension.parse, 2),
+    (IPv6Routing.parse, 4),
+    (IPv6Fragment.parse, 8),
 ]
 
 
