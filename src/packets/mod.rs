@@ -3,7 +3,7 @@
 #[macro_use]
 pub mod declare;
 
-mod build;
+pub mod build;
 
 pub mod arp;
 pub mod dhcp;

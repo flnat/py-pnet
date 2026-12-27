@@ -75,3 +75,5 @@ print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
 | Capture headers | `SLL`, `SLL2`, `USBPcap` |
 
 These are all 36 packet types of pnet 0.35.
+
+`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host.

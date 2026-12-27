@@ -166,7 +166,9 @@ dependencies = [
 name = "py_pnet"
 version = "0.2.0-alpha.3"
 dependencies = [
+ "libc",
  "pnet",
+ "pnet_sys",
  "pyo3",
 ]
 

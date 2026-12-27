@@ -72,7 +72,9 @@ print(closer.ttl)  # 1
 - **Tunnels and services:** GRE, VXLAN, DHCP and DNS
 - **Capture headers:** Linux cooked captures (SLL and SLL2) and USBPcap
 
-These are all 36 packet types of pnet 0.35. Channels for raw frames and transport protocols are planned.
+These are all 36 packet types of pnet 0.35.
+
+`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host. Channels for raw Ethernet frames are planned.
 
 ## License
 
