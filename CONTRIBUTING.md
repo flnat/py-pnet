@@ -20,6 +20,11 @@ END_COMMIT_OVERRIDE
 
 ## Releases
 
-release-please keeps a release pull request open with the next version and changelog. **Merging it publishes to PyPI**, once every package has passed the tests.
+release-please keeps a release pull request open with the next version and changelog. **Merging it publishes to PyPI**, once every package has passed the tests. An uploaded version can't be replaced.
 
-If a build fails after the merge, rerun the failed jobs of the Release workflow. An uploaded version can't be replaced.
+Before you merge it:
+
+1. Choose **Approve workflows to run** on the pull request. GitHub holds its checks until a person does this, and again after each update by release-please.
+2. Wait until all checks pass.
+
+If a job fails after the merge, rerun the failed jobs of the Release workflow. The macOS job can also fail because no runner was free. Rerunning it is enough then.
