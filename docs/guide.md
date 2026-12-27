@@ -97,6 +97,8 @@ print(fresh.checksum == closer.checksum)  # True
 
 If the size changes too, compute the length as well: `total_length=None` for `IPv4`, `payload_length=None` for `IPv6` and `length=None` for `UDP`. `DNS` has a count for each section, such as `response_count` for `responses`.
 
+A packet that was cut off inside its header takes no new payload, because the payload would be read as the rest of the header. `replace` raises a `PacketError` unless you complete the header in the same call.
+
 ## Checksums
 
 | Class | Checksum |

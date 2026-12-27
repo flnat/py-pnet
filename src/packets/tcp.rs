@@ -66,14 +66,16 @@ impl Build for TCP {
     }
 
     fn extension_size(data: &[u8]) -> usize {
-        TcpPacket::new(data).map_or(0, |p| p.get_options_raw().len())
+        TcpPacket::new(data).map_or(0, |p| {
+            (usize::from(p.get_data_offset()) * WORD).saturating_sub(Self::header_size())
+        })
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         draft.check_size("payload", u16::MAX.into())?;
         if draft.computes("data_offset") {
-            let words = draft.header_len() / 4;
-            draft.set_data_offset(words as u8);
+            let words = draft.header_words("data_offset")?;
+            draft.set_data_offset(words);
         }
         let mut data = draft.join();
         if draft.computes("checksum") {
@@ -132,8 +134,10 @@ impl Item for TCPOption {
 impl Build for TCPOption {
     type Header = MutableTcpOptionPacket<'static>;
 
+    const PAYLOAD: &'static str = "data";
+
     fn extension_size(data: &[u8]) -> usize {
-        TcpOptionPacket::new(data).map_or(0, |p| p.get_length_raw().len())
+        TcpOptionPacket::new(data).map_or(0, |p| (!one_byte(p.get_number())).into())
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {

@@ -27,6 +27,7 @@ pub struct Recipe {
     payload: usize,
     computed: Vec<&'static str>,
     addresses: Option<(IpAddr, IpAddr)>,
+    cut_off: bool,
 }
 
 impl Recipe {
@@ -39,6 +40,7 @@ impl Recipe {
             payload,
             computed: Vec::new(),
             addresses: None,
+            cut_off: false,
         }
     }
 }
@@ -55,6 +57,9 @@ pub trait Header: Sized {
 pub trait Build {
     type Header: Header;
 
+    /// The field that holds the bytes after the header.
+    const PAYLOAD: &'static str = "payload";
+
     /// Size of the smallest header, which is the fixed part for most types.
     fn header_size() -> usize {
         Self::Header::minimum_size()
@@ -68,7 +73,8 @@ pub trait Build {
     /// Sets defaults other than zero and names the computed fields.
     fn defaults(_draft: &mut Draft<Self::Header>) {}
 
-    /// Size of the variable part of the header in a parsed packet.
+    /// Size of the variable part of the header, as the header announces it. A
+    /// parsed packet may end before that.
     fn extension_size(_data: &[u8]) -> usize {
         0
     }
@@ -112,6 +118,8 @@ pub struct Draft<H> {
     /// Whether the size limit applies. Parsed packets may already exceed it
     /// and stay editable, until an argument sets their size.
     check_size: bool,
+    /// Whether the packet was parsed and ended before the end of its header.
+    cut_off: bool,
 }
 
 impl<H> Deref for Draft<H> {
@@ -139,6 +147,7 @@ impl<H: Header> Draft<H> {
 
     pub fn split(packet: &'static str, data: &[u8], recipe: &Recipe) -> Self {
         let (header, rest) = data.split_at(recipe.header);
+        let cut_off = recipe.cut_off || recipe.extension > rest.len();
         let (extension, rest) = rest.split_at(recipe.extension.min(rest.len()));
         let (payload, trailer) = rest.split_at(recipe.payload.min(rest.len()));
         Self {
@@ -154,6 +163,7 @@ impl<H: Header> Draft<H> {
             problem: None,
             addresses: recipe.addresses,
             check_size: false,
+            cut_off,
         }
     }
 
@@ -165,7 +175,23 @@ impl<H: Header> Draft<H> {
             payload: self.payload.len(),
             computed: self.computed,
             addresses: self.addresses,
+            cut_off: self.cut_off,
         }
+    }
+
+    /// Fails if a new payload follows a header that is still cut off, because
+    /// it would be read as the rest of the header. `announced` is the size of
+    /// the variable part that the finished header announces.
+    pub fn check_header(
+        &mut self,
+        payload: &str,
+        announced: impl FnOnce() -> usize,
+    ) -> PyResult<()> {
+        self.cut_off = self.cut_off && announced() != self.extension.len();
+        if self.cut_off && !self.payload.is_empty() {
+            return Err(self.error(payload, "cannot change, because the header is cut off"));
+        }
+        Ok(())
     }
 
     /// Writes one argument, or notes that its field is to be computed.
@@ -303,6 +329,14 @@ impl<H: Header> Draft<H> {
 
     pub fn header_len(&self) -> usize {
         self.header.bytes().len() + self.extension.len()
+    }
+
+    /// The header length in units of 4 bytes, for its field.
+    pub fn header_words(&self, field: &str) -> PyResult<u8> {
+        if self.header_len() % WORD != 0 {
+            return Err(self.error(field, "cannot be computed, because the options are cut off"));
+        }
+        Ok((self.header_len() / WORD) as u8)
     }
 
     /// Size of the packet without its trailer.

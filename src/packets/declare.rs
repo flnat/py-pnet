@@ -171,6 +171,7 @@ macro_rules! packet {
                     };
                     change(&mut draft)?;
                     let data = Self::finish(&mut draft)?.into_boxed_slice();
+                    draft.check_header(Self::PAYLOAD, || Self::extension_size(&data))?;
                     Ok(Self { data, recipe: Some(draft.recipe()) })
                 })
                 .unwrap_or_else(|_| {

@@ -170,7 +170,7 @@ def test_a_cut_off_header_has_no_payload() -> None:
     header = IPv6Extension.parse(b"\x11\1" + b"abc")
 
     assert (header.options, header.payload) == (b"abc", b"")
-    assert bytes(header.replace(payload=b"xy")) == b"\x11\1abcxy"
+    assert bytes(header.replace(next_header=6)) == b"\6\1abc"
 
 
 @pytest.mark.parametrize(
