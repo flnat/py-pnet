@@ -9,7 +9,7 @@ use std::time::Duration;
 use pnet::packet::Packet;
 use pnet::packet::ip::IpNextHeaderProtocol;
 use pnet::packet::ipv4::Ipv4Packet;
-use pnet::transport::TransportChannelType::Layer4;
+use pnet::transport::TransportChannelType::{Layer3, Layer4};
 use pnet::transport::TransportProtocol::{Ipv4, Ipv6};
 use pnet::transport::{TransportReceiver, TransportSender, transport_channel};
 use pnet_sys::FileDesc;
@@ -18,7 +18,7 @@ use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyTuple};
 
-use super::errors::{ChannelClosedError, os_error};
+use super::errors::{ChannelClosedError, channel_closed, os_error};
 use super::wait::{Direction, ready};
 use crate::packets::build::{AddressInput, Input, PayloadInput, UInt};
 use crate::support::errors::packet_error;
@@ -40,6 +40,8 @@ pub struct TransportChannel {
     sender: Direction<TransportSender>,
     receiver: Direction<TransportReceiver>,
     version: u8,
+    whole_packets: bool,
+    file: libc::c_int,
 }
 
 /// Opens a channel for an IP protocol, such as `IPProtocol.ICMP`.
@@ -48,26 +50,41 @@ pub struct TransportChannel {
 /// `PermissionError` without it. `ttl` and `ecn` are the values that `set_ttl`
 /// and `set_ecn` change later. Without them, the system chooses.
 ///
+/// With `whole_packets`, the channel sends and receives IPv4 packets with their
+/// header. You can parse and build them with `IPv4`.
+///
 /// macOS never delivers TCP or UDP packets to a channel, and by default it
 /// sends no packet with more than 8192 bytes.
 #[pyfunction(name = "open_transport_channel")]
-#[pyo3(signature = (protocol, *, version: "SupportsIndex" = 4, ttl = None, ecn = None))]
+#[pyo3(signature = (protocol, *, version: "SupportsIndex" = 4, whole_packets = false, ttl = None, ecn = None))]
 pub fn open_channel(
     py: Python<'_>,
     protocol: UInt<u8, 8>,
     #[pyo3(from_py_with = ip_version)] version: u8,
+    whole_packets: bool,
     ttl: Option<UInt<u8, 8>>,
     ecn: Option<UInt<u8, 2>>,
 ) -> PyResult<TransportChannel> {
     let ttl = ttl.map(valid_ttl).transpose()?;
     let ecn = ecn.map(|ecn| valid("ecn", ecn)).transpose()?;
     let protocol = IpNextHeaderProtocol(valid("protocol", protocol)?);
-    let protocol = if version == 4 {
-        Ipv4(protocol)
-    } else {
-        Ipv6(protocol)
+    let kind = match (version, whole_packets) {
+        (4, false) => Layer4(Ipv4(protocol)),
+        (4, true) => Layer3(protocol),
+        (_, false) => Layer4(Ipv6(protocol)),
+        (_, true) => {
+            let message = "whole_packets needs IP version 4: pnet has no such channel for IPv6";
+            return Err(PyValueError::new_err(message));
+        }
     };
-    let (sender, receiver) = transport_channel(BUFFER_SIZE, Layer4(protocol))
+    if whole_packets {
+        for (name, given) in [("ttl", ttl.is_some()), ("ecn", ecn.is_some())] {
+            if given {
+                return Err(in_the_packet(name));
+            }
+        }
+    }
+    let (sender, receiver) = transport_channel(BUFFER_SIZE, kind)
         .and_then(|(sender, receiver)| {
             prepare(&receiver.socket)?;
             if let Some(ttl) = ttl {
@@ -80,9 +97,11 @@ pub fn open_channel(
         })
         .map_err(|error| os_error(py, &error))?;
     Ok(TransportChannel {
+        file: sender.socket.fd,
         sender: Direction::new(sender),
         receiver: Direction::new(receiver),
         version,
+        whole_packets,
     })
 }
 
@@ -90,8 +109,9 @@ pub fn open_channel(
 impl TransportChannel {
     /// Sends one packet, given as bytes or as a packet object, to an IP address.
     ///
-    /// The system adds the IP header. Raises `TimeoutError` if it doesn't take
-    /// the packet within `timeout` seconds.
+    /// The system adds the IP header, unless the channel has `whole_packets`.
+    /// Raises `TimeoutError` if it doesn't take the packet within `timeout`
+    /// seconds.
     #[pyo3(signature = (data, destination, timeout = None))]
     fn send(
         &self,
@@ -102,13 +122,21 @@ impl TransportChannel {
     ) -> PyResult<()> {
         let destination = destination.check(self.version)?;
         let data = valid("data", data)?;
+        let least = Ipv4Packet::minimum_packet_size();
+        if self.whole_packets && data.len() < least {
+            let length = data.len();
+            return Err(packet_error(format!(
+                "a whole IPv4 packet needs at least {least} bytes, got {length}"
+            )));
+        }
         self.sender.wait(py, timeout, |sender, limit| {
             write(sender, limit, &data, destination)
         })
     }
 
-    /// Waits for a packet. Returns its bytes without the IP header, and the
-    /// address that it came from.
+    /// Waits for a packet. Returns its bytes and the address that it came from.
+    /// The bytes start after the IP header, unless the channel has
+    /// `whole_packets`.
     ///
     /// Raises `TimeoutError` if none arrives within `timeout` seconds.
     #[pyo3(signature = (timeout = None))]
@@ -125,6 +153,9 @@ impl TransportChannel {
     #[pyo3(signature = (ttl, /))]
     fn set_ttl(&self, py: Python<'_>, ttl: UInt<u8, 8>) -> PyResult<()> {
         let ttl = valid_ttl(ttl)?;
+        if self.whole_packets {
+            return Err(in_the_packet("ttl"));
+        }
         self.sender.wait(py, None, |sender, _| {
             set_ttl(&sender.socket, self.version, ttl).map(Some)
         })
@@ -134,9 +165,21 @@ impl TransportChannel {
     #[pyo3(signature = (ecn, /))]
     fn set_ecn(&self, py: Python<'_>, ecn: UInt<u8, 2>) -> PyResult<()> {
         let ecn = valid("ecn", ecn)?;
+        if self.whole_packets {
+            return Err(in_the_packet("ecn"));
+        }
         self.sender.wait(py, None, |sender, _| {
             set_ecn(&sender.socket, self.version, ecn).map(Some)
         })
+    }
+
+    /// The number of the socket, to wait for several channels with `selectors`.
+    /// It never blocks. The channel still owns and closes it.
+    fn fileno(&self) -> PyResult<libc::c_int> {
+        if self.closed() {
+            return Err(channel_closed());
+        }
+        Ok(self.file)
     }
 
     /// Closes the channel. Threads that wait for it get a `ChannelClosedError`,
@@ -178,6 +221,13 @@ fn ip_version(object: &Bound<'_, PyAny>) -> PyResult<u8> {
         Ok(Some(version @ (4 | 6))) => Ok(version),
         _ => Err(PyValueError::new_err("version must be 4 or 6")),
     }
+}
+
+/// The system would ignore the option without an error.
+fn in_the_packet(name: &str) -> PyErr {
+    PyValueError::new_err(format!(
+        "{name} has no effect with whole_packets: set it in the packet"
+    ))
 }
 
 fn valid_ttl(ttl: UInt<u8, 8>) -> PyResult<u8> {
@@ -282,22 +332,42 @@ fn read(receiver: &mut TransportReceiver, limit: Duration) -> io::Result<Option<
         return Ok(None);
     };
     let source = pnet_sys::sockaddr_to_addr(&source, mem::size_of_val(&source))?.ip();
-    let packet = &receiver.buffer[..length];
+    let packet = &mut receiver.buffer[..length];
     let data = match receiver.channel_type {
         // The system includes the header for IPv4, but not for IPv6.
-        Layer4(Ipv4(_)) => without_ipv4_header(packet),
-        _ => Some(packet),
+        Layer4(Ipv6(_)) => Some(packet.to_vec()),
+        Layer4(Ipv4(_)) => ipv4_header_length(packet).map(|length| packet[length..].to_vec()),
+        Layer3(_) => ipv4_header_length(packet).map(|_| {
+            if cfg!(target_os = "macos") {
+                restore_ipv4_header(packet);
+            }
+            packet.to_vec()
+        }),
     };
-    Ok(Some((data.map(<[u8]>::to_vec), source)))
+    Ok(Some((data, source)))
 }
 
-fn without_ipv4_header(packet: &[u8]) -> Option<&[u8]> {
+/// None if the header is malformed or longer than the packet.
+fn ipv4_header_length(packet: &[u8]) -> Option<usize> {
     let header = Ipv4Packet::new(packet)?;
     let length = usize::from(header.get_header_length()) * 4;
-    if header.get_version() != 4 || length < Ipv4Packet::minimum_packet_size() {
-        return None;
+    let valid = Ipv4Packet::minimum_packet_size()..=packet.len();
+    (header.get_version() == 4 && valid.contains(&length)).then_some(length)
+}
+
+/// Undoes what macOS does to the header of a packet that arrives. It takes the
+/// size of the header off the total length, and stores the length and the flags
+/// with the fragment offset in the byte order of the computer.
+fn restore_ipv4_header(packet: &mut [u8]) {
+    let field = |start: usize| [packet[start], packet[start + 1]];
+    let (length, flags) = (field(2), field(6));
+    if usize::from(u16::from_be_bytes(length)) == packet.len() {
+        return;
     }
-    packet.get(length..)
+    // No IPv4 packet is longer than the largest number.
+    let length = u16::try_from(packet.len()).unwrap_or(u16::MAX);
+    packet[2..4].copy_from_slice(&length.to_be_bytes());
+    packet[6..8].copy_from_slice(&u16::from_ne_bytes(flags).to_be_bytes());
 }
 
 /// The space or the packet that `ready` saw can be gone again.
@@ -372,7 +442,7 @@ mod tests {
     use crate::channels::testing::attach;
     use crate::support::errors::PacketError;
     use pnet::packet::ip::IpNextHeaderProtocols::Test1;
-    use pnet::transport::TransportProtocol;
+    use pnet::transport::TransportChannelType;
     use pyo3::exceptions::PyTimeoutError;
     use pyo3::types::PyString;
     use std::net::UdpSocket;
@@ -383,7 +453,7 @@ mod tests {
 
     /// A receiver on a UDP socket, which needs no root, and a socket that is
     /// connected to it. What arrives there stands for what a raw socket gives.
-    fn receiver(protocol: TransportProtocol) -> (Direction<TransportReceiver>, UdpSocket) {
+    fn receiver(kind: TransportChannelType) -> (Direction<TransportReceiver>, UdpSocket) {
         let ours = UdpSocket::bind((LOCALHOST, 0)).unwrap();
         let theirs = UdpSocket::bind((LOCALHOST, 0)).unwrap();
         theirs.connect(ours.local_addr().unwrap()).unwrap();
@@ -397,7 +467,7 @@ mod tests {
         let receiver = TransportReceiver {
             socket,
             buffer: vec![0; BUFFER_SIZE],
-            channel_type: Layer4(protocol),
+            channel_type: kind,
         };
         (Direction::new(receiver), theirs)
     }
@@ -410,7 +480,7 @@ mod tests {
 
     #[test]
     fn receives_ipv6_packets_as_they_are() {
-        let (receiver, sender) = receiver(Ipv6(Test1));
+        let (receiver, sender) = receiver(Layer4(Ipv6(Test1)));
         let source: IpAddr = LOCALHOST.parse().unwrap();
         for data in [&b"hello"[..], b""] {
             sender.send(data).unwrap();
@@ -421,7 +491,7 @@ mod tests {
 
     #[test]
     fn removes_the_ipv4_header_with_its_options() {
-        let (receiver, sender) = receiver(Ipv4(Test1));
+        let (receiver, sender) = receiver(Layer4(Ipv4(Test1)));
         for words in [5, 6, 15] {
             for data in [&b"hello"[..], b""] {
                 sender.send(&[&ipv4_header(words), data].concat()).unwrap();
@@ -432,8 +502,46 @@ mod tests {
     }
 
     #[test]
+    fn restores_the_header_of_a_whole_packet_on_macos() {
+        // A ping reply with the "don't fragment" flag.
+        let mut sent = vec![0x45, 0, 0, 0, 0x12, 0x34, 0x40, 0, 64, 1, 0, 0];
+        sent.extend([127, 0, 0, 1, 127, 0, 0, 1]);
+        // Lengths of 257 and 514 have the same bytes in both orders.
+        for length in [20_u16, 46, 256, 257, 276, 277, 514, 534, 8192, 65_535] {
+            sent.resize(length.into(), 7);
+            sent[2..4].copy_from_slice(&length.to_be_bytes());
+
+            let mut received = sent.clone();
+            received[2..4].copy_from_slice(&(length - 20).to_ne_bytes());
+            received[6..8].copy_from_slice(&0x4000_u16.to_ne_bytes());
+            restore_ipv4_header(&mut received);
+            assert_eq!(received, sent, "{length}");
+
+            restore_ipv4_header(&mut received);
+            assert_eq!(received, sent, "{length}, already right");
+        }
+    }
+
+    #[test]
+    fn returns_whole_packets_with_their_header() {
+        let (receiver, sender) = receiver(Layer3(Test1));
+        let mut packet = [&ipv4_header(6)[..], b"hello"].concat();
+        packet[3] = 29;
+        attach(|py| {
+            for wrong in [&packet[..19], &packet[..23], b""] {
+                sender.send(wrong).unwrap();
+                let error = receive(py, &receiver, Some(5.0)).unwrap_err();
+                assert!(error.is_instance_of::<PacketError>(py), "{wrong:?}");
+            }
+            sender.send(&packet).unwrap();
+            let (data, _) = receive(py, &receiver, Some(5.0)).unwrap();
+            assert_eq!(data.as_bytes(), packet);
+        });
+    }
+
+    #[test]
     fn a_malformed_ipv4_header_leaves_the_channel_usable() {
-        let (receiver, sender) = receiver(Ipv4(Test1));
+        let (receiver, sender) = receiver(Layer4(Ipv4(Test1)));
         let mut version_6 = ipv4_header(5);
         version_6[0] = 0x65;
         let mut too_short = ipv4_header(5);
@@ -487,7 +595,7 @@ mod tests {
 
     #[test]
     fn waits_for_the_whole_timeout_without_a_busy_loop() {
-        let (receiver, _sender) = receiver(Ipv6(Test1));
+        let (receiver, _sender) = receiver(Layer4(Ipv6(Test1)));
         attach(|py| {
             for timeout in [0.0, 0.0105, 0.25] {
                 let mut steps = 0;
@@ -552,7 +660,7 @@ mod tests {
 
     #[test]
     fn a_refused_option_leaves_the_socket_open() {
-        let (receiver, sender) = receiver(Ipv6(Test1));
+        let (receiver, sender) = receiver(Layer4(Ipv6(Test1)));
         attach(|py| {
             let refused = receiver.wait(py, None, |receiver, _| {
                 set_option(&receiver.socket, libc::IPPROTO_IP, -1, 1).map(Some)

@@ -2418,10 +2418,16 @@ class TransportChannel:
         """
         Whether the channel is closed.
         """
+    def fileno(self, /) -> int:
+        """
+        The number of the socket, to wait for several channels with `selectors`.
+        It never blocks. The channel still owns and closes it.
+        """
     def receive(self, /, timeout: SupportsFloat | SupportsIndex | None = None) -> tuple[bytes, IPv4Address | IPv6Address]:
         """
-        Waits for a packet. Returns its bytes without the IP header, and the
-        address that it came from.
+        Waits for a packet. Returns its bytes and the address that it came from.
+        The bytes start after the IP header, unless the channel has
+        `whole_packets`.
 
         Raises `TimeoutError` if none arrives within `timeout` seconds.
         """
@@ -2429,8 +2435,9 @@ class TransportChannel:
         """
         Sends one packet, given as bytes or as a packet object, to an IP address.
 
-        The system adds the IP header. Raises `TimeoutError` if it doesn't take
-        the packet within `timeout` seconds.
+        The system adds the IP header, unless the channel has `whole_packets`.
+        Raises `TimeoutError` if it doesn't take the packet within `timeout`
+        seconds.
         """
     def set_ecn(self, ecn: SupportsIndex, /) -> None:
         """
@@ -2737,13 +2744,16 @@ def open_datalink_channel(interface: NetworkInterface | str, /, *, read_buffer_s
     whole. The rest of a longer frame is cut off.
     """
 
-def open_transport_channel(protocol: SupportsIndex, *, version: "SupportsIndex" = 4, ttl: SupportsIndex | None = None, ecn: SupportsIndex | None = None) -> TransportChannel:
+def open_transport_channel(protocol: SupportsIndex, *, version: "SupportsIndex" = 4, whole_packets: bool = False, ttl: SupportsIndex | None = None, ecn: SupportsIndex | None = None) -> TransportChannel:
     """
     Opens a channel for an IP protocol, such as `IPProtocol.ICMP`.
 
     `version` is the IP version, 4 or 6. This usually needs root, and raises
     `PermissionError` without it. `ttl` and `ecn` are the values that `set_ttl`
     and `set_ecn` change later. Without them, the system chooses.
+
+    With `whole_packets`, the channel sends and receives IPv4 packets with their
+    header. You can parse and build them with `IPv4`.
 
     macOS never delivers TCP or UDP packets to a channel, and by default it
     sends no packet with more than 8192 bytes.

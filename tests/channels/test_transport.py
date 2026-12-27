@@ -2,6 +2,7 @@
 
 import errno
 import os
+import select
 import signal
 import socket
 import subprocess
@@ -26,6 +27,11 @@ from pnet.packet import (
     ICMPv6EchoRequest,
     ICMPv6Type,
     IPProtocol,
+    IPv4,
+    IPv4Flags,
+    IPv4Option,
+    IPv4OptionNumber,
+    PacketError,
 )
 
 privileged = pytest.mark.privileged
@@ -75,6 +81,18 @@ def test_an_impossible_ttl_is_a_value_error(ttl: int) -> None:
 def test_an_impossible_ecn_is_a_value_error(ecn: int) -> None:
     with pytest.raises(ValueError, match="^ecn must be between 0 and 3$"):
         transport.open_channel(PROTOCOL, ecn=ecn)
+
+
+def test_ipv6_has_no_whole_packets() -> None:
+    with pytest.raises(ValueError, match="^whole_packets needs IP version 4"):
+        transport.open_channel(PROTOCOL, version=6, whole_packets=True)
+
+
+@pytest.mark.parametrize("option", ["ttl", "ecn"])
+def test_whole_packets_have_their_own_ttl_and_ecn(option: str) -> None:
+    values = {option: 1}
+    with pytest.raises(ValueError, match=f"^{option} has no effect with whole_packets"):
+        transport.open_channel(PROTOCOL, whole_packets=True, **values)
 
 
 def receive_kind(
@@ -325,6 +343,76 @@ def test_the_ttl_also_applies_to_multicast(version: int, observer: Observer) -> 
             assert observer.next() == (9, transport.ECN.NOT_ECT)
     finally:
         subprocess.run(["ip", "route", "del", *route], check=True)
+
+
+def whole_packet(length: int, **fields: Any) -> IPv4:
+    """An IPv4 packet of this length, header included."""
+    packet = IPv4(
+        source="127.0.0.1",
+        destination="127.0.0.1",
+        next_level_protocol=PROTOCOL,
+        identification=0x1234,
+        flags=IPv4Flags.DONT_FRAGMENT,
+        ttl=9,
+        ecn=transport.ECN.ECT0,
+        payload=bytes(length - 20),
+    )
+    return packet.replace(**fields)
+
+
+# 257 and 514 have the same bytes in both byte orders.
+@privileged
+@pytest.mark.parametrize("length", [20, 46, 257, 277, 514, 534, 8192])
+def test_a_whole_packet_arrives_as_it_was_sent(length: int) -> None:
+    sent = whole_packet(length)
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        channel.send(sent, "127.0.0.1")
+        data, source = channel.receive(timeout=5)
+    received = IPv4.parse(data)
+    assert received.replace(checksum=None) == sent
+    assert source == ip_address("127.0.0.1")
+
+
+@privileged
+def test_a_whole_packet_keeps_its_options() -> None:
+    option = IPv4Option(number=IPv4OptionNumber.NOP)
+    sent = whole_packet(46, options=[option] * 4, header_length=None, total_length=None)
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        channel.send(sent, "127.0.0.1")
+        received = IPv4.parse(channel.receive(timeout=5)[0])
+    assert received.replace(checksum=None) == sent
+
+
+@privileged
+def test_a_whole_packet_without_a_whole_header_is_refused() -> None:
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        with pytest.raises(PacketError, match="needs at least 20 bytes, got 19"):
+            channel.send(bytes(19), "127.0.0.1")
+        for set_option in (channel.set_ttl, channel.set_ecn):
+            with pytest.raises(ValueError, match="has no effect with whole_packets"):
+                set_option(1)
+
+
+@privileged
+@pytest.mark.skipif(sys.platform != "darwin", reason="Linux keeps the header")
+@pytest.mark.parametrize("version", [4])
+def test_macos_still_changes_the_header(version: int, observer: Observer) -> None:
+    """If this fails, `restore_ipv4_header` may have become useless or wrong."""
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        channel.send(whole_packet(46), "127.0.0.1")
+    data = observer.socket.recv(100)
+    assert (data[2:4], data[6:8]) == (b"\x1a\x00", b"\x00\x40")
+
+
+@privileged
+def test_works_with_select(channel: transport.TransportChannel) -> None:
+    assert select.select([channel], [channel], [], 0) == ([], [channel], [])
+    channel.send(b"hello", "127.0.0.1")
+    assert select.select([channel], [], [], 5) == ([channel], [], [])
+    assert channel.receive(timeout=0)[0] == b"hello"
+    channel.close()
+    with pytest.raises(transport.ChannelClosedError):
+        channel.fileno()
 
 
 @privileged
