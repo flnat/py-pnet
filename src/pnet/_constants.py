@@ -272,6 +272,25 @@ class ARPOperation(IntEnum):
     REPLY = 2
 
 
+class FlowControlOpcode(IntEnum):
+    """Kinds of Ethernet flow control requests."""
+
+    PAUSE = 1
+
+
+class DHCPOperation(IntEnum):
+    """Directions of a DHCP message."""
+
+    REQUEST = 1
+    REPLY = 2
+
+
+class DHCPHardwareType(IntEnum):
+    """Kinds of link in a DHCP message."""
+
+    ETHERNET = 1
+
+
 class ICMPType(IntEnum):
     """Kinds of ICMP messages."""
 
@@ -341,3 +360,9 @@ class ICMPv6Type(IntEnum):
     NEIGHBOR_SOLICIT = 135
     NEIGHBOR_ADVERT = 136
     REDIRECT = 137
+
+
+class ICMPv6EchoCode(IntEnum):
+    """Codes of ICMPv6 echo requests and replies."""
+
+    NO_CODE = 0

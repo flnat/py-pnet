@@ -4,20 +4,28 @@
 # pnet packet type = class in pnet.packet
 [packets]
 "arp::Arp" = "ARP"
+"dhcp::Dhcp" = "DHCP"
 "ethernet::Ethernet" = "Ethernet"
+"flowcontrol::FlowControl" = "FlowControl"
 "icmp::Icmp" = "ICMP"
 "icmp::destination_unreachable::DestinationUnreachable" = "ICMPDestinationUnreachable"
 "icmp::echo_reply::EchoReply" = "ICMPEchoReply"
 "icmp::echo_request::EchoRequest" = "ICMPEchoRequest"
 "icmp::time_exceeded::TimeExceeded" = "ICMPTimeExceeded"
 "icmpv6::Icmpv6" = "ICMPv6"
+"icmpv6::echo_reply::EchoReply" = "ICMPv6EchoReply"
+"icmpv6::echo_request::EchoRequest" = "ICMPv6EchoRequest"
 "ipv4::Ipv4" = "IPv4"
 "ipv4::Ipv4Option" = "IPv4Option"
 "ipv6::Ipv6" = "IPv6"
+"sll2::SLL2" = "SLL2"
+"sll::SLL" = "SLL"
 "tcp::Tcp" = "TCP"
 "tcp::TcpOption" = "TCPOption"
 "udp::Udp" = "UDP"
+"usbpcap::UsbPcap" = "USBPcap"
 "vlan::Vlan" = "VLAN"
+"vxlan::Vxlan" = "VXLAN"
 
 # Second name of a pnet packet type = class in pnet.packet
 [aliases]
@@ -26,13 +34,18 @@
 [constants]
 "arp::ArpHardwareTypes" = "ARPHardwareType"
 "arp::ArpOperations" = "ARPOperation"
+"dhcp::DhcpHardwareTypes" = "DHCPHardwareType"
+"dhcp::DhcpOperations" = "DHCPOperation"
 "ethernet::EtherTypes" = "EtherType"
+"flowcontrol::FlowControlOpcodes" = "FlowControlOpcode"
 "icmp::IcmpTypes" = "ICMPType"
 "icmp::destination_unreachable::IcmpCodes" = "ICMPDestinationUnreachableCode"
 "icmp::echo_reply::IcmpCodes" = "ICMPEchoCode"
 "icmp::echo_request::IcmpCodes" = "ICMPEchoCode"
 "icmp::time_exceeded::IcmpCodes" = "ICMPTimeExceededCode"
 "icmpv6::Icmpv6Types" = "ICMPv6Type"
+"icmpv6::echo_reply::Icmpv6Codes" = "ICMPv6EchoCode"
+"icmpv6::echo_request::Icmpv6Codes" = "ICMPv6EchoCode"
 "ip::IpNextHeaderProtocols" = "IPProtocol"
 "ipv4::Ipv4Flags" = "IPv4Flags"
 "ipv4::Ipv4OptionNumbers" = "IPv4OptionNumber"
@@ -61,22 +74,14 @@
 # Entries that later epics bind. A star stands for the rest of the name.
 [pending]
 epic-remaining-packets = [
-    "dhcp::*",
     "dns::*",
-    "flowcontrol::*",
     "gre::Gre",
-    "icmpv6::echo_reply::*",
-    "icmpv6::echo_request::*",
     "icmpv6::ndp::*",
     "ipv6::Destination",
     "ipv6::Extension",
     "ipv6::Fragment",
     "ipv6::HopByHop",
     "ipv6::Routing",
-    "sll::SLL",
-    "sll2::SLL2",
-    "usbpcap::UsbPcap",
-    "vxlan::Vxlan",
 ]
 epic-datalink = ["datalink", "datalink::*"]
 epic-transport = ["transport", "transport::*"]

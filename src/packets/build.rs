@@ -41,6 +41,8 @@ impl Recipe {
 
 /// pnet's mutable view of the fixed part of a header.
 pub trait Header: Sized {
+    /// The fewest bytes that pnet accepts, which can be less than the header.
+    fn minimum_size() -> usize;
     fn owned(bytes: Vec<u8>) -> Self;
     fn bytes(&self) -> &[u8];
 }
@@ -48,6 +50,11 @@ pub trait Header: Sized {
 /// What the `packet!` macro cannot derive from the fields.
 pub trait Build {
     type Header: Header;
+
+    /// Size of the fixed part of the header.
+    fn header_size() -> usize {
+        Self::Header::minimum_size()
+    }
 
     /// Sets defaults other than zero and names the computed fields.
     fn defaults(_draft: &mut Draft<Self::Header>) {}
@@ -494,6 +501,42 @@ impl Input for PayloadInput {
 
     fn check(self) -> Result<Option<Vec<u8>>, String> {
         Ok(Some(self.0))
+    }
+}
+
+/// Bytes for a field of `SIZE` bytes. Fewer are filled up with zeros.
+pub struct FixedInput<const SIZE: usize>(PayloadInput);
+
+pub struct Fixed<const SIZE: usize> {
+    pub bytes: [u8; SIZE],
+    /// How many of the bytes the caller passed.
+    pub given: usize,
+}
+
+impl<'py, const SIZE: usize> FromPyObject<'_, 'py> for FixedInput<SIZE> {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = PayloadInput::INPUT_TYPE;
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        PayloadInput::extract(object).map(Self)
+    }
+}
+
+impl<const SIZE: usize> Input for FixedInput<SIZE> {
+    type Value = Fixed<SIZE>;
+
+    fn check(self) -> Result<Option<Fixed<SIZE>>, String> {
+        let PayloadInput(given) = self.0;
+        let mut bytes = [0; SIZE];
+        bytes
+            .get_mut(..given.len())
+            .ok_or_else(|| format!("has {} bytes, the limit is {SIZE}", given.len()))?
+            .copy_from_slice(&given);
+        Ok(Some(Fixed {
+            bytes,
+            given: given.len(),
+        }))
     }
 }
 

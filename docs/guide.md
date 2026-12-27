@@ -83,7 +83,7 @@ print(ip.checksum == closer.checksum)  # False
 
 !!! warning "Parsed packets keep their lengths and checksums"
 
-    A packet that you parsed has the lengths and checksums that were in the bytes, and `replace` keeps them. The same is true for one that you passed yourself. Pass `None` to compute it again, except for the checksum of `TCP`, `UDP` and `ICMPv6`: call [`with_checksum`](#checksums) for that one. `None` raises a `PacketError` there, because the packet doesn't know the IP addresses.
+    A packet that you parsed has the lengths and checksums that were in the bytes, and `replace` keeps them. The same is true for one that you passed yourself. Pass `None` to compute it again, except for the checksum of `TCP`, `UDP` and the ICMPv6 classes: call [`with_checksum`](#checksums) for that one. `None` raises a `PacketError` there, because the packet doesn't know the IP addresses.
 
 ```python
 parsed = IPv4.parse(bytes(ip))
@@ -102,8 +102,8 @@ If the size changes too, compute the length as well: `total_length=None` for `IP
 | Class | Checksum |
 |---|---|
 | `IPv4`, `ICMP` and the `ICMP...` classes | Computed when you build the packet |
-| `TCP`, `UDP`, `ICMPv6` | Zero until you call `with_checksum(source, destination)` |
-| `Ethernet`, `VLAN`, `ARP`, `IPv6` | None. The network card adds the one for Ethernet |
+| `TCP`, `UDP`, `ICMPv6` and the `ICMPv6...` classes | Zero until you call `with_checksum(source, destination)` |
+| All others | None. The network card adds the one for Ethernet |
 
 TCP, UDP and ICMPv6 checksums also cover the IP addresses, which are in another layer. That is why you pass them in:
 

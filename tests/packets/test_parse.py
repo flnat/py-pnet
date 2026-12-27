@@ -3,6 +3,7 @@ import sys
 from array import array
 from collections.abc import Callable
 from ipaddress import IPv4Address
+from typing import Any
 
 import pytest
 from hypothesis import given
@@ -13,17 +14,24 @@ from scapy.layers.l2 import Ether
 
 from pnet.packet import (
     ARP,
+    DHCP,
     ICMP,
+    SLL,
+    SLL2,
     TCP,
     UDP,
     VLAN,
+    VXLAN,
     Ethernet,
     EtherType,
+    FlowControl,
     ICMPDestinationUnreachable,
     ICMPEchoReply,
     ICMPEchoRequest,
     ICMPTimeExceeded,
     ICMPv6,
+    ICMPv6EchoReply,
+    ICMPv6EchoRequest,
     IPProtocol,
     IPv4,
     IPv4Flags,
@@ -35,17 +43,12 @@ from pnet.packet import (
     TCPFlags,
     TCPOption,
     TCPOptionNumber,
+    USBPcap,
 )
 from tests.packets.frames import FRAME, IPV4_HEADER, PACKET, PAYLOAD, SEGMENT
 from tests.packets.samples import FIELDS
 
-type Packet = (
-    Ethernet | IPv4 | IPv4Option | TCP | TCPOption | VLAN | ARP | IPv6 | UDP | ICMP
-    | ICMPEchoRequest | ICMPEchoReply | ICMPDestinationUnreachable | ICMPTimeExceeded
-    | ICMPv6
-)  # fmt: skip
-
-MINIMUM_SIZES: list[tuple[Callable[[bytes], Packet], int]] = [
+MINIMUM_SIZES: list[tuple[Callable[[bytes], Any], int]] = [
     (Ethernet.parse, 14),
     (IPv4.parse, 20),
     (IPv4Option.parse, 1),
@@ -61,6 +64,14 @@ MINIMUM_SIZES: list[tuple[Callable[[bytes], Packet], int]] = [
     (ICMPDestinationUnreachable.parse, 8),
     (ICMPTimeExceeded.parse, 8),
     (ICMPv6.parse, 4),
+    (ICMPv6EchoRequest.parse, 8),
+    (ICMPv6EchoReply.parse, 8),
+    (VXLAN.parse, 8),
+    (FlowControl.parse, 4),
+    (SLL.parse, 16),
+    (SLL2.parse, 20),
+    (USBPcap.parse, 27),
+    (DHCP.parse, 236),
 ]
 
 
@@ -177,13 +188,19 @@ def test_ipv4_payload_ends_at_total_length_if_the_header_length_is_too_small(
 
 @pytest.mark.parametrize(("parse", "minimum"), MINIMUM_SIZES)
 def test_rejects_every_truncated_header(
-    parse: Callable[[bytes], Packet], minimum: int
+    parse: Callable[[bytes], Any], minimum: int
 ) -> None:
+    long = FRAME * 3
     for size in range(minimum):
         with pytest.raises(PacketError, match=f"at least {minimum} bytes, got {size}"):
-            parse(FRAME[:size])
+            parse(long[:size])
 
-    assert len(parse(FRAME[:minimum])) == minimum
+    # Every field of the shortest header can be read, whatever pnet accepts.
+    shortest = parse(bytes(minimum))
+    assert len(shortest) == minimum
+    if minimum != 27:  # a USBPcap header can't have a length of zero
+        for field in FIELDS[type(shortest).__name__]:
+            getattr(shortest, field)
 
 
 @pytest.mark.parametrize("buffer", [bytes, bytearray, memoryview])
@@ -230,12 +247,14 @@ hostile = st.binary(max_size=120) | st.builds(
     st.integers(0, 255),
     st.binary(max_size=8),
 )
+# Long enough for the largest header, the 236 bytes of DHCP.
+hostile |= st.binary(min_size=48, max_size=60).map(lambda data: data * 5)
 
 
 @pytest.mark.parametrize("parse", [parse for parse, _ in MINIMUM_SIZES])
 @given(data=hostile)
 def test_hostile_bytes_give_a_value_or_packet_error(
-    parse: Callable[[bytes], Packet], data: bytes
+    parse: Callable[[bytes], Any], data: bytes
 ) -> None:
     try:
         packet = parse(data)
@@ -258,7 +277,7 @@ from pnet.packet import PacketError
 from tests.packets.samples import CLASSES
 random.seed(1)
 for _ in range(20_000):
-    data = random.randbytes(random.randrange(80))
+    data = random.randbytes(random.randrange(300))
     for cls in CLASSES:
         try:
             repr(cls.parse(data))
