@@ -114,7 +114,7 @@ A datalink timeout can end up to 0.02 seconds late, because pnet fixes its own t
 | `TransportReceiver.buffer` | An internal buffer. Each received packet is a copy (AD-3). |
 | `next_with_timeout()` and the typed iterators | Replaced by `receive` (AD-7, findings 6 to 8) |
 
-`DataLinkSender`, `DataLinkReceiver` and the iterators are missing in `parity/pnet.json`. The extraction script should list them, so that the parity test covers these exclusions.
+`DataLinkSender`, `DataLinkReceiver` and the iterators are missing in `parity/pnet.json`. The first channel story that touches parity adds them to `parity/extract.py` and `parity/pnet.json`, so that the parity test covers these exclusions.
 
 ## Tests
 
@@ -210,4 +210,4 @@ If the maintainer agrees:
 | 2 | Should root tests also run on your Mac? | No, CI only |
 | 3 | What should a Linux-only option do on macOS? | Raise an error |
 | 4 | What should `receive` return? | Plain bytes, which you parse with the class you choose |
-| 5 | How do we handle pnet's bugs? | Correct them in py-pnet, and report them to libpnet after you have seen the text |
+| 5 | How do we handle pnet's bugs? | Correct them in py-pnet. Nothing is reported to libpnet for now. |
