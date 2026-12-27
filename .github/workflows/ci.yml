@@ -45,6 +45,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: python-${{ matrix.python }}
       - run: uv sync --locked
       - name: Rust tests
         run: |
