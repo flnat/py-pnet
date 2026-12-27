@@ -1,0 +1,72 @@
+# py-pnet
+
+Parse, build and edit network packets from typed Python, without root. py-pnet wraps [pnet](https://github.com/libpnet/libpnet), the Rust library for low-level networking.
+
+!!! warning "Alpha"
+
+    The API can still change. Packets work today. Sending and receiving on a network interface is not included yet, but you can use py-pnet with Python's own sockets, as the [ping script](examples.md#ping-a-host) does.
+
+## Install
+
+```sh
+pip install py-pnet
+```
+
+There are wheels for Linux (glibc) and macOS, on x86_64 and arm64, for Python 3.12 and later. You don't need Rust.
+
+The package is called `py-pnet`, and you import it as `pnet`.
+
+## Your first packet
+
+Build a UDP packet from the inside out:
+
+```python
+from pnet.packet import UDP, Ethernet, EtherType, IPProtocol, IPv4
+
+source, destination = "192.0.2.1", "192.0.2.2"
+
+udp = UDP(source=5000, destination=53, payload=b"hello")
+ip = IPv4(
+    source=source,
+    destination=destination,
+    next_level_protocol=IPProtocol.UDP,
+    payload=udp.with_checksum(source, destination),
+)
+frame = Ethernet(
+    source="02:00:00:00:00:01",
+    destination="02:00:00:00:00:02",
+    ethertype=EtherType.IPV4,
+    payload=ip,
+)
+data = bytes(frame)
+print(len(data))  # 47
+```
+
+Then read it back from the outside in:
+
+```python
+frame = Ethernet.parse(data)
+ip = IPv4.parse(frame.payload)
+udp = UDP.parse(ip.payload)
+
+print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
+```
+
+## Where to go next
+
+- [Guide](guide.md): how parsing, building, editing, checksums and errors work.
+- [Recipes](recipes.md): short answers, such as a TCP SYN with options or an ARP request.
+- [Example scripts](examples.md): complete programs that read a capture, write one and ping a host.
+- [API reference](reference.md): every class, field and constant.
+
+## Supported packet types
+
+| Layer | Classes |
+|---|---|
+| Link | `Ethernet`, `VLAN`, `ARP` |
+| Network | `IPv4`, `IPv4Option`, `IPv6` |
+| Transport | `TCP`, `TCPOption`, `UDP` |
+| ICMP | `ICMP`, `ICMPEchoRequest`, `ICMPEchoReply`, `ICMPDestinationUnreachable`, `ICMPTimeExceeded` |
+| ICMPv6 | `ICMPv6` (the header) |
+
+That is 15 of pnet's 36 packet types. The rest are planned.
