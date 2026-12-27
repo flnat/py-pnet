@@ -355,7 +355,7 @@ impl<T: TryFrom<u64>, const BITS: u32> Input for UInt<T, BITS> {
     type Value = T;
 
     fn check(self) -> Result<Option<T>, String> {
-        let limit = (1 << BITS) - 1;
+        let limit = u64::MAX >> (u64::BITS - BITS);
         self.number
             .filter(|number| *number <= limit)
             .and_then(|number| T::try_from(number).ok())
@@ -569,4 +569,28 @@ pub fn finish_option<H: Header>(draft: &mut Draft<H>, one_byte: bool) -> PyResul
         draft.put_extension(vec![length]);
     }
     Ok(draft.join())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check<T: TryFrom<u64>, const BITS: u32>(number: Option<u64>) -> Result<Option<T>, String> {
+        let holder = PhantomData;
+        UInt::<T, BITS> { number, holder }.check()
+    }
+
+    #[test]
+    fn numbers_must_fit_the_bits_of_their_field() {
+        assert_eq!(check::<u8, 1>(Some(1)), Ok(Some(1)));
+        assert_eq!(
+            check::<u8, 1>(Some(2)),
+            Err("must be between 0 and 1".into())
+        );
+        assert_eq!(check::<u64, 64>(Some(u64::MAX)), Ok(Some(u64::MAX)));
+        assert_eq!(
+            check::<u64, 64>(None),
+            Err("must be between 0 and 18446744073709551615".into())
+        );
+    }
 }
