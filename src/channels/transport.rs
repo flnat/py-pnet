@@ -53,7 +53,8 @@ pub struct TransportChannel {
 /// With `whole_packets`, the channel sends and receives IPv4 packets with their
 /// header. You can parse and build them with `IPv4`. The header has its own TTL
 /// and ECN value, so `ttl` and `ecn` raise `ValueError`. The system computes the
-/// checksum of the header again, so you can't send a wrong one.
+/// checksum of the header again, so you can't send a wrong one. Without the
+/// "don't fragment" flag, it also replaces an identification of 0.
 ///
 /// macOS never delivers TCP or UDP packets to a channel, and by default it
 /// sends no packet with more than 8192 bytes.

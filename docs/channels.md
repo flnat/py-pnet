@@ -91,11 +91,11 @@ print(received.ttl, received.flags, received.payload)  # 3 2 b'hello'
 
 The TTL and the ECN value come from the packet here, so `ttl`, `ecn`, `set_ttl` and `set_ecn` raise a `ValueError`. There is no such channel for IPv6.
 
-The rest of the header goes out as you set it, with these exceptions:
+The system treats some parts of the header in its own way:
 
 - **Destination:** pass the address in the header to `send` too. If they differ, the header stays as it is. Linux then takes the route to the address that `send` gets, and macOS the one to the address in the header.
 - **Checksum:** the system computes it again, so you can't send a wrong one.
-- **Identification:** the system can replace a 0 with a number of its own.
+- **Identification:** without the "don't fragment" flag, the system replaces a 0 with a number of its own.
 - **Total length:** it is right unless you pass one yourself. Linux corrects a wrong one. macOS raises an `OSError` if it is larger than the packet.
 - **Large packets:** Linux doesn't split a whole packet. One that is larger than the MTU of the network interface, often 1500 bytes, raises an `OSError`.
 
