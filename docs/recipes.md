@@ -410,3 +410,15 @@ print(UDP.parse(dropped.payload).destination)  # 33434
 ```
 
 Routers may send only the first 8 bytes after the IP header. That is enough for `UDP.parse`, but not for `TCP.parse`.
+
+## List network interfaces
+
+```python
+from pnet import datalink
+
+for interface in datalink.interfaces():
+    if interface.is_loopback:
+        print(interface.ips[0], interface.is_up)  # 127.0.0.1/8 True
+```
+
+`ips` holds `IPv4Interface` and `IPv6Interface` objects from Python's `ipaddress` module. `mac` is `None` for a loopback interface, and for every interface on a recent macOS, which hides the addresses.

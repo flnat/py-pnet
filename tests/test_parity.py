@@ -2,6 +2,7 @@ import copy
 from types import SimpleNamespace
 from typing import Any
 
+import pnet.datalink
 import pnet.packet
 from parity.check import INVENTORY, STATUS, coverage, gaps
 from tests.packets.samples import VALID
@@ -41,7 +42,8 @@ def test_names_a_missing_class_field_constant_or_checksum() -> None:
     api.UDP = SimpleNamespace(source=1, destination=2, length=3, checksum=4)
     api.IPv4Flags = SimpleNamespace(__members__={"DONT_FRAGMENT": 2, "OTHER": 4})
 
-    assert sorted(gaps(INVENTORY, STATUS, SimpleNamespace(packet=api), TESTED)) == [
+    package = SimpleNamespace(packet=api, datalink=pnet.datalink)
+    assert sorted(gaps(INVENTORY, STATUS, package, TESTED)) == [
         "arp::Arp: pnet.packet has no ARP",
         "ipv4::Ipv4Flags: IPv4Flags MOREFRAGMENTS = 1 is missing",
         "ipv4::Ipv4Flags: IPv4Flags OTHER = 4 is not in pnet",
@@ -76,7 +78,8 @@ def test_checks_an_alias_like_the_type_that_it_stands_for() -> None:
         packet = SimpleNamespace(**vars(pnet.packet))
         del packet.IPv6HopByHop
         vars(packet).update(classes)
-        return sorted(gaps(INVENTORY, status, SimpleNamespace(packet=packet), tested))
+        package = SimpleNamespace(packet=packet, datalink=pnet.datalink)
+        return sorted(gaps(INVENTORY, status, package, tested))
 
     assert found(TESTED) == ["ipv6::HopByHop: pnet.packet has no IPv6HopByHop"]
 
@@ -97,7 +100,7 @@ def test_checks_the_members_of_a_channel_type() -> None:
     status["excluded"]["transport::Ecn.CE"] = "reason"
 
     def found(**modules: Any) -> list[str]:
-        api = SimpleNamespace(packet=pnet.packet, **modules)
+        api = SimpleNamespace(**(vars(pnet) | modules))
         return sorted(gaps(INVENTORY, status, api, TESTED))
 
     assert found() == ["transport::Ecn: pnet has no transport.ECN"]

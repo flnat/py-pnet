@@ -1,6 +1,6 @@
 # API reference
 
-Import everything from `pnet.packet`.
+Import packets, addresses and constants from `pnet.packet`, and network interfaces from `pnet.datalink`.
 
 Every packet class works the same way:
 
@@ -109,6 +109,12 @@ Every packet class works the same way:
 ::: pnet.packet.MACAddress
 
 ::: pnet.packet.PacketError
+
+## Network interfaces
+
+::: pnet.datalink.interfaces
+
+::: pnet.datalink.NetworkInterface
 
 ## Constants
 

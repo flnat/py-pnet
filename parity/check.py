@@ -9,6 +9,7 @@ from operator import attrgetter
 from pathlib import Path
 from typing import Any
 
+import pnet.datalink
 import pnet.packet
 
 HERE = Path(__file__).parent

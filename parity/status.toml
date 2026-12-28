@@ -86,8 +86,9 @@
 "udp::ipv4_checksum" = "UDP.with_checksum"
 "udp::ipv6_checksum" = "UDP.with_checksum"
 
-# Channel type or module = what holds its members, such as "datalink.Interface"
+# Channel type or module = what holds its members in the pnet package
 [channels]
+"datalink::NetworkInterface" = "datalink.NetworkInterface"
 
 # Fields, constants and members whose name differs from pnet's by more than spelling style
 [renamed]
@@ -99,12 +100,13 @@
 
 # Entries that later epics bind. A star stands for the rest of the name.
 [pending]
-epic-datalink = ["datalink", "datalink::*"]
+epic-datalink = ["datalink", "datalink::[!N]*"]
 epic-transport = ["transport", "transport::*"]
 
 # Entries that py-pnet leaves out, with the reason
 [excluded]
 "arp::Arp.payload" = "pnet always returns it empty"
+"datalink::NetworkInterface.description" = "always empty on Linux and macOS"
 "dns::DnsQuery.payload" = "belongs to the message, not to the question"
 "dns::DnsResponse.payload" = "belongs to the message, not to the record"
 "gre::Gre.routing" = "pnet does not support source routes and panics"
