@@ -8,8 +8,9 @@
 7
 """
 
+from pnet._constants import ECN
 from pnet._core import TransportChannel
 from pnet._core import open_transport_channel as open_channel
 from pnet._errors import ChannelClosedError
 
-__all__ = ["ChannelClosedError", "TransportChannel", "open_channel"]
+__all__ = ["ECN", "ChannelClosedError", "TransportChannel", "open_channel"]

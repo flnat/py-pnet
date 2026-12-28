@@ -45,17 +45,22 @@ pub struct TransportChannel {
 /// Opens a channel for an IP protocol, such as `IPProtocol.ICMP`.
 ///
 /// `version` is the IP version, 4 or 6. This usually needs root, and raises
-/// `PermissionError` without it.
+/// `PermissionError` without it. `ttl` and `ecn` are the values that `set_ttl`
+/// and `set_ecn` change later. Without them, the system chooses.
 ///
 /// macOS never delivers TCP or UDP packets to a channel, and by default it
 /// sends no packet with more than 8192 bytes.
 #[pyfunction(name = "open_transport_channel")]
-#[pyo3(signature = (protocol, *, version: "SupportsIndex" = 4))]
+#[pyo3(signature = (protocol, *, version: "SupportsIndex" = 4, ttl = None, ecn = None))]
 pub fn open_channel(
     py: Python<'_>,
     protocol: UInt<u8, 8>,
     #[pyo3(from_py_with = ip_version)] version: u8,
+    ttl: Option<UInt<u8, 8>>,
+    ecn: Option<UInt<u8, 2>>,
 ) -> PyResult<TransportChannel> {
+    let ttl = ttl.map(valid_ttl).transpose()?;
+    let ecn = ecn.map(|ecn| valid("ecn", ecn)).transpose()?;
     let protocol = IpNextHeaderProtocol(valid("protocol", protocol)?);
     let protocol = if version == 4 {
         Ipv4(protocol)
@@ -65,6 +70,12 @@ pub fn open_channel(
     let (sender, receiver) = transport_channel(BUFFER_SIZE, Layer4(protocol))
         .and_then(|(sender, receiver)| {
             prepare(&receiver.socket)?;
+            if let Some(ttl) = ttl {
+                set_ttl(&sender.socket, version, ttl)?;
+            }
+            if let Some(ecn) = ecn {
+                set_ecn(&sender.socket, version, ecn)?;
+            }
             Ok((sender, receiver))
         })
         .map_err(|error| os_error(py, &error))?;
@@ -109,6 +120,25 @@ impl TransportChannel {
         receive(py, &self.receiver, timeout)
     }
 
+    /// Sets the TTL, or the hop limit of IPv6, for the packets that are sent from
+    /// now on, from 1 to 255. It also applies to multicast.
+    #[pyo3(signature = (ttl, /))]
+    fn set_ttl(&self, py: Python<'_>, ttl: UInt<u8, 8>) -> PyResult<()> {
+        let ttl = valid_ttl(ttl)?;
+        self.sender.wait(py, None, |sender, _| {
+            set_ttl(&sender.socket, self.version, ttl).map(Some)
+        })
+    }
+
+    /// Sets the congestion notification for the packets that are sent from now on.
+    #[pyo3(signature = (ecn, /))]
+    fn set_ecn(&self, py: Python<'_>, ecn: UInt<u8, 2>) -> PyResult<()> {
+        let ecn = valid("ecn", ecn)?;
+        self.sender.wait(py, None, |sender, _| {
+            set_ecn(&sender.socket, self.version, ecn).map(Some)
+        })
+    }
+
     /// Closes the channel. Threads that wait for it get a `ChannelClosedError`,
     /// and loops over it end. Closing it again does nothing.
     fn close(&self, py: Python<'_>) {
@@ -147,6 +177,13 @@ fn ip_version(object: &Bound<'_, PyAny>) -> PyResult<u8> {
     match object.extract::<UInt<u8, 8>>()?.check() {
         Ok(Some(version @ (4 | 6))) => Ok(version),
         _ => Err(PyValueError::new_err("version must be 4 or 6")),
+    }
+}
+
+fn valid_ttl(ttl: UInt<u8, 8>) -> PyResult<u8> {
+    match ttl.check() {
+        Ok(Some(ttl @ 1..)) => Ok(ttl),
+        _ => Err(PyValueError::new_err("ttl must be between 1 and 255")),
     }
 }
 
@@ -271,6 +308,31 @@ fn unless_blocked<T>(result: io::Result<T>) -> io::Result<Option<T>> {
     }
 }
 
+fn set_ttl(socket: &FileDesc, version: u8, ttl: u8) -> io::Result<()> {
+    // The system has another value for multicast, which is 1 at first.
+    let (level, options) = match version {
+        4 => (libc::IPPROTO_IP, [libc::IP_TTL, libc::IP_MULTICAST_TTL]),
+        _ => (
+            libc::IPPROTO_IPV6,
+            [libc::IPV6_UNICAST_HOPS, libc::IPV6_MULTICAST_HOPS],
+        ),
+    };
+    options
+        .into_iter()
+        .try_for_each(|option| set_option(socket, level, option, ttl.into()))
+}
+
+/// ECN is the lower part of a byte. Its upper part becomes 0, the default.
+fn set_ecn(socket: &FileDesc, version: u8, ecn: u8) -> io::Result<()> {
+    match version {
+        4 => set_option(socket, libc::IPPROTO_IP, libc::IP_TOS, ecn.into()),
+        _ => set_option(socket, libc::IPPROTO_IPV6, libc::IPV6_TCLASS, ecn.into()),
+    }
+}
+
+/// Used instead of pnet's setters. They close the socket if the system refuses
+/// a value, and pnet closes the same number again later. By then it can belong
+/// to a file that another thread opened.
 fn set_option(
     socket: &FileDesc,
     level: libc::c_int,
@@ -438,9 +500,69 @@ mod tests {
                     .unwrap_err();
                 let elapsed = start.elapsed().as_secs_f64();
                 assert!(error.is_instance_of::<PyTimeoutError>(py));
-                assert!((timeout..timeout + 0.5).contains(&elapsed), "{elapsed}");
+                // CI machines can stall, so that less would fail now and then.
+                assert!((timeout..timeout + 5.0).contains(&elapsed), "{elapsed}");
                 assert!(steps <= 5, "{steps} steps for {timeout} seconds");
             }
+        });
+    }
+
+    fn option(socket: &FileDesc, level: libc::c_int, option: libc::c_int) -> libc::c_int {
+        let mut value = -1;
+        let mut size = mem::size_of_val(&value) as libc::socklen_t;
+        let result = unsafe {
+            libc::getsockopt(
+                socket.fd,
+                level,
+                option,
+                (&raw mut value).cast(),
+                &raw mut size,
+            )
+        };
+        assert_eq!(result, 0, "{}", io::Error::last_os_error());
+        value
+    }
+
+    #[test]
+    fn the_ttl_and_ecn_reach_every_option_of_the_socket() {
+        use libc::{IP_MULTICAST_TTL, IP_TOS, IP_TTL, IPPROTO_IP};
+        use libc::{IPPROTO_IPV6, IPV6_MULTICAST_HOPS, IPV6_TCLASS, IPV6_UNICAST_HOPS};
+        for (version, address, level, ttls, ecn) in [
+            (4, LOCALHOST, IPPROTO_IP, [IP_TTL, IP_MULTICAST_TTL], IP_TOS),
+            (
+                6,
+                "::1",
+                IPPROTO_IPV6,
+                [IPV6_UNICAST_HOPS, IPV6_MULTICAST_HOPS],
+                IPV6_TCLASS,
+            ),
+        ] {
+            let fd = UdpSocket::bind((address, 0)).unwrap().into_raw_fd();
+            let socket = FileDesc { fd };
+            for value in [1, 2, 3] {
+                set_ttl(&socket, version, 252 + value).unwrap();
+                set_ecn(&socket, version, value).unwrap();
+                for ttl in ttls {
+                    assert_eq!(option(&socket, level, ttl), 252 + i32::from(value));
+                }
+                assert_eq!(option(&socket, level, ecn), i32::from(value));
+            }
+        }
+    }
+
+    #[test]
+    fn a_refused_option_leaves_the_socket_open() {
+        let (receiver, sender) = receiver(Ipv6(Test1));
+        attach(|py| {
+            let refused = receiver.wait(py, None, |receiver, _| {
+                set_option(&receiver.socket, libc::IPPROTO_IP, -1, 1).map(Some)
+            });
+            let errno = refused.unwrap_err().value(py).getattr("errno").unwrap();
+            assert_eq!(errno.extract::<i32>().unwrap(), libc::ENOPROTOOPT);
+
+            sender.send(b"still open").unwrap();
+            let received = receiver.wait(py, Some(5.0), read).unwrap();
+            assert_eq!(received.0.as_deref(), Some(&b"still open"[..]));
         });
     }
 

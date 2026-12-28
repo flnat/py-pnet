@@ -520,3 +520,16 @@ class DNSRetcode(IntEnum):
     RECORD_NOT_EXISTS = 3
     REQUEST_TYPE_UNSUPPORTED = 4
     SERVER_POLICY_ERROR = 5
+
+
+class ECN(IntEnum):
+    """Congestion notification in the IP header."""
+
+    # The sender does not react to congestion.
+    NOT_ECT = 0
+    # It reacts at once, for low latency (RFC 9331).
+    ECT1 = 1
+    # It reacts as TCP does (RFC 3168).
+    ECT0 = 2
+    # A router on the way was congested.
+    CE = 3
