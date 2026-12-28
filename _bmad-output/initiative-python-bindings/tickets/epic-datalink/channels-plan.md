@@ -99,7 +99,7 @@ channel.fileno()
 | A frame shorter than its header | `PacketError` |
 | `whole_packets=True` with `version=6` | `ValueError`; pnet has no such channel |
 
-A datalink timeout can end up to 0.02 seconds late, because pnet fixes its own timeout when the channel opens. The wait loop therefore wakes up every 0.02 seconds there. Transport timeouts are exact.
+On macOS, a datalink timeout can end up to 0.02 seconds late, because pnet fixes its own timeout when the channel opens. The wait loop therefore wakes up every 0.02 seconds there. All other timeouts are exact.
 
 ### Options that are left out
 
@@ -160,7 +160,7 @@ The firewall of this Mac runs in stealth mode and drops pings to itself; the sys
 
 | | Linux loopback | macOS loopback |
 |---|---|---|
-| Copies of each frame | 2, one leaving and one arriving. pnet drops the information which is which. | 1 |
+| Copies of each frame | 2 in other channels, one leaving and one arriving. pnet drops the information which is which. A channel doesn't receive what it sent on its way out, so it gets 1. | 1 |
 | Link header | Real Ethernet header, all zero addresses | None. pnet invents one, with the wrong size (finding 2). |
 | Sending IPv6 frames | Works | Not possible. macOS treats every frame that pnet writes as IPv4. |
 | Echo requests on a raw ICMP socket | Delivered, as well as the reply | Not delivered, only the reply |
@@ -175,7 +175,7 @@ The firewall of this Mac runs in stealth mode and drops pings to itself; the sys
 | 1 | On macOS, pnet ends the process if the channel's file number is 1024 or higher. `FD_SET` panics where Rust can't unwind. | Confirmed for `FD_SET(1500)` | The panic guard can't catch it (INV-1) | Check the next free number before opening, and raise `OSError` with `EMFILE`. Another thread could still open a file in between. |
 | 2 | On macOS loopback, received frames start with 12 invented bytes instead of 14 | Confirmed with the receive code of `bpf.rs` | `Ethernet.parse` returns a wrong payload | Ask the system for the link type when opening, then build a correct header with the right EtherType |
 | 3 | On macOS without root, pnet reports "file not found" instead of "permission denied" | Confirmed | Breaks INV-5 | Check `/dev/bpf0` ourselves. Fixed in libpnet's `main`, not released. |
-| 4 | An interface with index 0 makes a Linux channel listen on **all** interfaces, unless it is promiscuous | Read | A vanished interface leaks other traffic | Refuse index 0 with `ENODEV` |
+| 4 | An interface with index 0 makes a Linux channel listen on **all** interfaces, unless it is promiscuous | Read | A vanished interface leaks other traffic | `interfaces()` never returns index 0, and only it creates interfaces |
 | 5 | macOS reports every hardware address as `02:00:00:00:00:00`. A system call without pnet does the same. | Confirmed | Frames would get a wrong source address | Return `None`, and say so in the docs |
 | 6 | On macOS, whole IPv4 packets lose the header size from `total_length`, because pnet compares with the size of its buffer. The "don't fragment" flag is lost too. | Confirmed with a recorded reply: 6 of 26 payload bytes left | Wrong data. This is the parked item. | Receive the bytes ourselves and correct both fields |
 | 7 | The typed iterators panic on a packet shorter than its header, a header length beyond the data, or a small buffer | Confirmed | Remote bytes raise a panic | Don't use them (AD-7) |
@@ -183,14 +183,16 @@ The firewall of this Mac runs in stealth mode and drops pings to itself; the sys
 | 9 | If setting TTL or ECN fails, pnet closes the socket and closes the same number again later | Read. On Linux, `ttl=0` triggers it. | Can close a file that another thread just opened. This is the parked item. | Set both options ourselves on the open socket, and refuse a TTL of 0 |
 | 10 | `transport_channel_with` can't be called, because its `Config` has a private field | Confirmed | None | Offer `ttl` as an argument of `open_channel` |
 | 11 | Sending has no time limit by default in both channel types | Read | `send` ignores Ctrl-C | Use the wait loop for sending too |
-| 12 | If a Linux interface goes down, pnet reports "Unexpected poll event" without an error number, on every call | Read | Unclear error | Raise `OSError` with `ENETDOWN` |
+| 12 | If a Linux interface goes down, pnet reports "Unexpected poll event" without an error number, on every call | Read | Unclear error | Solved by finding 20: receiving ourselves returns the system's own error, `ENETDOWN` |
 | 13 | Frames larger than the 4096-byte buffer are cut off without an error. Loopback allows 65536 on Linux and 16384 on macOS. | Read | Wrong data | Use 131072 bytes by default, and allow 64 to 524288 |
 | 14 | `promiscuous` does nothing on macOS, although it is on by default | Read | The user believes that it works | Raise `NotImplementedError` if passed |
 | 15 | Sending with `ethertype` on Linux addresses the frame to the sending interface itself | Read | Nobody else receives it | Offer it for receiving only: `send` raises `NotImplementedError` |
 | 16 | pnet drops the zone of IPv6 addresses such as `fe80::1%eth0` | Read | Link-local targets can't be reached | Raise `ValueError` for now |
 | 17 | pnet closes a passed `socket_fd`, even if opening fails | Read | Surprises the owner of the socket | Give pnet a duplicate |
 | 18 | On macOS loopback, a frame under 14 bytes panics when sent | Read | Caught by the guard, unclear error | Check the size first |
-| 19 | On Linux, pnet reads 6 bytes of every hardware address. SIT and GRE tunnels have 4 bytes, InfiniBand has 20. | Read | Wrong hardware address | Confirm it in S3 with a tunnel, then return `None` for other sizes |
+| 19 | pnet reads 6 bytes of every hardware address, whatever its size. SIT and GRE tunnels on Linux have 4 bytes, InfiniBand has 20. On macOS, pnet reads past the end of an entry without an address if the name has 7 characters or more. | Confirmed on Linux: a SIT tunnel got `c0:00:02:01:00:00`, its IP address. Read for macOS. | Wrong hardware address | Take the address and its size from the system, and return `None` for other sizes |
+| 20 | On Linux, a received frame lacks its outer VLAN tag. Linux takes the tag out and reports it separately, and pnet doesn't ask for it. | Confirmed: 4 bytes were missing | Wrong data | Receive frames ourselves on the socket that pnet uses, and put the tag back |
+| 21 | On Linux, an address with a label such as `eth0:1` is listed as an interface of its own | Confirmed | An interface that doesn't exist, and an address missing from the real one | Merge entries with the same index |
 
 **`Send`:** both halves of a datalink channel are `Send`, and the transport types are `Send` and `Sync`. The compiler confirmed it. A lock around each datalink half is enough for PyO3, which AD-6 asks for anyway.
 

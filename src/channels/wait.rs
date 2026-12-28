@@ -6,9 +6,11 @@
 
 use std::io;
 use std::mem;
+use std::os::fd::RawFd;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use libc::{c_int, c_short};
 use pyo3::exceptions::{PyTimeoutError, PyValueError};
 use pyo3::prelude::*;
 
@@ -170,6 +172,24 @@ fn deadline(timeout: Option<f64>) -> PyResult<Option<Instant>> {
         .and_then(|timeout| Instant::now().checked_add(timeout)))
 }
 
+/// Waits until a file is ready for `events`, such as `libc::POLLIN`. Returns
+/// `false` if nothing happened within `limit`. An error counts as ready: the next
+/// call on the file reports it.
+pub fn ready(file: RawFd, events: c_short, limit: Duration) -> io::Result<bool> {
+    let mut file = libc::pollfd {
+        fd: file,
+        events,
+        revents: 0,
+    };
+    // Rounded up, because zero would keep the processor busy until the end.
+    let limit = limit.as_nanos().div_ceil(1_000_000) as c_int;
+    // SAFETY: `file` is one valid entry.
+    match unsafe { libc::poll(&raw mut file, 1, limit) } {
+        -1 => Err(io::Error::last_os_error()),
+        count => Ok(count > 0),
+    }
+}
+
 fn time_until(end: Instant) -> Duration {
     end.saturating_duration_since(Instant::now())
 }
@@ -182,6 +202,7 @@ mod tests {
     use crate::support::errors::PacketError;
     use pyo3::exceptions::{PyKeyboardInterrupt, PyOSError};
     use pyo3::types::PyCFunction;
+    use std::os::fd::AsRawFd;
     use std::os::unix::net::UnixDatagram;
     use std::sync::Arc;
     use std::thread;
@@ -262,6 +283,23 @@ mod tests {
         py.detach(|| sending.join()).unwrap();
         signal.call_method1("signal", (number, previous)).unwrap();
         result
+    }
+
+    #[test]
+    fn a_file_is_ready_once_data_arrives() {
+        let (ours, theirs) = UnixDatagram::pair().unwrap();
+        let wait = |limit| {
+            let start = Instant::now();
+            let ready = ready(ours.as_raw_fd(), libc::POLLIN, limit).unwrap();
+            (ready, start.elapsed())
+        };
+        for limit in [Duration::ZERO, Duration::from_micros(200), SOON] {
+            let (ready, elapsed) = wait(limit);
+            assert!(!ready && elapsed >= limit, "{limit:?}: {elapsed:?}");
+        }
+        theirs.send(b"data").unwrap();
+        let (ready, elapsed) = wait(ONE_SECOND);
+        assert!(ready && elapsed < SOON, "{elapsed:?}");
     }
 
     #[test]

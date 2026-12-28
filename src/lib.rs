@@ -9,6 +9,8 @@ mod support;
 #[pymodule]
 mod _core {
     #[pymodule_export]
+    use crate::channels::datalink::{DatalinkChannel, open_datalink_channel};
+    #[pymodule_export]
     use crate::channels::interface::{NetworkInterface, interfaces};
     #[pymodule_export]
     use crate::channels::transport::{TransportChannel, open_channel};

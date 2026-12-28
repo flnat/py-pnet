@@ -422,3 +422,23 @@ for interface in datalink.interfaces():
 ```
 
 `ips` holds `IPv4Interface` and `IPv6Interface` objects from Python's `ipaddress` module. `mac` is `None` for a loopback interface, and for every interface on a recent macOS, which hides the addresses.
+
+## Capture and send frames
+
+This works on Linux so far, and needs root. A channel handles bytes, and you parse the layers that you need.
+
+```py
+from pnet import datalink
+from pnet.packet import Ethernet, EtherType, IPv4
+
+with datalink.open_channel("eth0") as channel:
+    for data in channel:
+        frame = Ethernet.parse(data)
+        if frame.ethertype == EtherType.IPV4:
+            packet = IPv4.parse(frame.payload)
+            print(packet.source, "->", packet.destination)
+```
+
+The loop runs until you press Ctrl-C or another thread closes the channel. To wait for a single frame, use `channel.receive(timeout=2.0)`, which raises `TimeoutError` if none arrives. `channel.send(frame)` takes bytes or a packet that starts with its Ethernet header.
+
+On the loopback interface `lo`, a channel sees each frame of other programs twice: once on its way out and once on its way in.

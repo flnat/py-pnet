@@ -10,7 +10,7 @@ from ipaddress import IPv4Address, IPv4Interface, IPv6Address, IPv6Interface
 from typing import SupportsBytes, SupportsFloat, SupportsIndex, final
 from typing_extensions import disjoint_base
 
-__all__ = ["ARP", "DHCP", "DNS", "DNSQuery", "DNSResponse", "Ethernet", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "NetworkInterface", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "TransportChannel", "UDP", "USBPcap", "VLAN", "VXLAN", "interfaces", "open_transport_channel"]
+__all__ = ["ARP", "DHCP", "DNS", "DNSQuery", "DNSResponse", "DatalinkChannel", "Ethernet", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "NetworkInterface", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "TransportChannel", "UDP", "USBPcap", "VLAN", "VXLAN", "interfaces", "open_datalink_channel", "open_transport_channel"]
 
 @final
 class ARP:
@@ -457,6 +457,51 @@ class DNSResponse:
     def ttl(self, /) -> int:
         """
         Seconds for which the record may be kept.
+        """
+
+@final
+class DatalinkChannel:
+    """
+    Sends and receives whole frames on one network interface.
+
+    Close it with `close` or a `with` block. Threads may share a channel, and one
+    can send while another one receives. Iterating yields each frame and ends
+    when the channel is closed.
+    """
+    def __enter__(self, /) -> DatalinkChannel: ...
+    def __exit__(self, /, *_exception: "object") -> None: ...
+    def __iter__(self, /) -> DatalinkChannel: ...
+    def __next__(self, /) -> bytes: ...
+    def __repr__(self, /) -> str: ...
+    def close(self, /) -> None:
+        """
+        Close the channel. A thread that waits for it gets a
+        `ChannelClosedError`.
+        """
+    @property
+    def closed(self, /) -> bool:
+        """
+        Whether the channel is closed.
+        """
+    @property
+    def interface(self, /) -> NetworkInterface:
+        """
+        The interface that the channel uses.
+        """
+    def receive(self, /, timeout: SupportsFloat | SupportsIndex | None = None) -> bytes:
+        """
+        Wait for the next frame and return its bytes.
+
+        Raises `TimeoutError` if none arrives within `timeout` seconds. Without a
+        timeout it waits until a frame arrives.
+        """
+    def send(self, frame: Buffer | SupportsBytes, /, timeout: SupportsFloat | SupportsIndex | None = None) -> None:
+        """
+        Send one frame, as bytes or as a packet. It starts with its Ethernet
+        header.
+
+        Raises `TimeoutError` if the interface does not take the frame within
+        `timeout` seconds. Without a timeout it waits.
         """
 
 @final
@@ -2672,6 +2717,15 @@ class VXLAN:
 def interfaces() -> list[NetworkInterface]:
     """
     List the network interfaces of this computer. This needs no root.
+    """
+
+def open_datalink_channel(interface: NetworkInterface | str, /, *, read_buffer_size: SupportsIndex = 131072) -> DatalinkChannel:
+    """
+    Open a channel on a network interface, which `interfaces` lists. Its name is
+    enough. This needs root, or the capability `CAP_NET_RAW` on Linux.
+
+    `read_buffer_size` is the size of the longest frame that `receive` returns
+    whole. The rest of a longer frame is cut off.
     """
 
 def open_transport_channel(protocol: SupportsIndex, *, version: "SupportsIndex" = 4) -> TransportChannel:

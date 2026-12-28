@@ -1,5 +1,7 @@
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io;
+use std::mem::MaybeUninit;
 use std::os::unix::ffi::OsStrExt;
 
 use pnet::datalink;
@@ -21,11 +23,17 @@ const HIDDEN_BY_MACOS: MacAddr = MacAddr(2, 0, 0, 0, 0, 0);
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct NetworkInterface(datalink::NetworkInterface);
 
+impl NetworkInterface {
+    pub fn pnet(&self) -> &datalink::NetworkInterface {
+        &self.0
+    }
+}
+
 #[pymethods]
 impl NetworkInterface {
     /// Name, such as "eth0" or "lo".
     #[getter]
-    fn name(&self) -> &OsStr {
+    pub fn name(&self) -> &OsStr {
         // Linux allows names that are not UTF-8, and pnet does not check them.
         OsStr::from_bytes(self.0.name.as_bytes())
     }
@@ -147,25 +155,101 @@ impl<'py> IntoPyObject<'py> for Address {
 /// List the network interfaces of this computer. This needs no root.
 #[pyfunction]
 pub fn interfaces(py: Python<'_>) -> PyResult<Vec<NetworkInterface>> {
-    py.detach(|| {
-        let found = datalink::interfaces();
-        // Every computer has a loopback interface. pnet returns nothing if the
-        // system call failed.
-        if found.is_empty() {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(existing(found))
-    })
-    .map_err(|error| os_error(py, &error))
+    py.detach(list).map_err(|error| os_error(py, &error))
 }
 
-/// pnet looks up the index later, and gets 0 if the interface is gone by then.
-fn existing(found: Vec<datalink::NetworkInterface>) -> Vec<NetworkInterface> {
-    found
-        .into_iter()
-        .filter(|interface| interface.index != 0)
-        .map(NetworkInterface)
-        .collect()
+pub fn list() -> io::Result<Vec<NetworkInterface>> {
+    let found = datalink::interfaces();
+    // Every computer has a loopback interface. pnet returns nothing if the
+    // system call failed.
+    if found.is_empty() {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(tidy(found, &hardware_addresses()?))
+}
+
+/// Corrects what pnet found.
+fn tidy(
+    found: Vec<datalink::NetworkInterface>,
+    macs: &HashMap<u32, MacAddr>,
+) -> Vec<NetworkInterface> {
+    let mut kept: Vec<NetworkInterface> = Vec::new();
+    for mut interface in found {
+        // pnet looks up the index later, and gets 0 if the interface is gone.
+        if interface.index == 0 {
+            continue;
+        }
+        // On Linux, an address with a label such as "eth0:1" looks like another
+        // interface, after the real one.
+        if let Some(real) = kept.iter_mut().find(|real| real.0.index == interface.index) {
+            real.0.ips.append(&mut interface.ips);
+            continue;
+        }
+        // pnet reads 6 bytes, however long the hardware address is.
+        interface.mac = macs.get(&interface.index).copied();
+        kept.push(NetworkInterface(interface));
+    }
+    kept
+}
+
+/// The hardware addresses with 6 bytes, by the index of their interface.
+fn hardware_addresses() -> io::Result<HashMap<u32, MacAddr>> {
+    let mut list = MaybeUninit::uninit();
+    // SAFETY: `getifaddrs` writes a list to the pointer, or fails.
+    if unsafe { libc::getifaddrs(list.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: `getifaddrs` did not fail.
+    let list = unsafe { list.assume_init() };
+    let mut found = HashMap::new();
+    let mut entry = list;
+    // SAFETY: the entries and their addresses are valid until `freeifaddrs`.
+    while let Some(current) = unsafe { entry.as_ref() } {
+        if !current.ifa_addr.is_null() {
+            found.extend(unsafe { hardware_address(current.ifa_addr) });
+        }
+        entry = current.ifa_next;
+    }
+    // SAFETY: the list comes from `getifaddrs` and is not used any more.
+    unsafe { libc::freeifaddrs(list) };
+    Ok(found)
+}
+
+/// # Safety
+///
+/// `address` points to a socket address of the kind that its family says.
+#[cfg(target_os = "linux")]
+unsafe fn hardware_address(address: *const libc::sockaddr) -> Option<(u32, MacAddr)> {
+    if i32::from(unsafe { (*address).sa_family }) != libc::AF_PACKET {
+        return None;
+    }
+    let link = unsafe { &*address.cast::<libc::sockaddr_ll>() };
+    let [a, b, c, d, e, f, ..] = link.sll_addr;
+    let index = u32::try_from(link.sll_ifindex).ok()?;
+    (link.sll_halen == 6).then_some((index, MacAddr(a, b, c, d, e, f)))
+}
+
+/// # Safety
+///
+/// `address` points to as many bytes as its first byte says.
+#[cfg(not(target_os = "linux"))]
+unsafe fn hardware_address(address: *const libc::sockaddr) -> Option<(u32, MacAddr)> {
+    let length = usize::from(unsafe { (*address).sa_len });
+    let bytes = unsafe { std::slice::from_raw_parts(address.cast::<u8>(), length) };
+    link_address(bytes)
+}
+
+/// Reads a `sockaddr_dl`: length, family, index, type, sizes of the name, the
+/// address and the selector, then the name and the address.
+#[cfg(not(target_os = "linux"))]
+fn link_address(bytes: &[u8]) -> Option<(u32, MacAddr)> {
+    let (&[_, family, i, j, _, name, size, _], data) = bytes.split_first_chunk()?;
+    if i32::from(family) != libc::AF_LINK || size != 6 {
+        return None;
+    }
+    let &[a, b, c, d, e, f] = data.get(usize::from(name)..)?.first_chunk()?;
+    let index = u16::from_ne_bytes([i, j]);
+    Some((index.into(), MacAddr(a, b, c, d, e, f)))
 }
 
 #[cfg(test)]
@@ -201,8 +285,75 @@ mod tests {
     #[test]
     fn an_interface_that_is_gone_is_not_listed() {
         let found = vec![interface(b"gone", 0, None), interface(b"lo", 1, None)];
-        let names: Vec<_> = existing(found).into_iter().map(|i| i.0.name).collect();
+        let names: Vec<_> = tidy(found, &HashMap::new())
+            .into_iter()
+            .map(|interface| interface.0.name)
+            .collect();
         assert_eq!(names, ["lo"]);
+    }
+
+    #[test]
+    fn a_labelled_address_belongs_to_the_real_interface() {
+        let found = vec![
+            interface(b"eth0", 2, None),
+            interface(b"eth1", 3, None),
+            interface(b"eth0:1", 2, None),
+        ];
+        let kept = tidy(found, &HashMap::new());
+        let sizes: Vec<_> = kept.iter().map(|i| (&*i.0.name, i.0.ips.len())).collect();
+        assert_eq!(sizes, [("eth0", 2), ("eth1", 1)]);
+    }
+
+    #[test]
+    fn only_a_hardware_address_from_the_system_counts() {
+        let made_up = Some(MacAddr(9, 9, 9, 9, 9, 9));
+        let real = MacAddr(2, 0, 0, 0, 0, 1);
+        let found = vec![interface(b"tun0", 2, made_up), interface(b"eth0", 3, None)];
+        let kept = tidy(found, &HashMap::from([(3, real)]));
+        assert!(kept[0].mac().is_none());
+        assert!(kept[1].mac() == Some(real.into()));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn reads_only_hardware_addresses_with_6_bytes() {
+        let read = |size| {
+            // SAFETY: all fields are numbers.
+            let mut link: libc::sockaddr_ll = unsafe { std::mem::zeroed() };
+            link.sll_family = libc::AF_PACKET as u16;
+            link.sll_ifindex = 7;
+            link.sll_halen = size;
+            link.sll_addr = [2, 0, 0, 0, 0, 1, 9, 9];
+            unsafe { hardware_address((&raw const link).cast()) }
+        };
+        assert_eq!(read(6), Some((7, MacAddr(2, 0, 0, 0, 0, 1))));
+        // No address, a SIT tunnel and InfiniBand.
+        for size in [0, 4, 20] {
+            assert_eq!(read(size), None);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn reads_only_hardware_addresses_with_6_bytes() {
+        let entry = |name: &[u8], address: &[u8]| {
+            let mut entry = vec![0, libc::AF_LINK as u8, 7, 0, 0];
+            entry.extend([name.len() as u8, address.len() as u8, 0]);
+            entry.extend([name, address].concat());
+            entry.resize(entry.len().max(20), 0);
+            entry[0] = entry.len() as u8;
+            entry
+        };
+        let mac = [2, 0, 0, 0, 0, 1];
+        let expected = Some((7, MacAddr(2, 0, 0, 0, 0, 1)));
+        assert_eq!(link_address(&entry(b"en0", &mac)), expected);
+        assert_eq!(link_address(&entry(b"a-long-name0", &mac)), expected);
+        // pnet reads past the end of such an entry.
+        assert_eq!(link_address(&entry(b"utun100", b"")), None);
+        assert_eq!(link_address(&entry(b"fw0", &[1; 8])), None);
+        let mut cut_off = entry(b"a-long-name0", &mac);
+        cut_off.pop();
+        assert_eq!(link_address(&cut_off), None);
     }
 
     #[test]

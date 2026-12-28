@@ -4,7 +4,7 @@ Parse, build and edit network packets from typed Python, without root. py-pnet w
 
 !!! warning "Alpha"
 
-    The API can still change. Packets and raw IP channels work today. Channels for raw Ethernet frames are not included yet. Without root, you can use py-pnet with Python's own sockets, as the [ping script](examples.md#ping-a-host) does.
+    The API can still change. Packets and raw IP channels work today. [Channels for raw Ethernet frames](recipes.md#capture-and-send-frames) work only on Linux so far. Without root, you can use py-pnet with Python's own sockets, as the [ping script](examples.md#ping-a-host) does.
 
 ## Install
 
@@ -76,4 +76,4 @@ print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
 
 These are all 36 packet types of pnet 0.35.
 
-`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host.
+`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host. `pnet.datalink` lists network interfaces, and sends and receives raw Ethernet frames on Linux.

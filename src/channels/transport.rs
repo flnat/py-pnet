@@ -19,7 +19,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyTuple};
 
 use super::errors::{ChannelClosedError, os_error};
-use super::wait::Direction;
+use super::wait::{Direction, ready};
 use crate::packets::build::{AddressInput, Input, PayloadInput, UInt};
 use crate::support::errors::packet_error;
 
@@ -213,7 +213,7 @@ fn write(
     data: &[u8],
     destination: IpAddr,
 ) -> io::Result<Option<()>> {
-    if !is_ready(&sender.socket, libc::POLLOUT, limit)? {
+    if !ready(sender.socket.fd, libc::POLLOUT, limit)? {
         return Ok(None);
     }
     let sent = unless_blocked(sender.send_to(Raw(data), destination))?;
@@ -235,7 +235,7 @@ fn receive<'py>(
 type Received = (Option<Vec<u8>>, IpAddr);
 
 fn read(receiver: &mut TransportReceiver, limit: Duration) -> io::Result<Option<Received>> {
-    if !is_ready(&receiver.socket, libc::POLLIN, limit)? {
+    if !ready(receiver.socket.fd, libc::POLLIN, limit)? {
         return Ok(None);
     }
     // SAFETY: The system fills in this plain C struct, for which zeros are valid.
@@ -263,24 +263,7 @@ fn without_ipv4_header(packet: &[u8]) -> Option<&[u8]> {
     packet.get(length..)
 }
 
-/// Waits until the socket is ready for `event`, or until `limit` is over.
-fn is_ready(socket: &FileDesc, event: libc::c_short, limit: Duration) -> io::Result<bool> {
-    let mut socket = libc::pollfd {
-        fd: socket.fd,
-        events: event,
-        revents: 0,
-    };
-    // Rounded up, because the wait would become a busy loop in its last millisecond.
-    let limit = limit.as_nanos().div_ceil(1_000_000);
-    let limit = libc::c_int::try_from(limit).unwrap_or(libc::c_int::MAX);
-    // SAFETY: The pointer is valid for the one entry that the count promises.
-    match unsafe { libc::poll(&mut socket, 1, limit) } {
-        -1 => Err(io::Error::last_os_error()),
-        ready => Ok(ready > 0),
-    }
-}
-
-/// The space or the packet that `is_ready` saw can be gone again.
+/// The space or the packet that `ready` saw can be gone again.
 fn unless_blocked<T>(result: io::Result<T>) -> io::Result<Option<T>> {
     match result {
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),

@@ -190,6 +190,13 @@ flowchart TD
   - The documentation of the class shall state the difference.
 - **Why:** pnet 0.35.0 reads all four sections with the number of questions, and expects every record name to be a pointer. An answer with 1 question and 3 records comes back as 1 answer, 1 authority and 1 additional record. Uncompressed names and unknown codes make it panic. The [samples](../tickets/epic-remaining-packets/pnet-findings.md) show each case. The maintainer chose this over wrong records and over leaving DNS out.
 
+### AD-13 — On Linux, py-pnet receives frames itself
+
+- **Binds:** E02
+- **Prevents:** received frames without their VLAN tag, which Linux takes out and reports separately.
+- **Rule:** py-pnet shall open the packet socket and ask for the VLAN tag. pnet shall bind the socket, set its options, send on it and close it. py-pnet shall receive with `recvmsg` on that socket and put the tag back.
+- **Why:** pnet's receiver doesn't ask for the tag, and a test in CI lost it. With the socket at hand, timeouts are exact, and an interface that goes down reports the system's own error.
+
 ## Consistency conventions
 
 | Concern | Convention |
@@ -288,7 +295,7 @@ direction.is_closed() -> bool
 
 Rules for a step:
 
-- It never blocks for longer than the duration that it gets. That is 100 ms at most, and zero for `timeout=0`.
+- It never blocks for longer than the duration that it gets. That is 100 ms at most, and zero for `timeout=0`. `ready(file, events, limit)` in the same file waits that long for a file.
 - It reports its own timeout as `Ok(None)`. pnet's `TimedOut` and the system's `WouldBlock` would otherwise be raised.
 - It copies received bytes out of pnet's buffer (AD-3).
 
@@ -305,7 +312,7 @@ The tests in the same file use a real socket pair in place of a channel. `src/ch
 | Epic | Location | Governed by |
 |---|---|---|
 | E01 Core packets | `src/packets/`, `src/support/`, `parity/` | AD-1 to AD-5, AD-8 to AD-11 |
-| E02 Datalink | `src/channels/` | AD-1, AD-3, AD-5, AD-6, AD-8, AD-9, AD-11 |
+| E02 Datalink | `src/channels/` | AD-1, AD-3, AD-5, AD-6, AD-8, AD-9, AD-11, AD-13 |
 | E03 Transport | `src/channels/` | AD-1, AD-3, AD-5 to AD-9, AD-11 |
 | E04 Remaining packets | `src/packets/` | AD-2 to AD-5, AD-8, AD-9, AD-11, AD-12 |
 | E05 Release | CI and packaging | AD-10 |
