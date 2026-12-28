@@ -14,8 +14,11 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from ipaddress import ip_interface
+from itertools import count
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -181,6 +184,20 @@ def frame(payload: bytes = b"hello", ethertype: int = OURS) -> Ethernet:
     )
 
 
+def datagram(
+    source: tuple[str, int], destination: tuple[str, int], payload: bytes
+) -> bytes:
+    """An IPv4 packet from one address and port to another."""
+    udp = UDP(source=source[1], destination=destination[1], payload=payload)
+    packet = IPv4(
+        source=source[0],
+        destination=destination[0],
+        next_level_protocol=IPProtocol.UDP,
+        payload=udp.with_checksum(source[0], destination[0]),
+    )
+    return bytes(packet)
+
+
 def later(action: Callable[[], object], delay: float = 0.1) -> threading.Thread:
     def run() -> None:
         time.sleep(delay)
@@ -206,9 +223,9 @@ def on_time(shortest: float, wait: Callable[[], object]) -> None:
         assert times[-1] >= shortest
 
 
-def wait_for(condition: Callable[[], bool]) -> None:
-    """Returns after 5 seconds at the latest, so that the test can go on and fail."""
-    end = time.monotonic() + 5
+def wait_for(condition: Callable[[], bool], timeout: float = 5) -> None:
+    """Returns after `timeout` at the latest, so that the test can go on and fail."""
+    end = time.monotonic() + timeout
     while not condition() and time.monotonic() < end:
         time.sleep(0.01)
 
@@ -237,6 +254,28 @@ def promiscuity(name: str) -> int:
 
 def open_files() -> int:
     return len(os.listdir("/dev/fd"))
+
+
+def example(topic: str, name: str = "eth0") -> str:
+    """The code about `topic` in docs/recipes.md, for the interface `name`."""
+    page = (Path(__file__).parents[2] / "docs/recipes.md").read_text()
+    blocks: list[str] = re.findall(r"```py\n(.*?)```", page, re.DOTALL)
+    topics = "capture", "send", "one protocol", "fanout", "without root"
+    # A new example needs a test too.
+    return dict(zip(topics, blocks, strict=True))[topic].replace('"eth0"', repr(name))
+
+
+@contextmanager
+def running(code: str, output: Path) -> Iterator[None]:
+    """Runs an example, and ends it as Ctrl-C does. An error in it fails the test."""
+    command = [sys.executable, "-u", "-c", code]
+    with output.open("wb") as file, subprocess.Popen(command, stdout=file) as process:
+        try:
+            yield
+            process.send_signal(signal.SIGINT)
+            assert process.wait(timeout=10) == -signal.SIGINT
+        finally:
+            process.kill()
 
 
 def test_an_unknown_interface_is_an_os_error() -> None:
@@ -682,10 +721,7 @@ class TestLinux:
             ours.getsockname()
 
     def test_the_example_without_root_gives_up_every_right(self, pair: Pair) -> None:
-        page = (Path(__file__).parents[2] / "docs/recipes.md").read_text()
-        blocks = re.findall(r"```py\n(.*?)```", page, re.DOTALL)
-        (code,) = [block for block in blocks if "setuid" in block]
-        code = code.replace('"eth0"', repr(pair[0]))
+        code = example("without root", pair[0])
         code += "\nprint(os.getresuid(), os.getresgid(), os.getgroups())"
         with (
             open_channel(pair[1]) as far,
@@ -694,14 +730,14 @@ class TestLinux:
                 stdout=subprocess.PIPE,
                 text=True,
                 extra_groups=[4],
-            ) as example,
+            ) as process,
         ):
             end = time.monotonic() + 30
-            while example.poll() is None and time.monotonic() < end:
+            while process.poll() is None and time.monotonic() < end:
                 far.send(frame())
                 time.sleep(0.05)
-            example.kill()
-            output, _ = example.communicate()
+            process.kill()
+            output, _ = process.communicate()
         assert output.splitlines() == [
             repr(bytes(frame())),
             "(1000, 1000, 1000) (1000, 1000, 1000) []",
@@ -728,18 +764,78 @@ class TestLinux:
             assert far.receive(timeout=2) == bytes(frame())
 
 
+@pytest.mark.privileged
+class TestExamples:
+    """The code in docs/recipes.md that opens channels."""
+
+    @pytest.mark.parametrize(
+        "topic", ["capture", pytest.param("one protocol", marks=linux_only)]
+    )
+    def test_ipv4_packets_are_printed_until_ctrl_c(
+        self, pair: Pair, topic: str, tmp_path: Path
+    ) -> None:
+        output = tmp_path / "output"
+        ethertype, packet = IN_TUNNELS[0]
+        with open_channel(pair[1]) as far, running(example(topic, pair[0]), output):
+
+            def arrived() -> bool:
+                far.send(frame())
+                far.send(frame(packet, ethertype))
+                return "\n" in output.read_text()
+
+            wait_for(arrived, timeout=30)
+        assert "192.0.2.1 -> 192.0.2.2" in output.read_text().splitlines()
+
+    def test_a_sent_packet_is_captured(self) -> None:
+        command = [sys.executable, "-c", example("send")]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        assert result.stdout == "captured\n", result.stderr
+
+    @linux_only
+    def test_processes_share_connections(self, pair: Pair, tmp_path: Path) -> None:
+        code = example("fanout", pair[0])
+        outputs = tmp_path / "first", tmp_path / "second"
+        client, server = "192.0.2.1", "192.0.2.2"
+
+        def shares() -> list[Counter[str]]:
+            return [Counter(output.read_text().split()) for output in outputs]
+
+        with (
+            open_channel(pair[1]) as far,
+            running(code, outputs[0]),
+            running(code, outputs[1]),
+        ):
+            ports = count(1024)
+
+            def both_print() -> bool:
+                packet = datagram((client, next(ports)), (server, 53), b"")
+                far.send(frame(packet, EtherType.IPV4))
+                return all(shares())
+
+            # A process that prints something belongs to the group.
+            wait_for(both_print, timeout=30)
+            # A question, its answer and another question for each connection. Their
+            # length tells the connections apart: 42 bytes of headers and the data.
+            for size in range(1, 21):
+                ends = (client, 1024 + size), (server, 53)
+                for source, destination in (ends, ends[::-1], ends):
+                    packet = datagram(source, destination, bytes(size))
+                    far.send(frame(packet, EtherType.IPV4))
+            lengths = [str(42 + size) for size in range(1, 21)]
+            wait_for(
+                lambda: all(
+                    sum(share[length] for share in shares()) == 3 for length in lengths
+                )
+            )
+        for length in lengths:
+            assert sorted(share[length] for share in shares()) == [0, 3]
+
+
 def loopback_frame(port: int, payload: bytes) -> bytes:
     """A frame as py-pnet returns it from the loopback interface of macOS."""
     here = "127.0.0.1"
-    udp = UDP(source=9, destination=port, payload=payload)
-    packet = IPv4(
-        source=here,
-        destination=here,
-        next_level_protocol=IPProtocol.UDP,
-        ttl=64,
-        payload=udp.with_checksum(here, here),
-    )
-    return bytes(12) + EtherType.IPV4.to_bytes(2) + bytes(packet)
+    packet = datagram((here, 9), (here, port), payload)
+    return bytes(12) + EtherType.IPV4.to_bytes(2) + packet
 
 
 @pytest.mark.privileged
