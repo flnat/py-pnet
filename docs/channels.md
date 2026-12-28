@@ -82,7 +82,9 @@ received = IPv4.parse(data)
 print(received.ttl, received.flags, received.payload)  # 3 2 b'hello'
 ```
 
-The TTL comes from the packet here, so `ttl` and `set_ttl` raise a `ValueError`. There is no such channel for IPv6.
+The TTL and the ECN value come from the packet here, so `ttl`, `ecn`, `set_ttl` and `set_ecn` raise a `ValueError`. There is no such channel for IPv6.
+
+The total length should be right, which it is unless you pass one yourself. Linux corrects a wrong one. macOS raises an `OSError` if it is larger than the packet.
 
 ## Limits
 
