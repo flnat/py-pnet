@@ -55,6 +55,9 @@ def router() -> Iterator[None]:
         ip("netns", "exec", "router", *forward)
         yield
     finally:
+        # Linux removes a deleted network later, and its cables with it. The next
+        # test could then not create this one again.
+        subprocess.run(["ip", "link", "delete", "cable1"], check=False)
         for name in ("router", "host"):
             subprocess.run(["ip", "netns", "delete", name], check=False)
 
