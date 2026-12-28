@@ -55,7 +55,7 @@ A developer lists interfaces, then receives and sends frames through a context-m
 - **E02-REQ-14 — Close:** WHEN a developer closes a channel or leaves its `with` block, the channel shall release its file. IF a developer then sends or receives, THEN the channel shall raise `ChannelClosedError`.
 - **E02-REQ-15 — Large frames:** The channel shall receive a frame of 65,550 bytes complete with the default options.
 - **E02-REQ-16 — Interface goes down:** IF the interface goes down, THEN the channel shall raise `OSError` with an `errno`.
-- **E02-REQ-17 — macOS loopback:** WHEN a frame arrives on a macOS interface without a link header, the channel shall return it with a 14-byte Ethernet header and the matching EtherType.
+- **E02-REQ-17 — macOS loopback:** WHEN a frame arrives on a macOS interface of link type `DLT_NULL`, such as `lo0`, the channel shall return it with a 14-byte Ethernet header and the matching EtherType. IF the link type is neither that nor Ethernet, THEN `open_channel` shall raise `NotImplementedError`.
 - **E02-REQ-18 — Many open files:** IF the next file number is 1024 or higher on macOS, THEN `open_channel` shall raise `OSError` with `EMFILE`.
 - **E02-REQ-19 — Short frame:** IF a frame is shorter than its link header, THEN `send` shall raise `PacketError`.
 - **E02-REQ-20 — Linux options:** On Linux, `open_channel` shall offer promiscuous mode, one EtherType without the link header, fanout with 6 types, and an existing socket.
@@ -100,7 +100,7 @@ S1 comes first, because epic-transport needs it too. S2 can run at the same time
 ## Notes
 
 - Decision: 2026-12-27 — The wait loop comes first in this epic, because epic-transport waits for it.
-- Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](channels-plan.md): root tests only on GitHub's machines, an error for Linux-only options on macOS, plain bytes from `receive`, and corrections for pnet's bugs in py-pnet. It holds the Python API, the test plan and 21 findings in pnet.
+- Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](channels-plan.md): root tests only on GitHub's machines, an error for Linux-only options on macOS, plain bytes from `receive`, and corrections for pnet's bugs in py-pnet. It holds the Python API, the test plan and 22 findings in pnet.
 - Decision: 2026-12-27 — The maintainer does not want bug reports at libpnet for now.
 - Decision: 2026-12-27 — A finding that was only read needs a test that shows it before py-pnet works around it, where a test is possible. If it turns out to be wrong, the workaround is dropped.
 - Finding: 2026-12-27 — pnet loses the VLAN tag of received frames on Linux. py-pnet therefore receives them itself on the socket that pnet set up (AD-13).

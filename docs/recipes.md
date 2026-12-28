@@ -421,11 +421,11 @@ for interface in datalink.interfaces():
         print(interface.ips[0], interface.is_up)  # 127.0.0.1/8 True
 ```
 
-`ips` holds `IPv4Interface` and `IPv6Interface` objects from Python's `ipaddress` module. `mac` is `None` for a loopback interface, and for every interface on a recent macOS, which hides the addresses.
+`ips` holds `IPv4Interface` and `IPv6Interface` objects from Python's `ipaddress` module. `mac` is `None` for a loopback interface, and for every interface on a recent macOS, which hides the addresses. If you need your own address there, for example as the source of a frame, run `ifconfig en0` in a terminal, which still shows it after `ether`.
 
 ## Capture and send frames
 
-This works on Linux so far, and needs root. A channel handles bytes, and you parse the layers that you need.
+This needs root. On Linux, the capability `CAP_NET_RAW` is enough. A channel handles bytes, and you parse the layers that you need.
 
 ```py
 from pnet import datalink
@@ -441,4 +441,18 @@ with datalink.open_channel("eth0") as channel:
 
 The loop runs until you press Ctrl-C or another thread closes the channel. To wait for a single frame, use `channel.receive(timeout=2.0)`, which raises `TimeoutError` if none arrives. `channel.send(frame)` takes bytes or a packet that starts with its Ethernet header.
 
-On the loopback interface `lo`, a channel sees each frame of other programs twice: once on its way out and once on its way in.
+Linux and macOS differ in a few points:
+
+| | Linux | macOS |
+|---|---|---|
+| Name of the loopback interface | `lo` | `lo0` |
+| Frames of other programs on it | Arrive twice: on their way out and on their way in | Arrive once |
+| Frames that the channel sent itself | Don't arrive, except on their way in on `lo` | Arrive too |
+| Frames for other computers that reach the interface | Arrive, because the channel switches it to promiscuous mode | Don't arrive |
+| Sending on the loopback interface | Any frame | Only IPv4 packets. Others raise `NotImplementedError`. |
+| The interface goes down | `receive` and `send` raise `OSError` | `send` raises `OSError`, `receive` keeps waiting |
+| End of a timeout | On time | Up to 0.02 seconds late |
+
+Frames on the loopback interface of macOS have no Ethernet header. `receive` adds one with empty addresses, so that you can parse them like all others, and `send` removes it.
+
+The interfaces of some VPNs on macOS, such as `ipsec0`, carry bare IP packets. py-pnet doesn't support them, and `open_channel` raises `NotImplementedError`.
