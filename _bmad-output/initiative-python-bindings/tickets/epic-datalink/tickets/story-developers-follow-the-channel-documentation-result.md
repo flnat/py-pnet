@@ -21,6 +21,7 @@ The examples that open a channel run only as root on GitHub's machines. The resu
 | E02-REQ-25, one protocol | `docs/recipes.md`, "Tune a capture on Linux" | `test_ipv4_packets_are_printed_until_ctrl_c` | Pass on Linux. The option doesn't exist on macOS. |
 | E02-REQ-25, fanout | The same section | `test_processes_share_connections` | Pass on Linux. The option doesn't exist on macOS. |
 | E02-REQ-25, without root | The same section | `test_the_example_without_root_gives_up_every_right` | Pass on Linux. The option doesn't exist on macOS. |
+| E02-REQ-25, a new example | `example` in `tests/channels/test_datalink.py` | A sixth example added by hand | `ValueError`, so every root test of an example fails until the new one has a name there |
 | INV-5 | The sentence about root | `test_a_normal_user_gets_a_permission_error` | Pass |
 
 The table of differences between Linux and macOS has these tests in `test_datalink.py`:

@@ -46,7 +46,7 @@ Tests ran on 2026-12-28 in a debug build. As a normal user: on macOS arm64 with 
 
 - Traffic over a real network. All root tests use loopback.
 - `send` reaching its timeout. Loopback always takes the packet at once.
-- The channel in the release wheels. The wheel jobs run the tests of a normal user only.
+- Channels from the released package, except the IPv4 ping, which ran with 0.2.0a4 from PyPI (see the epic). The wheel jobs run the tests of a normal user only.
 
 ## Review
 

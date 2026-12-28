@@ -11,7 +11,7 @@ baseline_revision: "c12a00e"
 
 ## Verification & AC Proof
 
-The tests that need root ran on GitHub's Linux machines with Python 3.12 and 3.15 on 2026-12-28, in a network of their own, at commit 386f398: 33 tests of `test_datalink.py` passed. The two rows marked with "later" have tests that came after the review. They passed at commit 851183d, with 36 tests of `test_datalink.py`. On macOS, 29 tests of `test_datalink.py` passed as root at commit 851183d, in attempt 2 of run 52312357987, among them all 8 tunnel tests. Pull request #34 was merged as d438375.
+The tests that need root ran on GitHub's Linux machines with Python 3.12 and 3.15 on 2026-12-28, in a network of their own, at commit 386f398: 33 tests of `test_datalink.py` passed. The two rows marked with "later" have tests that came after the review. They passed at commit 851183d (run 52312358011): 34 tests of `test_datalink.py` passed and 6 were skipped, with both Python versions. On macOS, 29 tests of `test_datalink.py` passed as root at commit 851183d, in attempt 2 of run 52312357987, among them all 8 tunnel tests. Pull request #34 was merged as d438375.
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|
@@ -21,6 +21,7 @@ The tests that need root ran on GitHub's Linux machines with Python 3.12 and 3.1
 | E02-REQ-20 | `LinuxOptions`, `Fanout` in `src/channels/datalink/options.rs` | `test_promiscuous_mode_is_on_until_the_channel_closes`, `test_an_ethertype_receives_only_its_payloads`, `test_a_group_receives_each_frame_once`, `test_linux_gets_the_options_of_a_group` | Pass. Later: what does not fit into a group, and VLAN tags with an `ethertype`. |
 | E02-REQ-21 | `LinuxOptions::new` | `test_an_option_that_only_linux_has_is_an_error` | Pass |
 | E02-REQ-22 | `duplicate` | `test_a_socket_of_the_caller_stays_open`, `test_a_socket_of_root_works_without_root` | Pass. Later: `test_the_example_without_root_gives_up_every_right`. |
+| INV-1 | `LinuxOptions`, `Fanout` in `src/channels/datalink/options.rs` | `test_wrong_options_are_refused`, `test_a_fanout_keeps_its_values` | Pass. The first one runs only on Linux. |
 | E02-REQ-23 | `parity/status.toml` | `python -m parity.check` | Nothing is pending: 36 of 36 packet types and both kinds of channels are bound |
 
 ## Rulings
