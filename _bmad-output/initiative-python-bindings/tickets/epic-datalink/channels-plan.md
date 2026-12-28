@@ -186,7 +186,7 @@ The firewall of this Mac runs in stealth mode and drops pings to itself; the sys
 | 12 | If a Linux interface goes down, pnet reports "Unexpected poll event" without an error number, on every call | Read | Unclear error | Solved by finding 20: receiving ourselves returns the system's own error, `ENETDOWN` |
 | 13 | Frames larger than the 4096-byte buffer are cut off without an error. Loopback allows 65536 on Linux and 16384 on macOS. | Read | Wrong data | Use 131072 bytes by default, and allow 64 to 524288 |
 | 14 | `promiscuous` does nothing on macOS, although it is on by default | Read | The user believes that it works | Raise `NotImplementedError` if passed |
-| 15 | Sending with `ethertype` on Linux addresses the frame to the sending interface itself | Read | Nobody else receives it | Offer it for receiving only: `send` raises `NotImplementedError` |
+| 15 | Sending with `ethertype` on Linux addresses the frame to the sending interface itself | Confirmed on a virtual cable | Nobody else receives it | Offer it for receiving only: `send` raises `NotImplementedError` |
 | 16 | pnet drops the zone of IPv6 addresses such as `fe80::1%eth0` | Read | Link-local targets can't be reached | Raise `ValueError` for now |
 | 17 | pnet closes a passed `socket_fd`, even if opening fails | Read | Surprises the owner of the socket | Give pnet a duplicate |
 | 18 | On macOS loopback, a frame under 14 bytes panics when sent | Read | Caught by the guard, unclear error | Check the size first |
@@ -194,7 +194,7 @@ The firewall of this Mac runs in stealth mode and drops pings to itself; the sys
 | 20 | On Linux, a received frame lacks its outer VLAN tag. Linux takes the tag out and reports it separately, and pnet doesn't ask for it. | Confirmed: 4 bytes were missing | Wrong data | Receive frames ourselves on the socket that pnet uses, and put the tag back |
 | 21 | On Linux, an address with a label such as `eth0:1` is listed as an interface of its own | Confirmed | An interface that doesn't exist, and an address missing from the real one | Merge entries with the same index |
 | 22 | On macOS, pnet opens its file without `O_CLOEXEC` | Read | A program started with `close_fds=False` could read the frames too | None: pnet hides the file. Python's `subprocess` closes it by default. |
-| 23 | pnet takes every link type except `DLT_NULL` on macOS for Ethernet, and every interface on Linux. `ipsec` interfaces, some `utun` interfaces of macOS, and `tun` and WireGuard interfaces of Linux deliver bare IP packets. | Read | IP packets would look like Ethernet frames, and sending would put an Ethernet header into the tunnel | On macOS, raise `NotImplementedError` for every type except Ethernet and `DLT_NULL`. Linux follows with the Linux options. |
+| 23 | pnet takes every link type except `DLT_NULL` on macOS for Ethernet, and every interface on Linux. `ipsec` interfaces, some `utun` interfaces of macOS, and `tun` and WireGuard interfaces of Linux deliver bare IP packets. | Confirmed for `tun` and for a `utun` interface of type `DLT_RAW` | IP packets would look like Ethernet frames, and sending would put an Ethernet header into the tunnel | Ask the system for the link type on both systems. Add and remove the header for bare IP packets, and raise `NotImplementedError` for every type that is not known. |
 
 **`Send`:** both halves of a datalink channel are `Send`, and the transport types are `Send` and `Sync`. The compiler confirmed it. A lock around each datalink half is enough for PyO3, which AD-6 asks for anyway.
 

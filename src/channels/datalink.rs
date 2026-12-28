@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::io;
+use std::os::fd::RawFd;
 use std::os::unix::ffi::OsStrExt;
 
 use pnet::packet::ethernet::{EtherType, EtherTypes};
@@ -15,11 +16,15 @@ use linux as system;
 mod macos;
 #[cfg(not(target_os = "linux"))]
 use macos as system;
+mod options;
+
+pub use options::Fanout;
+use options::LinuxOptions;
 
 use super::errors::{ChannelClosedError, os_error};
 use super::interface::NetworkInterface;
 use super::wait::Direction;
-use crate::packets::build::{Input, PayloadInput};
+use crate::packets::build::{Input, PayloadInput, UInt};
 use crate::support::errors::packet_error;
 
 /// Size of an Ethernet header, and of the two hardware addresses at its start.
@@ -142,12 +147,36 @@ impl InterfaceInput {
 ///
 /// `read_buffer_size` is the size of the longest frame that `receive` returns
 /// whole. The rest of a longer frame is cut off.
+///
+/// The other options work only on Linux, and raise `NotImplementedError`
+/// elsewhere:
+///
+/// `promiscuous` asks the interface for frames to other computers too. It is on
+/// unless you pass `False`.
+///
+/// `ethertype`, such as `EtherType.IPV4`, receives only packets of one protocol
+/// that arrive from outside, without their Ethernet header. The channel cannot
+/// send. Linux has already removed the VLAN tag of a packet, so nothing shows it.
+///
+/// `fanout` shares the frames with other channels.
+///
+/// `socket_fd` is the number of an `AF_PACKET` socket to use, which another
+/// process may have opened as root. It must have the type `SOCK_RAW`, or
+/// `SOCK_DGRAM` together with `ethertype`. Open it with protocol 0, because it
+/// otherwise collects frames of all interfaces before. The channel binds the
+/// socket and makes it non-blocking, but does not close it. Close the socket too
+/// when you are done. Until then it stays bound, in promiscuous mode and in its
+/// group.
 #[pyfunction]
-#[pyo3(signature = (interface, /, *, read_buffer_size=131_072))]
+#[pyo3(signature = (interface, /, *, read_buffer_size=131_072, promiscuous=None, ethertype=None, fanout=None, socket_fd=None))]
 pub fn open_datalink_channel(
     py: Python<'_>,
     interface: InterfaceInput,
     read_buffer_size: usize,
+    promiscuous: Option<bool>,
+    ethertype: Option<UInt<u16, 16>>,
+    fanout: Option<Py<Fanout>>,
+    socket_fd: Option<RawFd>,
 ) -> PyResult<DatalinkChannel> {
     if !BUFFER_SIZES.contains(&read_buffer_size) {
         return Err(PyValueError::new_err(format!(
@@ -156,9 +185,10 @@ pub fn open_datalink_channel(
             BUFFER_SIZES.end()
         )));
     }
+    let options = LinuxOptions::new(promiscuous, ethertype, fanout, socket_fd)?;
     py.detach(|| {
         let interface = interface.find()?;
-        let (sender, receiver) = system::open(interface.pnet(), read_buffer_size)?;
+        let (sender, receiver) = system::open(interface.pnet(), read_buffer_size, options)?;
         Ok(DatalinkChannel {
             interface,
             sender: Direction::new(sender),
@@ -170,7 +200,6 @@ pub fn open_datalink_channel(
 
 /// Puts an Ethernet header in front of an IP packet that has no link header. The
 /// addresses in it are empty.
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 fn with_header(packet: &[u8]) -> Vec<u8> {
     let EtherType(ethertype) = match packet.first().map(|byte| byte >> 4) {
         Some(4) => EtherTypes::Ipv4,
@@ -178,6 +207,29 @@ fn with_header(packet: &[u8]) -> Vec<u8> {
         _ => EtherType(0),
     };
     [&[0; ADDRESSES], &ethertype.to_be_bytes()[..], packet].concat()
+}
+
+/// The IP packet in a frame that goes to an interface without link headers.
+fn without_header(frame: &[u8]) -> io::Result<&[u8]> {
+    let (header, packet) = frame.split_at(HEADER);
+    let sent = [EtherTypes::Ipv4, EtherTypes::Ipv6];
+    if sent
+        .map(|kind| kind.0.to_be_bytes())
+        .contains(&[header[12], header[13]])
+    {
+        return Ok(packet);
+    }
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "an interface without a link header sends only IP packets",
+    ))
+}
+
+fn unknown_link(link_type: impl std::fmt::Display) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::Unsupported,
+        format!("py-pnet does not support interfaces of link type {link_type}"),
+    )
 }
 
 /// Nothing arrived in time, or another thread or channel was faster.
@@ -199,5 +251,16 @@ mod tests {
             assert_eq!(with_header(&[first, 1, 2]), expected);
         }
         assert_eq!(with_header(&[]), [0; HEADER]);
+    }
+
+    #[test]
+    fn only_ip_packets_lose_their_header() {
+        for packet in [&[0x45, 1, 2][..], &[0x60, 1, 2]] {
+            assert_eq!(without_header(&with_header(packet)).unwrap(), packet);
+        }
+        for frame in [&with_header(&[])[..], &[8; HEADER], &[6; 60]] {
+            let error = without_header(frame).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+        }
     }
 }

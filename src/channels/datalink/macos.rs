@@ -12,7 +12,9 @@ use libc::{c_char, c_uint};
 use pnet::datalink::{self, Channel, Config, DataLinkReceiver, DataLinkSender, NetworkInterface};
 use pnet::packet::ethernet::EtherTypes;
 
-use super::{ADDRESSES, HEADER, is_not_ready, with_header};
+use super::{
+    ADDRESSES, HEADER, LinuxOptions, is_not_ready, unknown_link, with_header, without_header,
+};
 
 /// How long pnet waits in each call. It fixes this time when it opens the
 /// device, so that a wait can end this much too late.
@@ -22,27 +24,71 @@ const STEP: Duration = Duration::from_millis(20);
 /// one that every version of macOS accepts, and libpcap uses it too.
 const SYSTEM_BUFFER: usize = 524_288;
 
-/// Link types. With `DLT_NULL`, as on `lo0`, a frame starts with a number for its
-/// protocol, which pnet replaces.
-const DLT_NULL: c_uint = 0;
-const DLT_EN10MB: c_uint = 1;
+/// What a frame of an interface starts with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Link {
+    /// A number for the protocol, as on `lo0`. pnet replaces it.
+    Null,
+    Ethernet,
+    /// Nothing. The interface carries bare IP packets, as `ipsec0` does. pnet takes
+    /// them for Ethernet frames.
+    Bare,
+}
+
+impl Link {
+    fn new(link_type: c_uint) -> io::Result<Self> {
+        // The numbers of `DLT_NULL`, `DLT_EN10MB` and `DLT_RAW`.
+        match link_type {
+            0 => Ok(Self::Null),
+            1 => Ok(Self::Ethernet),
+            12 => Ok(Self::Bare),
+            other => Err(unknown_link(other)),
+        }
+    }
+
+    /// Turns what pnet returns into a frame with an Ethernet header.
+    fn complete(self, received: &[u8]) -> Vec<u8> {
+        match self {
+            // pnet puts only 12 zero bytes in front of the packet, which is an
+            // Ethernet header without its EtherType.
+            Self::Null => with_header(&received[ADDRESSES..]),
+            Self::Ethernet => received.to_vec(),
+            Self::Bare => with_header(received),
+        }
+    }
+
+    /// Turns a frame into what pnet takes. With `Null`, pnet removes the header.
+    fn prepare(self, frame: &[u8]) -> io::Result<&[u8]> {
+        match self {
+            Self::Null if frame[ADDRESSES..HEADER] != EtherTypes::Ipv4.0.to_be_bytes() => {
+                Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "on macOS, this interface sends only IPv4 packets",
+                ))
+            }
+            Self::Null | Self::Ethernet => Ok(frame),
+            Self::Bare => without_header(frame),
+        }
+    }
+}
 
 pub struct Sender {
     pnet: Box<dyn DataLinkSender>,
-    has_header: bool,
+    link: Link,
 }
 
 pub struct Receiver {
     pnet: Box<dyn DataLinkReceiver>,
-    has_header: bool,
+    link: Link,
     longest: usize,
 }
 
 pub fn open(
     interface: &NetworkInterface,
     read_buffer_size: usize,
+    _: LinuxOptions,
 ) -> io::Result<(Sender, Receiver)> {
-    let has_header = has_header(link_type(interface)?)?;
+    let link = Link::new(link_type(interface)?)?;
     let config = Config {
         read_buffer_size: SYSTEM_BUFFER,
         write_buffer_size: 0,
@@ -52,13 +98,10 @@ pub fn open(
     };
     match datalink::channel(interface, config)? {
         Channel::Ethernet(sender, receiver) => Ok((
-            Sender {
-                pnet: sender,
-                has_header,
-            },
+            Sender { pnet: sender, link },
             Receiver {
                 pnet: receiver,
-                has_header,
+                link,
                 longest: read_buffer_size,
             },
         )),
@@ -91,19 +134,6 @@ fn link_type(interface: &NetworkInterface) -> io::Result<c_uint> {
     Ok(link_type)
 }
 
-/// Whether frames start with an Ethernet header. pnet takes every type but
-/// `DLT_NULL` for Ethernet, also the bare IP packets of some VPN interfaces.
-fn has_header(link_type: c_uint) -> io::Result<bool> {
-    match link_type {
-        DLT_EN10MB => Ok(true),
-        DLT_NULL => Ok(false),
-        other => Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            format!("py-pnet does not support interfaces of link type {other} on macOS"),
-        )),
-    }
-}
-
 /// Opens the first device that no other program uses.
 fn free_device() -> io::Result<File> {
     let mut number = 0;
@@ -134,12 +164,7 @@ fn check_number(file: RawFd) -> io::Result<()> {
 
 impl Sender {
     pub fn send(&mut self, frame: &[u8], _: Duration) -> io::Result<Option<()>> {
-        if !self.has_header && frame[ADDRESSES..HEADER] != EtherTypes::Ipv4.0.to_be_bytes() {
-            return Err(io::Error::new(
-                io::ErrorKind::Unsupported,
-                "on macOS, an interface without a link header sends only IPv4 packets",
-            ));
-        }
+        let frame = self.link.prepare(frame)?;
         // pnet returns nothing only from `build_and_send`.
         match self.pnet.send_to(frame, None).unwrap_or(Ok(())) {
             Ok(()) => Ok(Some(())),
@@ -152,10 +177,7 @@ impl Sender {
 impl Receiver {
     pub fn receive(&mut self, _: Duration) -> io::Result<Option<Vec<u8>>> {
         let mut frame = match self.pnet.next() {
-            Ok(frame) if self.has_header => frame.to_vec(),
-            // pnet puts only 12 zero bytes in front of the packet, which is an
-            // Ethernet header without its EtherType.
-            Ok(frame) => with_header(&frame[ADDRESSES..]),
+            Ok(received) => self.link.complete(received),
             Err(error) if is_not_ready(&error) => return Ok(None),
             Err(error) => return Err(error),
         };
@@ -170,16 +192,36 @@ mod tests {
 
     #[test]
     fn only_known_link_types_are_supported() {
-        assert!(has_header(DLT_EN10MB).unwrap());
-        assert!(!has_header(DLT_NULL).unwrap());
-        // PPP, bare IP packets, the firewall log and Wi-Fi in monitor mode.
-        for link_type in [9, 12, 117, 127] {
-            let error = has_header(link_type).unwrap_err();
+        for (link_type, link) in [(0, Link::Null), (1, Link::Ethernet), (12, Link::Bare)] {
+            assert_eq!(Link::new(link_type).unwrap(), link);
+        }
+        // PPP, the firewall log and Wi-Fi in monitor mode.
+        for link_type in [9, 117, 127] {
+            let error = Link::new(link_type).unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::Unsupported);
             assert!(
                 error.to_string().contains(&link_type.to_string()),
                 "{error}"
             );
+        }
+    }
+
+    #[test]
+    fn each_link_type_has_its_own_frames() {
+        let packet = [0x60, 1, 2];
+        let frame = with_header(&packet);
+        let from_pnet = [&[0; 12][..], &packet].concat();
+        assert_eq!(Link::Null.complete(&from_pnet), frame);
+        assert_eq!(Link::Ethernet.complete(&frame), frame);
+        assert_eq!(Link::Bare.complete(&packet), frame);
+
+        assert_eq!(Link::Ethernet.prepare(&frame).unwrap(), frame);
+        assert_eq!(Link::Bare.prepare(&frame).unwrap(), packet);
+        let ipv4 = with_header(&[0x45, 1, 2]);
+        assert_eq!(Link::Null.prepare(&ipv4).unwrap(), ipv4);
+        for (link, refused) in [(Link::Null, &frame), (Link::Bare, &vec![0; 60])] {
+            let error = link.prepare(refused).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::Unsupported);
         }
     }
 

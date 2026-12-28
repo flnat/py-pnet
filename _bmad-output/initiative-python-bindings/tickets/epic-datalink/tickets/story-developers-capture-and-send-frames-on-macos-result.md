@@ -11,7 +11,7 @@ baseline_revision: "583d9a3"
 
 ## Verification & AC Proof
 
-The tests that need root ran on GitHub's macOS 26 machine (arm64) with Python 3.12 on 2026-12-28, on `lo0` and on a pair of `feth` interfaces: 21 tests of `test_datalink.py` passed.
+The tests that need root ran on GitHub's macOS 26 machine (arm64) with Python 3.12 on 2026-12-28, on `lo0` and on a pair of `feth` interfaces, at commit 436dd60, in attempt 3 of run 52303289902: 21 tests of `test_datalink.py` passed. Pull request #32 was merged as c12a00e.
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|

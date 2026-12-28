@@ -55,7 +55,7 @@ A developer lists interfaces, then receives and sends frames through a context-m
 - **E02-REQ-14 — Close:** WHEN a developer closes a channel or leaves its `with` block, the channel shall release its file. IF a developer then sends or receives, THEN the channel shall raise `ChannelClosedError`.
 - **E02-REQ-15 — Large frames:** The channel shall receive a frame of 65,550 bytes complete with the default options.
 - **E02-REQ-16 — Interface goes down:** IF the interface goes down, THEN the channel shall raise `OSError` with an `errno`.
-- **E02-REQ-17 — macOS loopback:** WHEN a frame arrives on a macOS interface of link type `DLT_NULL`, such as `lo0`, the channel shall return it with a 14-byte Ethernet header and the matching EtherType. IF the link type is neither that nor Ethernet, THEN `open_channel` shall raise `NotImplementedError`.
+- **E02-REQ-17 — No link header:** WHEN a frame arrives on an interface without a link header, such as `lo0` on macOS or `tun` on Linux, the channel shall return it with a 14-byte Ethernet header and the matching EtherType. IF the interface has a link header other than Ethernet, THEN `open_channel` shall raise `NotImplementedError`.
 - **E02-REQ-18 — Many open files:** IF the next file number is 1024 or higher on macOS, THEN `open_channel` shall raise `OSError` with `EMFILE`.
 - **E02-REQ-19 — Short frame:** IF a frame is shorter than its link header, THEN `send` shall raise `PacketError`.
 - **E02-REQ-20 — Linux options:** On Linux, `open_channel` shall offer promiscuous mode, one EtherType without the link header, fanout with 6 types, and an existing socket.
@@ -75,7 +75,7 @@ The maintainer agreed to the stories on 2026-12-27.
 | **S2** | Developers list network interfaces | E02-REQ-07, E02-REQ-08 | INV-6 | — | — | All of it |
 | **S3** | Developers capture and send frames on Linux | E02-REQ-09, E02-REQ-10, E02-REQ-11, E02-REQ-12, E02-REQ-13, E02-REQ-14, E02-REQ-15, E02-REQ-16, E02-REQ-19, E02-REQ-24 | INV-1 to INV-6 | — | S1, S2 | Unknown interface, permission, short frame |
 | **S4** | Developers capture and send frames on macOS | E02-REQ-17, E02-REQ-18 | INV-1 to INV-6 | — | S3 | Permission, many open files, header correction on recorded bytes |
-| **S5** | Developers tune a capture on Linux | E02-REQ-20, E02-REQ-21, E02-REQ-22, E02-REQ-23 | INV-1, INV-6 | OKR-1 | S3 | Options on macOS, invalid values, parity |
+| **S5** | Developers tune a capture on Linux | E02-REQ-17, E02-REQ-20, E02-REQ-21, E02-REQ-22, E02-REQ-23 | INV-1, INV-6 | OKR-1 | S3 | Options on macOS, invalid values, parity |
 | **S6** | Developers follow the channel documentation | E02-REQ-25 | INV-5, INV-6 | — | S4, S5 | Everything except the examples that open a channel |
 
 S1 comes first, because epic-transport needs it too. S2 can run at the same time. S3 also adds the root step to CI. The pre-release needs no story: merging the release pull request publishes it.

@@ -6,34 +6,76 @@ use std::mem;
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::time::Duration;
 
-use libc::c_int;
-use pnet::datalink::{self, Channel, Config, DataLinkReceiver, DataLinkSender, NetworkInterface};
+use libc::{c_char, c_int};
+use pnet::datalink::{
+    self, Channel, ChannelType, Config, DataLinkReceiver, DataLinkSender, NetworkInterface,
+};
 
-use super::{ADDRESSES, is_not_ready};
+use super::{ADDRESSES, LinuxOptions, is_not_ready, unknown_link, with_header, without_header};
 use crate::channels::wait::ready;
+
+/// What a frame starts with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Link {
+    Ethernet,
+    /// Nothing. The interface carries bare IP packets, as `tun` and WireGuard do.
+    Bare,
+    /// Nothing, because Linux takes the header away for a channel with an
+    /// ethertype.
+    Removed,
+}
+
+impl Link {
+    fn new(link_type: u16) -> io::Result<Self> {
+        match link_type {
+            libc::ARPHRD_ETHER | libc::ARPHRD_LOOPBACK => Ok(Self::Ethernet),
+            libc::ARPHRD_NONE => Ok(Self::Bare),
+            other => Err(unknown_link(other)),
+        }
+    }
+}
 
 pub struct Sender {
     pnet: Box<dyn DataLinkSender>,
     socket: RawFd,
+    link: Link,
 }
 
 pub struct Receiver {
     /// Keeps the socket open.
     _pnet: Box<dyn DataLinkReceiver>,
     socket: RawFd,
+    link: Link,
     buffer: Vec<u8>,
 }
 
 pub fn open(
     interface: &NetworkInterface,
     read_buffer_size: usize,
+    options: LinuxOptions,
 ) -> io::Result<(Sender, Receiver)> {
+    let (channel_type, kind) = match options.ethertype {
+        None => (ChannelType::Layer2, libc::SOCK_RAW),
+        Some(ethertype) => (ChannelType::Layer3(ethertype), libc::SOCK_DGRAM),
+    };
+    let socket = match options.socket_fd {
+        None => packet_socket(kind)?,
+        Some(socket) => duplicate(socket, kind)?,
+    };
+    let link = match options.ethertype {
+        None => Link::new(link_type(&socket, interface)?)?,
+        Some(_) => Link::Removed,
+    };
+    report_vlan_tags(&socket)?;
     // From here on pnet closes the socket, also if it fails.
-    let socket = packet_socket()?.into_raw_fd();
+    let socket = socket.into_raw_fd();
     let config = Config {
         read_buffer_size: 0,
         write_buffer_size: 0,
         write_timeout: Some(Duration::ZERO),
+        channel_type,
+        linux_fanout: options.fanout,
+        promiscuous: options.promiscuous.unwrap_or(true),
         socket_fd: Some(socket),
         ..Config::default()
     };
@@ -42,10 +84,12 @@ pub fn open(
             Sender {
                 pnet: sender,
                 socket,
+                link,
             },
             Receiver {
                 _pnet: receiver,
                 socket,
+                link,
                 buffer: vec![0; read_buffer_size],
             },
         )),
@@ -53,32 +97,100 @@ pub fn open(
     }
 }
 
-/// A socket that receives nothing yet, and will report VLAN tags.
-fn packet_socket() -> io::Result<OwnedFd> {
-    // SAFETY: plain system calls. The new socket belongs to nobody else.
+/// A socket that receives nothing yet.
+fn packet_socket(kind: c_int) -> io::Result<OwnedFd> {
+    // SAFETY: a plain system call. The new socket belongs to nobody else.
     unsafe {
-        let socket = libc::socket(libc::AF_PACKET, libc::SOCK_RAW | libc::SOCK_CLOEXEC, 0);
-        if socket == -1 {
+        match libc::socket(libc::AF_PACKET, kind | libc::SOCK_CLOEXEC, 0) {
+            -1 => Err(io::Error::last_os_error()),
+            socket => Ok(OwnedFd::from_raw_fd(socket)),
+        }
+    }
+}
+
+/// A second number for the caller's socket, because pnet closes the one that it
+/// gets.
+fn duplicate(socket: RawFd, kind: c_int) -> io::Result<OwnedFd> {
+    let mut found: c_int = 0;
+    let mut size = mem::size_of_val(&found) as libc::socklen_t;
+    // SAFETY: the pointers and the size belong together. The new number belongs
+    // to nobody else.
+    let socket = unsafe {
+        let result = libc::getsockopt(
+            socket,
+            libc::SOL_SOCKET,
+            libc::SO_TYPE,
+            (&raw mut found).cast(),
+            &raw mut size,
+        );
+        if result == -1 {
             return Err(io::Error::last_os_error());
         }
-        let socket = OwnedFd::from_raw_fd(socket);
-        let on: c_int = 1;
-        let result = libc::setsockopt(
+        match libc::fcntl(socket, libc::F_DUPFD_CLOEXEC, 0) {
+            -1 => return Err(io::Error::last_os_error()),
+            socket => OwnedFd::from_raw_fd(socket),
+        }
+    };
+    if found != kind {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "socket_fd must have the type SOCK_RAW, or SOCK_DGRAM together with ethertype",
+        ));
+    }
+    Ok(socket)
+}
+
+fn link_type(socket: &OwnedFd, interface: &NetworkInterface) -> io::Result<u16> {
+    // SAFETY: all fields are numbers or pointers.
+    let mut request: libc::ifreq = unsafe { mem::zeroed() };
+    for (target, byte) in request.ifr_name.iter_mut().zip(interface.name.bytes()) {
+        *target = byte as c_char;
+    }
+    // SAFETY: the system fills in the hardware address, whose family is the type.
+    unsafe {
+        let result = libc::ioctl(
+            socket.as_raw_fd(),
+            libc::SIOCGIFHWADDR as _,
+            &raw mut request,
+        );
+        if result == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(request.ifr_ifru.ifru_hwaddr.sa_family)
+    }
+}
+
+fn report_vlan_tags(socket: &OwnedFd) -> io::Result<()> {
+    let on: c_int = 1;
+    // SAFETY: the pointer and the size belong together.
+    let result = unsafe {
+        libc::setsockopt(
             socket.as_raw_fd(),
             libc::SOL_PACKET,
             libc::PACKET_AUXDATA,
             (&raw const on).cast(),
             mem::size_of_val(&on) as libc::socklen_t,
-        );
-        if result == -1 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(socket)
+        )
+    };
+    if result == -1 {
+        return Err(io::Error::last_os_error());
     }
+    Ok(())
 }
 
 impl Sender {
     pub fn send(&mut self, frame: &[u8], limit: Duration) -> io::Result<Option<()>> {
+        let frame = match self.link {
+            Link::Ethernet => frame,
+            Link::Bare => without_header(frame)?,
+            // pnet would send the packet to the hardware address of this computer.
+            Link::Removed => {
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "a channel with an ethertype only receives",
+                ));
+            }
+        };
         if !ready(self.socket, libc::POLLOUT, limit)? {
             return Ok(None);
         }
@@ -119,14 +231,17 @@ impl Receiver {
                 Err(error)
             };
         };
-        let mut frame = self.buffer[..length].to_vec();
-        if length >= ADDRESSES {
-            frame.splice(
-                ADDRESSES..ADDRESSES,
-                vlan_tag(&message).into_iter().flatten(),
-            );
-            frame.truncate(self.buffer.len());
-        }
+        let data = &self.buffer[..length];
+        let mut frame = match self.link {
+            Link::Ethernet if length >= ADDRESSES => {
+                let (addresses, rest) = data.split_at(ADDRESSES);
+                let tag = vlan_tag(&message);
+                [addresses, tag.as_ref().map_or(&[], |tag| &tag[..]), rest].concat()
+            }
+            Link::Bare => with_header(data),
+            Link::Ethernet | Link::Removed => data.to_vec(),
+        };
+        frame.truncate(self.buffer.len());
         Ok(Some(frame))
     }
 }
@@ -154,5 +269,30 @@ fn vlan_tag(message: &libc::msghdr) -> Option<[u8; 4]> {
             header = libc::CMSG_NXTHDR(message, header);
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_known_link_types_are_supported() {
+        for (link_type, link) in [
+            (1, Link::Ethernet),
+            (772, Link::Ethernet),
+            (65534, Link::Bare),
+        ] {
+            assert_eq!(Link::new(link_type).unwrap(), link);
+        }
+        // InfiniBand, PPP, a SIT tunnel and Wi-Fi in monitor mode.
+        for link_type in [32, 512, 776, 803] {
+            let error = Link::new(link_type).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+            assert!(
+                error.to_string().contains(&link_type.to_string()),
+                "{error}"
+            );
+        }
     }
 }

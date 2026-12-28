@@ -10,7 +10,7 @@ from ipaddress import IPv4Address, IPv4Interface, IPv6Address, IPv6Interface
 from typing import SupportsBytes, SupportsFloat, SupportsIndex, final
 from typing_extensions import disjoint_base
 
-__all__ = ["ARP", "DHCP", "DNS", "DNSQuery", "DNSResponse", "DatalinkChannel", "Ethernet", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "NetworkInterface", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "TransportChannel", "UDP", "USBPcap", "VLAN", "VXLAN", "interfaces", "open_datalink_channel", "open_transport_channel"]
+__all__ = ["ARP", "DHCP", "DNS", "DNSQuery", "DNSResponse", "DatalinkChannel", "Ethernet", "Fanout", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "NetworkInterface", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "TransportChannel", "UDP", "USBPcap", "VLAN", "VXLAN", "interfaces", "open_datalink_channel", "open_transport_channel"]
 
 @final
 class ARP:
@@ -551,6 +551,50 @@ class Ethernet:
     def source(self, /) -> MACAddress:
         """
         Link-layer address of the sender.
+        """
+
+@final
+class Fanout:
+    """
+    Shares the frames of an interface between channels, so that each frame
+    arrives at one of them. Only on Linux.
+
+    Channels with the same `group_id`, from 0 to 65535, form a group. `type` is a
+    `FanoutType`, and tells how Linux chooses the channel.
+
+    `defrag` joins the fragments of an IP packet first, so that all of them arrive
+    at the same channel. `rollover` passes a frame on to the next channel if the
+    chosen one is full.
+
+    `open_channel` raises `OSError` with `EINVAL` if a channel does not fit into its
+    group. All channels of a group need the same interface, the same `ethertype`
+    and the same values here. The group can also belong to another program. The
+    type `ROLLOVER` cannot have `rollover=True`.
+    """
+    def __eq__(self, value: object, /) -> bool: ...
+    def __hash__(self, /) -> int: ...
+    def __ne__(self, value: object, /) -> bool: ...
+    def __new__(cls, /, group_id: SupportsIndex, type: SupportsIndex, *, defrag: bool = False, rollover: bool = False) -> Fanout: ...
+    def __repr__(self, /) -> str: ...
+    @property
+    def defrag(self, /) -> bool:
+        """
+        Whether Linux joins the fragments of an IP packet first.
+        """
+    @property
+    def group_id(self, /) -> int:
+        """
+        Number of the group.
+        """
+    @property
+    def rollover(self, /) -> bool:
+        """
+        Whether a frame goes to the next channel if the chosen one is full.
+        """
+    @property
+    def type(self, /) -> int:
+        """
+        How Linux chooses the channel, as in `FanoutType`.
         """
 
 @final
@@ -2742,13 +2786,33 @@ def interfaces() -> list[NetworkInterface]:
     List the network interfaces of this computer. This needs no root.
     """
 
-def open_datalink_channel(interface: NetworkInterface | str, /, *, read_buffer_size: SupportsIndex = 131072) -> DatalinkChannel:
+def open_datalink_channel(interface: NetworkInterface | str, /, *, read_buffer_size: SupportsIndex = 131072, promiscuous: bool | None = None, ethertype: SupportsIndex | None = None, fanout: Fanout | None = None, socket_fd: SupportsIndex | None = None) -> DatalinkChannel:
     """
     Open a channel on a network interface, which `interfaces` lists. Its name is
     enough. This needs root, or the capability `CAP_NET_RAW` on Linux.
 
     `read_buffer_size` is the size of the longest frame that `receive` returns
     whole. The rest of a longer frame is cut off.
+
+    The other options work only on Linux, and raise `NotImplementedError`
+    elsewhere:
+
+    `promiscuous` asks the interface for frames to other computers too. It is on
+    unless you pass `False`.
+
+    `ethertype`, such as `EtherType.IPV4`, receives only packets of one protocol
+    that arrive from outside, without their Ethernet header. The channel cannot
+    send. Linux has already removed the VLAN tag of a packet, so nothing shows it.
+
+    `fanout` shares the frames with other channels.
+
+    `socket_fd` is the number of an `AF_PACKET` socket to use, which another
+    process may have opened as root. It must have the type `SOCK_RAW`, or
+    `SOCK_DGRAM` together with `ethertype`. Open it with protocol 0, because it
+    otherwise collects frames of all interfaces before. The channel binds the
+    socket and makes it non-blocking, but does not close it. Close the socket too
+    when you are done. Until then it stays bound, in promiscuous mode and in its
+    group.
     """
 
 def open_transport_channel(protocol: SupportsIndex, *, version: "SupportsIndex" = 4, whole_packets: bool = False, ttl: SupportsIndex | None = None, ecn: SupportsIndex | None = None) -> TransportChannel:

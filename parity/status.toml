@@ -90,8 +90,12 @@
 [channels]
 "datalink" = "datalink"
 "datalink::Channel" = "datalink.DatalinkChannel"
+"datalink::ChannelType" = "datalink.open_channel"
+"datalink::Config" = "datalink.open_channel"
 "datalink::DataLinkReceiver" = "datalink.DatalinkChannel"
 "datalink::DataLinkSender" = "datalink.DatalinkChannel"
+"datalink::FanoutOption" = "datalink.Fanout"
+"datalink::FanoutType" = "datalink.FanoutType"
 "datalink::NetworkInterface" = "datalink.NetworkInterface"
 "transport" = "transport"
 "transport::Ecn" = "transport.ECN"
@@ -101,6 +105,10 @@
 # Fields, constants and members whose name differs from pnet's by more than spelling style
 [renamed]
 "datalink.channel" = "open_channel" # the name in each channel module
+"datalink::ChannelType.Layer3" = "ethertype" # an argument, like the options of Config
+"datalink::Config.channel_type" = "ethertype"
+"datalink::Config.linux_fanout" = "fanout" # the only one with a system in its name
+"datalink::FanoutOption.fanout_type" = "type" # its class says the rest
 "datalink::DataLinkReceiver.next" = "receive" # the name in each channel module
 "datalink::DataLinkSender.send_to" = "send" # it takes no destination
 "ipv4::Ipv4Option.class" = "class_" # a Python keyword
@@ -119,13 +127,19 @@
 
 # Entries that later epics bind. A star stands for the rest of the name.
 [pending]
-epic-datalink = ["datalink::ChannelType", "datalink::Config", "datalink::Fanout*"]
 
 # Entries that py-pnet leaves out, with the reason
 [excluded]
 "arp::Arp.payload" = "pnet always returns it empty"
 "datalink::Channel.Ethernet" = "the only kind of channel, so open_channel returns it directly"
+"datalink::ChannelType.Layer2" = "what open_channel does without an ethertype"
+"datalink::Config.bpf_fd_attempts" = "pnet already tries more devices than macOS allows"
+"datalink::Config.read_timeout" = "receive takes a timeout for each call"
+"datalink::Config.write_buffer_size" = "only build_and_send uses this buffer"
+"datalink::Config.write_timeout" = "send takes a timeout for each call"
 "datalink::DataLinkSender.build_and_send" = "saves a copy in Rust, but would call back into Python for each frame"
+"datalink::FanoutType.CBPF" = "needs a filter program, which pnet cannot attach"
+"datalink::FanoutType.EBPF" = "needs a filter program, which pnet cannot attach"
 "datalink::NetworkInterface.description" = "always empty on Linux and macOS"
 "dns::DnsQuery.payload" = "belongs to the message, not to the question"
 "dns::DnsResponse.payload" = "belongs to the message, not to the record"
