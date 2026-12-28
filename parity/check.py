@@ -1,5 +1,6 @@
 """Compare py-pnet with the inventory of pnet. Run with `python -m parity.check`."""
 
+import inspect
 import json
 import sys
 import tomllib
@@ -22,6 +23,13 @@ KINDS = ("packets", "aliases", "constants", "checksums", "channels")
 def pending(status: dict[str, Any], entry: str) -> bool:
     patterns = [pattern for epic in status["pending"].values() for pattern in epic]
     return any(fnmatchcase(entry, pattern) for pattern in patterns)
+
+
+def offers(target: Any, name: str) -> bool:
+    """Whether a class or module has a member, or a function an argument."""
+    if inspect.isroutine(target):
+        return name in inspect.signature(target).parameters
+    return hasattr(target, name)
 
 
 def gaps(
@@ -103,7 +111,7 @@ def gaps(
             continue
         for name in names:
             ours = renamed.get(f"{entry}.{name}", name)
-            if f"{entry}.{name}" not in excluded and not hasattr(found, ours):
+            if f"{entry}.{name}" not in excluded and not offers(found, ours):
                 yield f"{entry}.{name}: {target} has no {ours}"
 
     listed = [status[kind] for kind in KINDS]

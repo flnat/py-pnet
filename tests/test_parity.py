@@ -15,7 +15,7 @@ def test_everything_in_pnet_is_accounted_for() -> None:
     assert list(gaps(INVENTORY, STATUS, pnet, TESTED)) == []
     assert coverage(INVENTORY, STATUS) == (
         "36 of 36 packet types of pnet 0.35.0 bound, 0 pending\n"
-        "Channels: datalink pending, transport bound"
+        "Channels: datalink bound, transport bound"
     )
 
 
@@ -32,7 +32,7 @@ def test_names_an_entry_without_a_status() -> None:
         assert gap.startswith(f"{entry}: must be exactly one")
 
     status = copy.deepcopy(STATUS)
-    status["pending"]["epic-datalink"] = []
+    del status["channels"]["datalink::Config"]
     assert "datalink::Config: must be exactly one" in "\n".join(
         gaps(INVENTORY, status, pnet, TESTED)
     )
@@ -111,6 +111,14 @@ def test_checks_the_members_of_a_channel_type() -> None:
     assert "transport::Ecn: pnet has no transport.ECN" in gaps(
         INVENTORY, status, api, TESTED
     )
+
+
+def test_checks_the_arguments_of_a_function() -> None:
+    status = copy.deepcopy(STATUS)
+    status["renamed"]["datalink::Config.linux_fanout"] = "gone"
+    assert list(gaps(INVENTORY, status, pnet, TESTED)) == [
+        "datalink::Config.linux_fanout: datalink.open_channel has no gone"
+    ]
 
 
 def test_names_an_alias_or_channel_type_that_pnet_does_not_have() -> None:

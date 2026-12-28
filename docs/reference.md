@@ -122,6 +122,8 @@ Every packet class works the same way:
 
 ::: pnet.datalink.DatalinkChannel
 
+::: pnet.datalink.Fanout
+
 ::: pnet.datalink.ChannelClosedError
 
 ## Raw IP channels
@@ -267,6 +269,11 @@ These are Python enums whose members are also plain integers, with the same valu
       show_source: true
 
 ::: pnet.packet.DNSRetcode
+    options:
+      members: false
+      show_source: true
+
+::: pnet.datalink.FanoutType
     options:
       members: false
       show_source: true

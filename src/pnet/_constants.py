@@ -533,3 +533,20 @@ class ECN(IntEnum):
     ECT0 = 2
     # A router on the way was congested.
     CE = 3
+
+
+class FanoutType(IntEnum):
+    """How Linux shares frames between the channels of a group."""
+
+    # Packets of one connection arrive at the same channel.
+    HASH = 0
+    # Each channel in turn.
+    LB = 1
+    # By the processor that received the frame.
+    CPU = 2
+    # The first channel until it is full, then the next one.
+    ROLLOVER = 3
+    # At random.
+    RND = 4
+    # By the queue of the network card.
+    QM = 5

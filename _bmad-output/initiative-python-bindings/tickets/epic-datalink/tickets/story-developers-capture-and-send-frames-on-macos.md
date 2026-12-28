@@ -21,7 +21,7 @@ The same script works on macOS, also on the loopback interface, whose frames hav
 
 ## Requirements
 
-- **E02-REQ-17 — macOS loopback:** WHEN a frame arrives on a macOS interface of link type `DLT_NULL`, such as `lo0`, the channel shall return it with a 14-byte Ethernet header and the matching EtherType. IF the link type is neither that nor Ethernet, THEN `open_channel` shall raise `NotImplementedError`.
+- **E02-REQ-17 — No link header:** WHEN a frame arrives on an interface without a link header, such as `lo0` on macOS or `tun` on Linux, the channel shall return it with a 14-byte Ethernet header and the matching EtherType. IF the interface has a link header other than Ethernet, THEN `open_channel` shall raise `NotImplementedError`.
 - **E02-REQ-18 — Many open files:** IF the next file number is 1024 or higher on macOS, THEN `open_channel` shall raise `OSError` with `EMFILE`.
 
 The requirements of the Linux story hold on macOS too, with these limits of the system:
@@ -41,7 +41,7 @@ The requirements of the Linux story hold on macOS too, with these limits of the 
 |---|---|---|---|
 | E02-REQ-17 | IPv4, IPv6 and unknown packets as pnet returns them | 14 bytes of header with the matching EtherType | Rust test |
 | E02-REQ-17 | An IPv4 and an IPv6 datagram that the system sends over `lo0` | The same | Test as root in CI |
-| E02-REQ-17 | The link types Ethernet, `DLT_NULL`, `DLT_RAW` and three others | Only the first two are accepted, the others raise `NotImplementedError` | Rust test |
+| E02-REQ-17 | The link types Ethernet, `DLT_NULL` and others | The first two are accepted, unknown ones raise `NotImplementedError` | Rust test |
 | E02-REQ-18 | 1024 open files | `OSError` with `EMFILE`; with one file less, the channel opens | Test as root in CI, Rust test |
 | Sending on `lo0` | IPv4 packets of 28 to 16,384 bytes | A normal socket receives the data, and the channel sees each frame once | Test as root in CI |
 | Sending on `lo0` | A frame with another EtherType | `NotImplementedError` | Test as root in CI |

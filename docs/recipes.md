@@ -453,6 +453,54 @@ Linux and macOS differ in a few points:
 | The interface goes down | `receive` and `send` raise `OSError` | `send` raises `OSError`, `receive` keeps waiting |
 | End of a timeout | On time | Up to 0.02 seconds late |
 
-Frames on the loopback interface of macOS have no Ethernet header. `receive` adds one with empty addresses, so that you can parse them like all others, and `send` removes it.
+Frames of some interfaces have no Ethernet header: those of the loopback interface on macOS, and on both systems those of VPNs and tunnels that carry bare IP packets, such as WireGuard. `receive` adds a header with empty addresses, so that you can parse them like all others, and `send` removes it. These interfaces send only IP packets. On macOS, most of them send only IPv4, for example loopback and most `utun` interfaces. `send` raises `NotImplementedError` for all other frames.
 
-The interfaces of some VPNs on macOS, such as `ipsec0`, carry bare IP packets. py-pnet doesn't support them, and `open_channel` raises `NotImplementedError`.
+py-pnet doesn't know interfaces of other types, such as PPP, InfiniBand, and GRE or SIT tunnels, and `open_channel` raises `NotImplementedError` for them. On Linux, you can still [receive one protocol](#tune-a-capture-on-linux) there.
+
+## Tune a capture on Linux
+
+These options of `open_channel` work only on Linux. macOS raises `NotImplementedError`.
+
+Receive only one protocol, without the link header. This works on every kind of interface, but such a channel cannot send:
+
+```py
+from pnet import datalink
+from pnet.packet import EtherType, IPv4
+
+with datalink.open_channel("eth0", ethertype=EtherType.IPV4) as channel:
+    for data in channel:
+        packet = IPv4.parse(data)
+        print(packet.source, "->", packet.destination)
+```
+
+Linux removes a VLAN tag before it looks at the protocol. This channel therefore also gets the packets of VLANs, and nothing shows which VLAN they come from.
+
+Share the frames between several processes. Start this script more than once, and each connection stays with one of them:
+
+```py
+from pnet.datalink import Fanout, FanoutType, open_channel
+
+fanout = Fanout(group_id=7, type=FanoutType.HASH, defrag=True)
+with open_channel("eth0", fanout=fanout) as channel:
+    for data in channel:
+        print(len(data))
+```
+
+Capture without root, on a socket that you opened before you gave up root:
+
+```py
+import os
+import socket
+
+from pnet import datalink
+
+with socket.socket(socket.AF_PACKET, socket.SOCK_RAW) as opened:
+    # In this order, because only root may change its groups.
+    os.setgroups([])
+    os.setgid(1000)
+    os.setuid(1000)
+    with datalink.open_channel("eth0", socket_fd=opened.fileno()) as channel:
+        print(channel.receive())
+```
+
+By default, a channel puts the interface into promiscuous mode, so that it also receives frames for other computers. `promiscuous=False` turns this off.

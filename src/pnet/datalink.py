@@ -12,13 +12,16 @@ A channel needs root. It handles bytes, which you parse yourself.
 ...     answer = Ethernet.parse(channel.receive(timeout=2.0))
 """
 
-from pnet._core import DatalinkChannel, NetworkInterface, interfaces
+from pnet._constants import FanoutType
+from pnet._core import DatalinkChannel, Fanout, NetworkInterface, interfaces
 from pnet._core import open_datalink_channel as open_channel
 from pnet._errors import ChannelClosedError
 
 __all__ = [
     "ChannelClosedError",
     "DatalinkChannel",
+    "Fanout",
+    "FanoutType",
     "NetworkInterface",
     "interfaces",
     "open_channel",

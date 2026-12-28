@@ -1,22 +1,31 @@
 """Channels on virtual interfaces, which exist only in the network of the tests."""
 
 import errno
+import fcntl
+import json
 import os
+import re
 import resource
+import select
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
 from ipaddress import ip_interface
+from pathlib import Path
+from typing import Any, NamedTuple
 
 import pytest
 
 from pnet.datalink import (
     ChannelClosedError,
     DatalinkChannel,
+    Fanout,
+    FanoutType,
     interfaces,
     open_channel,
 )
@@ -27,6 +36,7 @@ from pnet.packet import (
     EtherType,
     IPProtocol,
     IPv4,
+    IPv6,
     MACAddress,
     PacketError,
 )
@@ -92,16 +102,73 @@ def pair() -> Iterator[Pair]:
             delete(name)
 
 
+class Tunnel(NamedTuple):
+    """An interface that carries bare IP packets, and the program behind it."""
+
+    name: str
+    # The EtherTypes of the packets that it sends.
+    sends: tuple[int, ...]
+    # Lets a packet arrive on the interface.
+    put: Callable[[bytes], object]
+    # Returns the next packet that the interface sent.
+    get: Callable[[], bytes]
+
+
+@pytest.fixture(params=["tun"] if LINUX else ["DLT_RAW", "DLT_NULL"])
+def tunnel(request: pytest.FixtureRequest) -> Iterator[Tunnel]:
+    both = EtherType.IPV4, EtherType.IPV6
+    if sys.platform == "linux":
+        file = os.open("/dev/net/tun", os.O_RDWR)
+        try:
+            set_interface, tun, no_information = 0x400454CA, 1, 0x1000
+            settings = struct.pack("16sH22x", b"tun70", tun | no_information)
+            fcntl.ioctl(file, set_interface, settings)
+            ip("link", "set", "tun70", "addrgenmode", "none", "up")
+
+            def get() -> bytes:
+                assert select.select([file], [], [], 2)[0], "nothing was sent"
+                return os.read(file, 65_536)
+
+            yield Tunnel("tun70", both, lambda packet: os.write(file, packet), get)
+        finally:
+            os.close(file)
+    elif sys.platform == "darwin":
+        control = "com.apple.net.utun_control"
+        kind = socket.SYSPROTO_CONTROL
+        interface_name, enable_netif = 2, 20
+        with socket.socket(socket.PF_SYSTEM, socket.SOCK_DGRAM, kind) as program:
+            program.bind(control)
+            # Otherwise its frames start with a number for the protocol.
+            bare = request.param == "DLT_RAW"
+            program.setsockopt(kind, enable_netif, int(bare))
+            program.connect(control)
+            name = program.getsockopt(kind, interface_name, 32).rstrip(b"\0").decode()
+            # macOS sends IPv4 only on an interface with an address.
+            ifconfig(name, "inet", "192.0.2.1", "192.0.2.2", "up")
+            program.settimeout(2)
+
+            def put(packet: bytes) -> None:
+                family = socket.AF_INET if packet[0] >> 4 == 4 else socket.AF_INET6
+                program.send(family.to_bytes(4) + packet)
+
+            sends = both if bare else (EtherType.IPV4,)
+            yield Tunnel(name, sends, put, lambda: program.recv(65_536)[4:])
+
+
 def is_ours(data: bytes) -> bool:
     return Ethernet.parse(data).source == SOURCE
 
 
-def receive(channel: DatalinkChannel, timeout: float = 2) -> bytes:
+def receive(
+    channel: DatalinkChannel,
+    timeout: float = 2,
+    expected: Callable[[bytes], bool] = is_ours,
+) -> bytes:
     """The next frame of the tests. macOS may send others on its own."""
     end = time.monotonic() + timeout
     while True:
         data = channel.receive(timeout=max(0, end - time.monotonic()))
-        if is_ours(data):
+        if expected(data):
             return data
 
 
@@ -156,6 +223,18 @@ def drain(channel: DatalinkChannel) -> list[bytes]:
             return frames
 
 
+def packet_socket() -> socket.socket:
+    # The socket module of macOS has no AF_PACKET.
+    return socket.socket(17, socket.SOCK_RAW)
+
+
+def promiscuity(name: str) -> int:
+    """How many programs asked for promiscuous mode."""
+    command = ["ip", "-json", "-details", "link", "show", name]
+    output = subprocess.run(command, check=True, capture_output=True).stdout
+    return int(json.loads(output)[0]["promiscuity"])
+
+
 def open_files() -> int:
     return len(os.listdir("/dev/fd"))
 
@@ -174,6 +253,64 @@ def test_wrong_arguments_are_refused() -> None:
         open_channel(1)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         DatalinkChannel()
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        {"promiscuous": False},
+        {"ethertype": EtherType.IPV4},
+        {"fanout": Fanout(1, FanoutType.HASH)},
+        {"socket_fd": 0},
+    ],
+)
+@pytest.mark.skipif(LINUX, reason="works on Linux")
+def test_an_option_that_only_linux_has_is_an_error(option: dict[str, Any]) -> None:
+    (name,) = option
+    with pytest.raises(NotImplementedError, match=f"{name} works only on Linux"):
+        open_channel("lo0", **option)
+
+
+def test_a_fanout_keeps_its_values() -> None:
+    fanout = Fanout(65_535, FanoutType.QM, rollover=True)
+    assert fanout.group_id == 65_535 and fanout.type == FanoutType.QM
+    assert fanout.rollover and not fanout.defrag
+    assert repr(fanout) == "Fanout(group_id=65535, type=5, defrag=False, rollover=True)"
+    assert fanout == Fanout(group_id=65_535, type=5, rollover=True)
+    assert len({fanout, Fanout(65_535, FanoutType.QM, rollover=True)}) == 1
+    assert [Fanout(0, type).type for type in FanoutType] == list(FanoutType)
+
+    for group_id in (-1, 65_536):
+        with pytest.raises(ValueError, match="group_id must be between 0 and 65535"):
+            Fanout(group_id, FanoutType.HASH)
+    # 6 and 7 need a filter program, which pnet cannot attach.
+    for type in (-1, 6, 7):
+        with pytest.raises(ValueError, match="type must be a FanoutType"):
+            Fanout(1, type)
+
+
+@linux_only
+def test_wrong_options_are_refused() -> None:
+    for ethertype in (-1, 0, 3, 0x5FF, 0x1_0000):
+        with pytest.raises(ValueError, match="ethertype must be between 0x600 and"):
+            open_channel("lo", ethertype=ethertype)
+    with (
+        socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp,
+        open("/dev/null") as file,
+    ):
+        with pytest.raises(ValueError, match="must have the type SOCK_RAW"):
+            open_channel("lo", socket_fd=udp.fileno())
+        for number, error in (
+            (udp.fileno(), errno.ENOPROTOOPT),
+            (file.fileno(), errno.ENOTSOCK),
+            (-1, errno.EBADF),
+        ):
+            with pytest.raises(OSError) as caught:
+                open_channel("lo", ethertype=EtherType.IPV4, socket_fd=number)
+            assert caught.value.errno == error
+        # The caller's own files stay open.
+        udp.getsockname()
+        file.read()
 
 
 @pytest.mark.skipif(
@@ -366,6 +503,65 @@ class TestChannels:
         assert sorted(received) == sorted(sent)
 
 
+PAYLOAD = b"through the tunnel"
+IN_TUNNELS = [
+    (
+        EtherType.IPV4,
+        bytes(
+            IPv4(
+                source="192.0.2.1",
+                destination="192.0.2.2",
+                next_level_protocol=IPProtocol.TEST1,
+                payload=PAYLOAD,
+            )
+        ),
+    ),
+    (
+        EtherType.IPV6,
+        bytes(
+            IPv6(
+                source="2001:db8::1",
+                destination="2001:db8::2",
+                next_header=IPProtocol.TEST1,
+                payload=PAYLOAD,
+            )
+        ),
+    ),
+]
+
+
+@pytest.mark.privileged
+class TestTunnel:
+    """Frames of these interfaces have no link header, so py-pnet adds one."""
+
+    @pytest.mark.parametrize(("ethertype", "packet"), IN_TUNNELS)
+    def test_a_received_packet_gets_a_link_header(
+        self, tunnel: Tunnel, ethertype: int, packet: bytes
+    ) -> None:
+        with (
+            open_channel(tunnel.name) as channel,
+            open_channel(tunnel.name, read_buffer_size=64) as short,
+        ):
+            tunnel.put(packet)
+            data = receive(channel, expected=lambda data: data.endswith(PAYLOAD))
+            assert data == bytes(12) + ethertype.to_bytes(2) + packet
+            assert receive(short, expected=lambda cut: cut == data[:64])
+
+    @pytest.mark.parametrize(("ethertype", "packet"), IN_TUNNELS)
+    def test_a_sent_packet_loses_its_link_header(
+        self, tunnel: Tunnel, ethertype: int, packet: bytes
+    ) -> None:
+        with open_channel(tunnel.name) as channel:
+            for refused in (OURS, *{EtherType.IPV4, EtherType.IPV6} - {*tunnel.sends}):
+                with pytest.raises(NotImplementedError, match="sends only IP"):
+                    channel.send(frame(packet, refused))
+            if ethertype in tunnel.sends:
+                channel.send(frame(packet, ethertype))
+                while not (sent := tunnel.get()).endswith(PAYLOAD):
+                    pass
+                assert sent == packet
+
+
 @pytest.mark.privileged
 @linux_only
 class TestLinux:
@@ -383,6 +579,153 @@ class TestLinux:
             with pytest.raises(OSError) as caught:
                 channel.send(sent + b"!")
             assert caught.value.errno == errno.EMSGSIZE
+
+    def test_promiscuous_mode_is_on_until_the_channel_closes(self, pair: Pair) -> None:
+        assert promiscuity(pair[0]) == 0
+        with open_channel(pair[0]):
+            assert promiscuity(pair[0]) == 1
+            with open_channel(pair[0], promiscuous=False):
+                assert promiscuity(pair[0]) == 1
+        with open_channel(pair[0], promiscuous=False):
+            assert promiscuity(pair[0]) == 0
+
+    def test_an_ethertype_receives_only_its_payloads(self, pair: Pair) -> None:
+        with (
+            open_channel(pair[0]) as near,
+            open_channel(pair[1], ethertype=OURS) as far,
+            open_channel(pair[1], ethertype=OURS, read_buffer_size=64) as short,
+            open_channel(pair[0], ethertype=OURS) as sender,
+            open_channel(pair[1], ethertype=EtherType.VLAN) as tagged,
+        ):
+            near.send(frame(b"other", ethertype=0x88B6))
+            near.send(frame(b"first"))
+            tag = VLAN(vlan_identifier=5, ethertype=OURS, payload=b"tagged")
+            near.send(frame(bytes(tag), ethertype=EtherType.VLAN))
+            near.send(frame(bytes(100)))
+            expected = [b"first", b"tagged", bytes(100)]
+            assert [far.receive(timeout=2) for _ in expected] == expected
+            assert [short.receive(timeout=2) for _ in expected][2] == bytes(64)
+            # Linux removes the tag first, so that no frame has this protocol.
+            for channel in (far, sender, tagged):
+                with pytest.raises(TimeoutError):
+                    channel.receive(timeout=0.05)
+            with pytest.raises(NotImplementedError, match="only receives"):
+                far.send(frame())
+
+    @pytest.mark.parametrize("type", FanoutType)
+    def test_a_group_receives_each_frame_once(
+        self, pair: Pair, type: FanoutType
+    ) -> None:
+        fanout = Fanout(group_id=7, type=type)
+        with (
+            open_channel(pair[0]) as near,
+            open_channel(pair[1], fanout=fanout) as first,
+            open_channel(pair[1], fanout=fanout) as second,
+            open_channel(pair[1]) as other,
+        ):
+            sent = [bytes(frame(bytes([i]))) for i in range(20)]
+            for data in sent:
+                near.send(data)
+            assert [other.receive(timeout=2) for _ in sent] == sent
+            shares = [drain(first), drain(second)]
+            assert sorted(shares[0] + shares[1]) == sent
+            if type == FanoutType.LB:
+                assert [len(share) for share in shares] == [10, 10]
+            for name, options in (
+                (pair[1], {"fanout": Fanout(7, type, defrag=True)}),
+                (pair[1], {"fanout": fanout, "ethertype": OURS}),
+                (pair[0], {"fanout": fanout}),
+                (pair[1], {"fanout": Fanout(8, FanoutType.ROLLOVER, rollover=True)}),
+            ):
+                with pytest.raises(OSError) as caught:
+                    open_channel(name, **options)
+                assert caught.value.errno == errno.EINVAL
+
+    def test_linux_gets_the_options_of_a_group(self, pair: Pair) -> None:
+        packet_fanout = 18
+        for flags, options in (
+            (0, {}),
+            (0x8000, {"defrag": True}),
+            (0x1000, {"rollover": True}),
+            (0x9000, {"defrag": True, "rollover": True}),
+        ):
+            with packet_socket() as ours:
+                fanout = Fanout(300, FanoutType.CPU, **options)
+                with open_channel(pair[0], fanout=fanout, socket_fd=ours.fileno()):
+                    value = ours.getsockopt(263, packet_fanout)
+                    assert value & 0xFFFF_FFFF == 300 | (FanoutType.CPU | flags) << 16
+
+    def test_a_socket_of_the_caller_stays_open(self, pair: Pair) -> None:
+        with (
+            open_channel(pair[0]) as near,
+            packet_socket() as ours,
+        ):
+            before = open_files()
+            with open_channel(pair[1], socket_fd=ours.fileno()) as channel:
+                tag = VLAN(vlan_identifier=5, ethertype=OURS, payload=b"tagged")
+                sent = frame(bytes(tag), ethertype=EtherType.VLAN)
+                near.send(sent)
+                assert channel.receive(timeout=2) == bytes(sent)
+                channel.send(frame())
+                assert near.receive(timeout=2) == bytes(frame())
+            assert open_files() == before
+            assert ours.getsockname()[0] == pair[1]
+
+            (gone,) = [i for i in interfaces() if i.name == pair[1]]
+            near.close()
+            delete(pair[0])
+            before = open_files()
+            with pytest.raises(OSError) as caught:
+                open_channel(gone, socket_fd=ours.fileno())
+            assert caught.value.errno == errno.ENODEV
+            assert open_files() == before
+            ours.getsockname()
+
+    def test_the_example_without_root_gives_up_every_right(self, pair: Pair) -> None:
+        page = (Path(__file__).parents[2] / "docs/recipes.md").read_text()
+        blocks = re.findall(r"```py\n(.*?)```", page, re.DOTALL)
+        (code,) = [block for block in blocks if "setuid" in block]
+        code = code.replace('"eth0"', repr(pair[0]))
+        code += "\nprint(os.getresuid(), os.getresgid(), os.getgroups())"
+        with (
+            open_channel(pair[1]) as far,
+            subprocess.Popen(
+                [sys.executable, "-c", code],
+                stdout=subprocess.PIPE,
+                text=True,
+                extra_groups=[4],
+            ) as example,
+        ):
+            end = time.monotonic() + 30
+            while example.poll() is None and time.monotonic() < end:
+                far.send(frame())
+                time.sleep(0.05)
+            example.kill()
+            output, _ = example.communicate()
+        assert output.splitlines() == [
+            repr(bytes(frame())),
+            "(1000, 1000, 1000) (1000, 1000, 1000) []",
+        ]
+
+    def test_a_socket_of_root_works_without_root(self, pair: Pair) -> None:
+        code = """if True:
+            import os, socket, sys
+            from pnet.datalink import open_channel
+            ours = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
+            os.setresuid(65534, 65534, 65534)
+            try:
+                open_channel(sys.argv[1])
+            except PermissionError:
+                pass
+            else:
+                sys.exit("still root")
+            with open_channel(sys.argv[1], socket_fd=ours.fileno()) as channel:
+                channel.send(bytes.fromhex(sys.argv[2]))
+        """
+        with open_channel(pair[1]) as far:
+            command = [sys.executable, "-c", code, pair[0], bytes(frame()).hex()]
+            subprocess.run(command, check=True, timeout=30)
+            assert far.receive(timeout=2) == bytes(frame())
 
 
 def loopback_frame(port: int, payload: bytes) -> bytes:
@@ -491,6 +834,10 @@ class TestInterfaces:
         try:
             (tunnel,) = [i for i in interfaces() if i.name == "tunnel0"]
             assert tunnel.mac is None
+            # Linux gives it a link type of its own, which py-pnet does not know.
+            with pytest.raises(NotImplementedError, match="link type 776"):
+                open_channel(tunnel)
+            open_channel(tunnel, ethertype=EtherType.IPV6).close()
         finally:
             ip("link", "delete", "tunnel0")
 
