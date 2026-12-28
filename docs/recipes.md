@@ -441,6 +441,35 @@ with datalink.open_channel("eth0") as channel:
 
 The loop runs until you press Ctrl-C or another thread closes the channel. To wait for a single frame, use `channel.receive(timeout=2.0)`, which raises `TimeoutError` if none arrives. `channel.send(frame)` takes bytes or a packet that starts with its Ethernet header.
 
+This script sends a frame to your own computer and captures it, on Linux and on macOS:
+
+```py
+from pnet import datalink
+from pnet.packet import Ethernet, EtherType, IPProtocol, IPv4
+
+loopback = next(i for i in datalink.interfaces() if i.is_loopback)
+frame = Ethernet(
+    source="00:00:00:00:00:00",
+    destination="00:00:00:00:00:00",
+    ethertype=EtherType.IPV4,
+    payload=IPv4(
+        source="127.0.0.1",
+        destination="127.0.0.1",
+        next_level_protocol=IPProtocol.TEST1,
+        payload=b"hello",
+    ),
+)
+
+with datalink.open_channel(loopback) as channel:
+    channel.send(frame)
+    # Frames of other programs can arrive first.
+    while channel.receive(timeout=2.0) != bytes(frame):
+        pass
+print("captured")
+```
+
+The timeout counts for each frame. On a busy interface, also limit the whole wait, because the frame can get lost while others keep arriving.
+
 Linux and macOS differ in a few points:
 
 | | Linux | macOS |
