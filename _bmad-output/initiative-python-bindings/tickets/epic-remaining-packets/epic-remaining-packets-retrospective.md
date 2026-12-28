@@ -40,7 +40,7 @@ Not verified: release wheels with S4, S5 and the fix, and traffic from a real ne
 
 ## Environment improvements
 
-Proposed, not applied. In order of value:
+In order of value:
 
 1. **Test random changes in the suite.** Add a property test that applies random `replace` calls to parsed and damaged packets of every type. It checks that a new payload is read back or refused. The scripts for this ran only by hand (#18, #23).
 2. **Let the macOS run on `main` finish.** `cancel-in-progress` in `ci.yml` cancels it at the next merge. Of the five merges of stories, four lost one of their two macOS jobs that way (runs of `44571e8`, `d2acd5c`, `abea3fd`, `33d808c`). Cancel only on pull requests.
@@ -58,5 +58,5 @@ Accepted. Both criteria are met, and no ticket is open.
 
 ## Assumptions
 
-- The four improvements need a decision, because they change CI, the tests and the way of working. None is applied here.
-- epic-core-packets is also finished but has no retrospective and no status. It was not part of this run.
+- The four improvements needed a decision, because they change CI, the tests and the way of working. The maintainer agreed on 2026-12-28. The first is applied in #30 and the second in #29.
+- epic-core-packets has no retrospective. It was not part of this run. #30 marks it as done.

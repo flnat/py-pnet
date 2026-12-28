@@ -4,7 +4,7 @@ Python bindings for [pnet](https://github.com/libpnet/libpnet), the Rust library
 
 **[Documentation](https://flnat.github.io/py-pnet/)**: guide, recipes, example scripts and API reference.
 
-> **Alpha.** The API can still change. Packets work today; sending and receiving on a network interface is not included yet.
+> **Alpha.** The API can still change. Packets and raw IP channels work today; channels for raw Ethernet frames are not included yet.
 
 ## Install
 

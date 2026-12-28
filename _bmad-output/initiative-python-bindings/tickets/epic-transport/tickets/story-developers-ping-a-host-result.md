@@ -11,7 +11,7 @@ baseline_revision: "2942bbe"
 
 ## Verification & AC Proof
 
-Tests ran on 2026-12-27 in a debug build. As a normal user: on macOS arm64 with Python 3.12 on the maintainer's computer, and on GitHub's Linux and macOS machines. As root: only on GitHub's machines, with Python 3.12 and 3.15 on Linux and Python 3.12 on macOS. All 18 root tests passed on both systems.
+Tests ran on 2026-12-28 in a debug build. As a normal user: on macOS arm64 with Python 3.12 on the maintainer's computer, and on GitHub's Linux and macOS machines. As root: only on GitHub's machines, with Python 3.12 and 3.15 on Linux and Python 3.12 on macOS. All 18 root tests passed on both systems.
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|

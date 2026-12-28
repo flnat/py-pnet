@@ -4,7 +4,7 @@ Parse, build and edit network packets from typed Python, without root. py-pnet w
 
 !!! warning "Alpha"
 
-    The API can still change. Packets work today. Sending and receiving on a network interface is not included yet, but you can use py-pnet with Python's own sockets, as the [ping script](examples.md#ping-a-host) does.
+    The API can still change. Packets and raw IP channels work today. Channels for raw Ethernet frames are not included yet. Without root, you can use py-pnet with Python's own sockets, as the [ping script](examples.md#ping-a-host) does.
 
 ## Install
 
