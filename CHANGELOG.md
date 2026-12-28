@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0-alpha.4](https://github.com/flnat/py-pnet/compare/v0.2.0-alpha.3...v0.2.0-alpha.4) (2026-12-28)
+
+
+### Features
+
+* add raw IP channels in `pnet.transport` ([5136342](https://github.com/flnat/py-pnet/commit/5136342fc31dc976f474f42ab5f8bcffd630d6fc))
+* capture and send frames on Linux ([#25](https://github.com/flnat/py-pnet/issues/25)) ([e4ddc17](https://github.com/flnat/py-pnet/commit/e4ddc176959ecf33d62c4a1adbeb0c88bdd9a1c1))
+* capture and send frames on macOS ([#32](https://github.com/flnat/py-pnet/issues/32)) ([c12a00e](https://github.com/flnat/py-pnet/commit/c12a00ee8b4f15dfa75dcfb6907bbbde7a2bf39c))
+* exchange whole IPv4 packets with `whole_packets` ([583d9a3](https://github.com/flnat/py-pnet/commit/583d9a309f1a76bec06c27a5ad429d5f84aeaa11))
+* list network interfaces ([#22](https://github.com/flnat/py-pnet/issues/22)) ([e406524](https://github.com/flnat/py-pnet/commit/e40652421de9e09de89d8f36ff7dec500f676401))
+* set the TTL and ECN of raw IP channels ([06c3e91](https://github.com/flnat/py-pnet/commit/06c3e91a667851a3c9a75adcef1339f9b77accc1))
+* tune captures on Linux ([#34](https://github.com/flnat/py-pnet/issues/34)) ([d438375](https://github.com/flnat/py-pnet/commit/d438375d6c789e2647632775a52f134545b70fc5))
+* wait for raw IP channels with `select` and `selectors` ([583d9a3](https://github.com/flnat/py-pnet/commit/583d9a309f1a76bec06c27a5ad429d5f84aeaa11))
+
 ## [0.2.0-alpha.3](https://github.com/flnat/py-pnet/compare/v0.2.0-alpha.2...v0.2.0-alpha.3) (2026-12-27)
 
 
