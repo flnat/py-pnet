@@ -18,7 +18,7 @@ use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyTuple};
 
-use super::errors::{ChannelClosedError, channel_closed, os_error};
+use super::errors::{ChannelClosedError, os_error};
 use super::wait::{Direction, ready};
 use crate::packets::build::{AddressInput, Input, PayloadInput, UInt};
 use crate::support::errors::packet_error;
@@ -51,7 +51,9 @@ pub struct TransportChannel {
 /// and `set_ecn` change later. Without them, the system chooses.
 ///
 /// With `whole_packets`, the channel sends and receives IPv4 packets with their
-/// header. You can parse and build them with `IPv4`.
+/// header. You can parse and build them with `IPv4`. The header has its own TTL
+/// and ECN value, so `ttl` and `ecn` raise `ValueError`. The system computes the
+/// checksum of the header again, so you can't send a wrong one.
 ///
 /// macOS never delivers TCP or UDP packets to a channel, and by default it
 /// sends no packet with more than 8192 bytes.
@@ -110,8 +112,12 @@ impl TransportChannel {
     /// Sends one packet, given as bytes or as a packet object, to an IP address.
     ///
     /// The system adds the IP header, unless the channel has `whole_packets`.
-    /// Raises `TimeoutError` if it doesn't take the packet within `timeout`
-    /// seconds.
+    /// Then the packet keeps the destination in its header. Linux takes the route
+    /// to `destination`, and macOS ignores it and takes the route to the address
+    /// in the header.
+    ///
+    /// Raises `TimeoutError` if the system doesn't take the packet within
+    /// `timeout` seconds.
     #[pyo3(signature = (data, destination, timeout = None))]
     fn send(
         &self,
@@ -149,7 +155,8 @@ impl TransportChannel {
     }
 
     /// Sets the TTL, or the hop limit of IPv6, for the packets that are sent from
-    /// now on, from 1 to 255. It also applies to multicast.
+    /// now on, from 1 to 255. It also applies to multicast. With `whole_packets`,
+    /// this raises `ValueError`, because the TTL is in the header.
     #[pyo3(signature = (ttl, /))]
     fn set_ttl(&self, py: Python<'_>, ttl: UInt<u8, 8>) -> PyResult<()> {
         let ttl = valid_ttl(ttl)?;
@@ -162,6 +169,7 @@ impl TransportChannel {
     }
 
     /// Sets the congestion notification for the packets that are sent from now on.
+    /// With `whole_packets`, this raises `ValueError`, because it is in the header.
     #[pyo3(signature = (ecn, /))]
     fn set_ecn(&self, py: Python<'_>, ecn: UInt<u8, 2>) -> PyResult<()> {
         let ecn = valid("ecn", ecn)?;
@@ -174,12 +182,11 @@ impl TransportChannel {
     }
 
     /// The number of the socket, to wait for several channels with `selectors`.
-    /// It never blocks. The channel still owns and closes it.
-    fn fileno(&self) -> PyResult<libc::c_int> {
-        if self.closed() {
-            return Err(channel_closed());
-        }
-        Ok(self.file)
+    /// It never blocks. The channel still owns and closes it. A closed channel
+    /// returns -1, as a closed socket does.
+    fn fileno(&self) -> libc::c_int {
+        // An error would keep `selectors` from forgetting a closed channel.
+        if self.closed() { -1 } else { self.file }
     }
 
     /// Closes the channel. Threads that wait for it get a `ChannelClosedError`,
@@ -598,19 +605,24 @@ mod tests {
         let (receiver, _sender) = receiver(Layer4(Ipv6(Test1)));
         attach(|py| {
             for timeout in [0.0, 0.0105, 0.25] {
-                let mut steps = 0;
-                let start = Instant::now();
-                let error = receiver
-                    .wait(py, Some(timeout), |receiver, limit| {
-                        steps += 1;
-                        read(receiver, limit)
-                    })
-                    .unwrap_err();
-                let elapsed = start.elapsed().as_secs_f64();
-                assert!(error.is_instance_of::<PyTimeoutError>(py));
-                // CI machines can stall, so that less would fail now and then.
-                assert!((timeout..timeout + 5.0).contains(&elapsed), "{elapsed}");
-                assert!(steps <= 5, "{steps} steps for {timeout} seconds");
+                let wait = || {
+                    let mut steps = 0;
+                    let start = Instant::now();
+                    let error = receiver
+                        .wait(py, Some(timeout), |receiver, limit| {
+                            steps += 1;
+                            read(receiver, limit)
+                        })
+                        .unwrap_err();
+                    let elapsed = start.elapsed().as_secs_f64();
+                    assert!(error.is_instance_of::<PyTimeoutError>(py));
+                    assert!(elapsed >= timeout, "{elapsed} of {timeout} seconds");
+                    assert!(steps <= 5, "{steps} steps for {timeout} seconds");
+                    elapsed - timeout
+                };
+                // CI machines can stall, but hardly three times in a row.
+                let on_time = (0..3).any(|_| wait() < 0.5);
+                assert!(on_time, "{timeout} seconds: late three times");
             }
         });
     }

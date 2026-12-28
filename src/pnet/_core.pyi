@@ -2421,7 +2421,8 @@ class TransportChannel:
     def fileno(self, /) -> int:
         """
         The number of the socket, to wait for several channels with `selectors`.
-        It never blocks. The channel still owns and closes it.
+        It never blocks. The channel still owns and closes it. A closed channel
+        returns -1, as a closed socket does.
         """
     def receive(self, /, timeout: SupportsFloat | SupportsIndex | None = None) -> tuple[bytes, IPv4Address | IPv6Address]:
         """
@@ -2436,17 +2437,23 @@ class TransportChannel:
         Sends one packet, given as bytes or as a packet object, to an IP address.
 
         The system adds the IP header, unless the channel has `whole_packets`.
-        Raises `TimeoutError` if it doesn't take the packet within `timeout`
-        seconds.
+        Then the packet keeps the destination in its header. Linux takes the route
+        to `destination`, and macOS ignores it and takes the route to the address
+        in the header.
+
+        Raises `TimeoutError` if the system doesn't take the packet within
+        `timeout` seconds.
         """
     def set_ecn(self, ecn: SupportsIndex, /) -> None:
         """
         Sets the congestion notification for the packets that are sent from now on.
+        With `whole_packets`, this raises `ValueError`, because it is in the header.
         """
     def set_ttl(self, ttl: SupportsIndex, /) -> None:
         """
         Sets the TTL, or the hop limit of IPv6, for the packets that are sent from
-        now on, from 1 to 255. It also applies to multicast.
+        now on, from 1 to 255. It also applies to multicast. With `whole_packets`,
+        this raises `ValueError`, because the TTL is in the header.
         """
 
 @final
@@ -2753,7 +2760,9 @@ def open_transport_channel(protocol: SupportsIndex, *, version: "SupportsIndex" 
     and `set_ecn` change later. Without them, the system chooses.
 
     With `whole_packets`, the channel sends and receives IPv4 packets with their
-    header. You can parse and build them with `IPv4`.
+    header. You can parse and build them with `IPv4`. The header has its own TTL
+    and ECN value, so `ttl` and `ecn` raise `ValueError`. The system computes the
+    checksum of the header again, so you can't send a wrong one.
 
     macOS never delivers TCP or UDP packets to a channel, and by default it
     sends no packet with more than 8192 bytes.

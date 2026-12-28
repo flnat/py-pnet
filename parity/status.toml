@@ -108,7 +108,7 @@
 "dns::DnsResponse.name_tag" = "name" # the whole name, where pnet has a pointer
 "ipv6::Fragment.fragment_offset_with_flags" = "fragment_offset" # its flags are reserved2 and more_fragments
 "icmp::time_exceeded::IcmpCodes.FragmentReasemblyTimeExceeded" = "FRAGMENT_REASSEMBLY_TIME_EXCEEDED" # misspelled in pnet
-"transport.transport_channel" = "open_channel"
+"transport.transport_channel" = "open_channel" # without buffer_size, because every IP packet fits into 65536 bytes
 "transport.transport_channel_with" = "open_channel" # its Config is the ttl argument
 "transport::Ecn.NotEct" = "NOT_ECT"
 "transport::Ecn.Ect0" = "ECT0"
