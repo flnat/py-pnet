@@ -11,12 +11,12 @@ baseline_revision: "c12a00e"
 
 ## Verification & AC Proof
 
-The tests that need root ran on GitHub's Linux machines with Python 3.12 and 3.15 on 2026-12-28, in a network of their own, at commit 386f398: 33 tests of `test_datalink.py` passed. The two rows marked with "later" have tests that came after the review. The tests on macOS are a condition for the merge, and their result is in the workflow "Channels on macOS" of pull request #34.
+The tests that need root ran on GitHub's Linux machines with Python 3.12 and 3.15 on 2026-12-28, in a network of their own, at commit 386f398: 33 tests of `test_datalink.py` passed. The two rows marked with "later" have tests that came after the review. On macOS, 29 tests of `test_datalink.py` passed as root at commit 851183d, in attempt 2 of run 52312357987, among them all 8 tunnel tests. Pull request #34 was merged as d438375.
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|
 | E02-REQ-17 | `Link` in `src/channels/datalink/linux.rs` and `macos.rs`, `with_header` and `without_header` in `src/channels/datalink.rs` | `test_a_received_packet_gets_a_link_header`, `test_a_sent_packet_loses_its_link_header`, `only_known_link_types_are_supported` | Pass on a `tun` interface of Linux |
-| E02-REQ-17, macOS | `Link::complete` and `Link::prepare` in `src/channels/datalink/macos.rs` | `each_link_type_has_its_own_frames` without root, the two tests above on `utun` interfaces of the types `DLT_RAW` and `DLT_NULL` | See the workflow of #34 |
+| E02-REQ-17, macOS | `Link::complete` and `Link::prepare` in `src/channels/datalink/macos.rs` | `each_link_type_has_its_own_frames` without root, the two tests above on `utun` interfaces of the types `DLT_RAW` and `DLT_NULL` | Pass on both types |
 | E02-REQ-17, SIT tunnel | `unknown_link` | `test_a_tunnel_has_no_hardware_address` | Pass |
 | E02-REQ-20 | `LinuxOptions`, `Fanout` in `src/channels/datalink/options.rs` | `test_promiscuous_mode_is_on_until_the_channel_closes`, `test_an_ethertype_receives_only_its_payloads`, `test_a_group_receives_each_frame_once`, `test_linux_gets_the_options_of_a_group` | Pass. Later: what does not fit into a group, and VLAN tags with an `ethertype`. |
 | E02-REQ-21 | `LinuxOptions::new` | `test_an_option_that_only_linux_has_is_an_error` | Pass |
