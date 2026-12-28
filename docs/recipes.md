@@ -447,7 +447,7 @@ This script sends a frame to your own computer and captures it, on Linux and on 
 from pnet import datalink
 from pnet.packet import Ethernet, EtherType, IPProtocol, IPv4
 
-(loopback,) = [i for i in datalink.interfaces() if i.is_loopback]
+loopback = next(i for i in datalink.interfaces() if i.is_loopback)
 frame = Ethernet(
     source="00:00:00:00:00:00",
     destination="00:00:00:00:00:00",
@@ -467,6 +467,8 @@ with datalink.open_channel(loopback) as channel:
         pass
 print("captured")
 ```
+
+The timeout counts for each frame. On a busy interface, also limit the whole wait, because the frame can get lost while others keep arriving.
 
 Linux and macOS differ in a few points:
 

@@ -106,6 +106,6 @@ S1 comes first, because epic-transport needs it too. S2 can run at the same time
 - Finding: 2026-12-27 — pnet loses the VLAN tag of received frames on Linux. py-pnet therefore receives them itself on the socket that pnet set up (AD-13).
 - The "Done when" script is the example in `docs/recipes.md` that sends a frame and captures it. After the release, it runs with the package from PyPI on GitHub's Linux and macOS machines. That needs no new or changed workflow:
   1. A draft pull request adds one test file in `tests/channels`. That starts the workflows "CI" on Linux and "Channels on macOS".
-  2. A test without root creates a virtual environment in `/tmp` and installs the release there with `uv pip install --no-config --only-binary :all: py-pnet==<version>`. The tests as a normal user run before those as root, which have no internet on Linux.
+  2. A test without root creates the virtual environment `/tmp/published` and installs the release there with `uv pip install --python /tmp/published/bin/python --no-config --only-binary :all: py-pnet==<version>`. Without `--python`, uv would take the environment of the project. The tests as a normal user run before those as root, which have no internet on Linux.
   3. A test as root runs the example with the Python of that environment, in an empty folder. It also checks that `pnet` comes from that environment and has the version of the release.
   4. The pull request is closed without a merge, and this epic records both runs.

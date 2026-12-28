@@ -776,15 +776,17 @@ class TestExamples:
     ) -> None:
         output = tmp_path / "output"
         ethertype, packet = IN_TUNNELS[0]
+        # macOS may send other packets on its own.
+        line = "192.0.2.1 -> 192.0.2.2\n"
         with open_channel(pair[1]) as far, running(example(topic, pair[0]), output):
 
             def arrived() -> bool:
                 far.send(frame())
                 far.send(frame(packet, ethertype))
-                return "\n" in output.read_text()
+                return line in output.read_text()
 
             wait_for(arrived, timeout=30)
-        assert "192.0.2.1 -> 192.0.2.2" in output.read_text().splitlines()
+        assert line in output.read_text()
 
     def test_a_sent_packet_is_captured(self) -> None:
         command = [sys.executable, "-c", example("send")]
@@ -829,6 +831,7 @@ class TestExamples:
             )
         for length in lengths:
             assert sorted(share[length] for share in shares()) == [0, 3]
+        assert all(any(share[length] for length in lengths) for share in shares())
 
 
 def loopback_frame(port: int, payload: bytes) -> bytes:
