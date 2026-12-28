@@ -1,7 +1,7 @@
 ---
 title: "Developers install the alpha from PyPI"
 ticket: 4
-status: built
+status: done
 interactive: true
 review: "low"
 baseline_revision: "6b6506d"

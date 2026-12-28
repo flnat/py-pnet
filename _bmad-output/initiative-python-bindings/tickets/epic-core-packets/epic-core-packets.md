@@ -9,6 +9,7 @@ sources: [_bmad-output/initiative-python-bindings/initiative-python-bindings.md,
 companions: [_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md]
 after: []
 refined: true
+status: done
 risk: high
 ---
 
@@ -103,6 +104,7 @@ A developer parses and builds the 15 everyday packet types without root.
 
 ## Notes
 
+- Result: 2026-12-28 — Done. The parity check reports 36 of 36 packet types, because epic-remaining-packets is done as well. CI passed on Linux and macOS as a normal user on `1d2b273`, where py-pnet was 42 to 64 times as fast as scapy. Fixes after the last story: checksums and payload sizes (#11), and headers that are cut off (#23). Random `replace` calls are now tested for every type (`tests/packets/test_replace.py`).
 - Decision: 2026-12-27 — No separate epic PRD. The PRD and the architecture spine settle the behaviour.
 - Decision: 2026-12-27 — No separate epic architecture. The spine leaves only the macro's syntax and its storage of caller-set fields, and the first two stories settle those in code.
 - Decision: 2026-12-27 — The three stories run one after another, because they share the packet macro.
