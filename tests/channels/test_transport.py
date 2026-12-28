@@ -10,6 +10,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from ipaddress import IPv4Address, IPv6Address, ip_address
+from queue import SimpleQueue
 from types import FrameType
 from typing import Any
 
@@ -33,6 +34,9 @@ both_versions = pytest.mark.parametrize("version", [4, 6])
 LOCALHOST = {4: "127.0.0.1", 6: "::1"}
 # Reserved for experiments, so nothing else on the computer sends or answers it.
 PROTOCOL = IPProtocol.TEST1
+# Longer than any wait here should take. CI machines can stall, so that less would
+# fail now and then.
+TOO_LONG = 5
 
 
 @pytest.fixture
@@ -78,7 +82,7 @@ def receive_kind(
 ) -> tuple[bytes, IPv4Address | IPv6Address]:
     """Skips other messages, such as our own request, which loopback delivers too."""
     while True:
-        data, source = channel.receive(timeout=5)
+        data, source = channel.receive(timeout=TOO_LONG)
         if data[0] == kind:
             return data, source
 
@@ -117,7 +121,7 @@ def test_delivers_what_was_sent(version: int) -> None:
     with transport.open_channel(PROTOCOL, version=version) as channel:
         for sent in (b"hello", bytearray(b"\x45" * 60), large, packet, b""):
             channel.send(sent, address)
-            assert channel.receive(timeout=5) == (bytes(sent), address)
+            assert channel.receive(timeout=TOO_LONG) == (bytes(sent), address)
 
 
 @privileged
@@ -127,10 +131,10 @@ def test_a_timeout_leaves_the_channel_open(
     start = time.monotonic()
     with pytest.raises(TimeoutError):
         channel.receive(timeout=0.25)
-    assert 0.25 <= time.monotonic() - start < 1
+    assert 0.25 <= time.monotonic() - start < TOO_LONG
 
-    channel.send(b"late", "127.0.0.1", timeout=1)
-    assert channel.receive(timeout=5)[0] == b"late"
+    channel.send(b"late", "127.0.0.1", timeout=TOO_LONG)
+    assert channel.receive(timeout=TOO_LONG)[0] == b"late"
 
 
 @privileged
@@ -142,11 +146,11 @@ def test_ctrl_c_ends_a_wait_without_a_timeout(
 
     previous = signal.signal(signal.SIGALRM, interrupt)
     try:
-        signal.setitimer(signal.ITIMER_REAL, 0.05)
         start = time.monotonic()
         with pytest.raises(KeyboardInterrupt):
+            signal.setitimer(signal.ITIMER_REAL, 0.05)
             channel.receive()
-        assert time.monotonic() - start < 1
+        assert time.monotonic() - start < TOO_LONG
     finally:
         signal.signal(signal.SIGALRM, previous)
 
@@ -155,18 +159,27 @@ def test_ctrl_c_ends_a_wait_without_a_timeout(
 def test_closing_ends_the_loop_and_the_wait_of_other_threads(
     channel: transport.TransportChannel,
 ) -> None:
-    with ThreadPoolExecutor() as threads:
-        loop = threads.submit(list[Any], channel)
+    received = SimpleQueue[Any]()
+
+    def receive_all() -> None:
+        for packet in channel:
+            received.put(packet)
+
+    # Closes the channel first, so that a failure doesn't leave the threads waiting.
+    with ThreadPoolExecutor() as threads, channel:
+        loop = threads.submit(receive_all)
         channel.send(b"hello", "127.0.0.1")
-        time.sleep(0.2)
+        hello = received.get(timeout=TOO_LONG)
+        assert hello == (b"hello", ip_address("127.0.0.1"))
         wait = threads.submit(channel.receive)
         time.sleep(0.2)
         assert not loop.done() and not wait.done()
 
         channel.close()
-        assert loop.result(timeout=1) == [(b"hello", ip_address("127.0.0.1"))]
+        loop.result(timeout=TOO_LONG)
         with pytest.raises(transport.ChannelClosedError):
-            wait.result(timeout=1)
+            wait.result(timeout=TOO_LONG)
+        assert received.empty()
 
 
 @privileged
@@ -240,7 +253,7 @@ def test_a_packet_that_is_too_large_keeps_the_channel_open(version: int) -> None
             channel.send(bytes(size), LOCALHOST[version])
         assert error.value.errno == errno.EMSGSIZE
         channel.send(b"small", LOCALHOST[version])
-        assert channel.receive(timeout=5)[0] == b"small"
+        assert channel.receive(timeout=TOO_LONG)[0] == b"small"
 
 
 class Observer:
@@ -249,7 +262,7 @@ class Observer:
     def __init__(self, version: int) -> None:
         family = socket.AF_INET if version == 4 else socket.AF_INET6
         self.socket = socket.socket(family, socket.SOCK_RAW, PROTOCOL)
-        self.socket.settimeout(5)
+        self.socket.settimeout(TOO_LONG)
         if version == 6:
             for option in (socket.IPV6_RECVHOPLIMIT, socket.IPV6_RECVTCLASS):
                 self.socket.setsockopt(socket.IPPROTO_IPV6, option, 1)

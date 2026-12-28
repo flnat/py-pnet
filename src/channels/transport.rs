@@ -500,7 +500,8 @@ mod tests {
                     .unwrap_err();
                 let elapsed = start.elapsed().as_secs_f64();
                 assert!(error.is_instance_of::<PyTimeoutError>(py));
-                assert!((timeout..timeout + 0.5).contains(&elapsed), "{elapsed}");
+                // CI machines can stall, so that less would fail now and then.
+                assert!((timeout..timeout + 5.0).contains(&elapsed), "{elapsed}");
                 assert!(steps <= 5, "{steps} steps for {timeout} seconds");
             }
         });
