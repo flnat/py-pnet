@@ -48,8 +48,10 @@ $ python ping.py 1.1.1.1
 
 Shows the routers on the way, through [raw IP channels](channels.md). It needs root. Routers that don't answer are normal. If a router can't pass the packets on, its line ends with "unreachable" and the [ICMP code](reference.md#pnet.packet.ICMPDestinationUnreachableCode), and the script stops.
 
+`sudo python` often finds another Python than the one of your virtual environment. The command below passes on the right one.
+
 ```console
-$ sudo python traceroute.py 10.0.2.2
+$ sudo "$(command -v python)" traceroute.py 10.0.2.2
  1 10.0.1.1
  2 10.0.2.2
 ```

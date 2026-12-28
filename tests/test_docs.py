@@ -4,6 +4,7 @@ import re
 import runpy
 import subprocess
 import sys
+from ipaddress import IPv4Address
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -94,13 +95,20 @@ def test_ping_script_gets_answers() -> None:
     assert result.stdout.count("127.0.0.1 answered") == 3, result.stderr
 
 
-def probe(port: int, protocol: int = IPProtocol.UDP) -> IPv4:
-    udp = UDP(source=50000, destination=port)
+HOST = IPv4Address("192.0.2.9")
+
+
+def probe(
+    host: IPv4Address = HOST,
+    source: int = 50000,
+    destination: int = 7,
+    protocol: int = IPProtocol.UDP,
+) -> IPv4:
     return IPv4(
         source="192.0.2.1",
-        destination="192.0.2.9",
+        destination=host,
         next_level_protocol=protocol,
-        payload=udp,
+        payload=UDP(source=source, destination=destination),
     )
 
 
@@ -111,19 +119,21 @@ def test_traceroute_skips_packets_that_are_malformed_or_for_other_programs() -> 
         b"\x03",
         b"\x0b" + bytes(6),
         bytes(ICMPEchoRequest(identifier=7)),
-        bytes(ICMPTimeExceeded(payload=bytes(probe(7))[:19])),
-        bytes(ICMPTimeExceeded(payload=bytes(probe(7))[:27])),
-        bytes(ICMPTimeExceeded(payload=probe(8))),
-        bytes(ICMPDestinationUnreachable(payload=probe(7, IPProtocol.TCP))),
+        bytes(ICMPTimeExceeded(payload=bytes(probe())[:19])),
+        bytes(ICMPTimeExceeded(payload=bytes(probe())[:27])),
+        bytes(ICMPTimeExceeded(payload=probe(host=HOST + 1))),
+        bytes(ICMPTimeExceeded(payload=probe(source=50001))),
+        bytes(ICMPTimeExceeded(payload=probe(destination=8))),
+        bytes(ICMPDestinationUnreachable(payload=probe(protocol=IPProtocol.TCP))),
     ]
     for ours, code in [
-        (bytes(ICMPTimeExceeded(payload=probe(7))), None),
-        (bytes(ICMPDestinationUnreachable(icmp_code=1, payload=probe(7))), 1),
-        (bytes(ICMPDestinationUnreachable(icmp_code=3, payload=probe(7))), 3),
+        (bytes(ICMPTimeExceeded(payload=probe())), None),
+        (bytes(ICMPDestinationUnreachable(icmp_code=1, payload=probe())), 1),
+        (bytes(ICMPDestinationUnreachable(icmp_code=3, payload=probe())), 3),
     ]:
         arriving = [(data, "192.0.2.5") for data in (*others, ours)]
         icmp = SimpleNamespace(receive=lambda _, arriving=arriving: arriving.pop(0))
-        assert answer(icmp, 7, timeout=5) == ("192.0.2.5", code)
+        assert answer(icmp, (HOST, 50000, 7), timeout=5) == ("192.0.2.5", code)
         assert not arriving
 
 
@@ -131,4 +141,4 @@ def test_traceroute_stops_waiting_while_other_packets_arrive() -> None:
     answer = runpy.run_path(str(EXAMPLES / "traceroute.py"))["answer"]
     icmp = SimpleNamespace(receive=lambda _: (b"", "192.0.2.5"))
     with pytest.raises(TimeoutError):
-        answer(icmp, 7, timeout=0.1)
+        answer(icmp, (HOST, 50000, 7), timeout=0.1)

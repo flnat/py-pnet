@@ -63,7 +63,8 @@ def router() -> Iterator[None]:
 @pytest.mark.usefixtures("router")
 def test_traceroute_shows_the_router_and_the_host_as_in_the_docs() -> None:
     page = (ROOT / "docs/examples.md").read_text()
-    shown = re.search(r"\$ sudo python traceroute\.py (\S+)\n(.*?)```", page, re.DOTALL)
+    command = re.escape('$ sudo "$(command -v python)" traceroute.py ')
+    shown = re.search(command + r"(\S+)\n(.*?)```", page, re.DOTALL)
     assert shown
     result = run("traceroute.py", shown[1])
     assert result.stdout == shown[2], result.stderr

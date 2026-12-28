@@ -39,6 +39,7 @@ A developer follows a ping and a traceroute in the documentation. The guide gets
 | E03-REQ-15 | The script and a host that the router can't reach, on Linux | It marks the router with the ICMP code, and stops | Automated test as root, in networks of its own |
 | E03-REQ-15 | Malformed ICMP packets, and packets for other programs, without a pause | The script skips them, and the time limit still holds | Automated test |
 | E03-REQ-15 | A whole packet that is larger than the MTU, on Linux | `OSError` with `EMSGSIZE`. Without `whole_packets`, the same size arrives. | Automated test as root |
+| E03-REQ-15 | An IPv4 echo request to the computer itself | A channel gets the request and the reply on Linux, and only the reply on macOS | Automated test as root |
 | E03-REQ-15 | TCP and UDP on both systems | Linux delivers both, macOS neither | Automated test as root |
 | INV-6 | The script | It passes the strict type check | CI run |
 

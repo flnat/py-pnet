@@ -1,10 +1,12 @@
 """Show the routers on the way to an IPv4 host. Needs root.
 
-Usage: sudo python traceroute.py 1.1.1.1
+Usage: sudo "$(command -v python)" traceroute.py 1.1.1.1
 """
 
+import os
 import sys
 import time
+from ipaddress import IPv4Address
 
 from pnet import transport
 from pnet.packet import (
@@ -22,12 +24,17 @@ from pnet.packet import (
 FIRST_PORT = 33434
 FROM_THE_HOST = ICMPDestinationUnreachableCode.DESTINATION_PORT_UNREACHABLE
 MAX_HOPS = 30
+# Another traceroute can run at the same time, and use the same ports above.
+SOURCE_PORT = 49152 + os.getpid() % 16384
+
+# Tells our probes apart: the host, the source port and the destination port.
+type Probe = tuple[IPv4Address, int, int]
 
 
-def read_error(data: bytes) -> tuple[int, int | None] | None:
+def read_error(data: bytes) -> tuple[Probe, int | None] | None:
     """Read an ICMP error about a UDP packet, or return None for another message.
 
-    Return the port that the UDP packet was for, and the code that says why it is
+    Return which packet it was, and the code that says why the host is
     unreachable. The code is None if only the TTL ran out.
     """
     error: ICMPTimeExceeded | ICMPDestinationUnreachable
@@ -42,14 +49,14 @@ def read_error(data: bytes) -> tuple[int, int | None] | None:
     header = IPv4.parse(error.payload)
     if header.next_level_protocol != IPProtocol.UDP:
         return None
-    probe = UDP.parse(error.payload[header.header_length * 4 :])
-    return probe.destination, code
+    udp = UDP.parse(error.payload[header.header_length * 4 :])
+    return (header.destination, udp.source, udp.destination), code
 
 
 def answer(
-    icmp: transport.TransportChannel, port: int, timeout: float
+    icmp: transport.TransportChannel, probe: Probe, timeout: float
 ) -> tuple[str, int | None]:
-    """Return who answered the probe to this port, and why it is unreachable."""
+    """Return who answered this probe, and why the host is unreachable."""
     deadline = time.monotonic() + timeout
     while (left := deadline - time.monotonic()) > 0:
         # The channel also gets the ICMP packets for all other programs.
@@ -58,13 +65,13 @@ def answer(
             error = read_error(data)
         except PacketError:
             continue
-        if error and error[0] == port:
+        if error and error[0] == probe:
             return str(source), error[1]
     raise TimeoutError
 
 
 def main() -> None:
-    host = sys.argv[1]
+    host = IPv4Address(sys.argv[1])
     with (
         transport.open_channel(IPProtocol.ICMP) as icmp,
         transport.open_channel(IPProtocol.UDP) as udp,
@@ -72,9 +79,9 @@ def main() -> None:
         for ttl in range(1, MAX_HOPS + 1):
             port = FIRST_PORT + ttl
             udp.set_ttl(ttl)
-            udp.send(UDP(source=50000, destination=port), host)
+            udp.send(UDP(source=SOURCE_PORT, destination=port), host)
             try:
-                router, code = answer(icmp, port, timeout=2)
+                router, code = answer(icmp, (host, SOURCE_PORT, port), timeout=2)
             except TimeoutError:
                 print(f"{ttl:2} no answer")
                 continue

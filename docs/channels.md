@@ -7,33 +7,39 @@ You usually need root. On Linux, the capability `CAP_NET_RAW` is enough. Without
 ## Ping a host
 
 ```python
+import os
 import time
 
 from pnet import transport
 from pnet.packet import ICMPEchoReply, ICMPEchoRequest, ICMPType, IPProtocol
 
+# Tells our replies apart from those for other programs.
+identifier = os.getpid() % 65536
 
-def receive_kind(channel, kind, timeout=2.0):
-    """Wait for an ICMP message of this type, and skip all others."""
+
+def receive_reply(channel, kind, packet_class, timeout=2.0):
+    """Wait for the reply to our own request, and skip all other packets."""
     deadline = time.monotonic() + timeout
     while (left := deadline - time.monotonic()) > 0:
         data, source = channel.receive(left)
-        if data and data[0] == kind:
-            return data, source
+        # A ping has 8 bytes before its payload.
+        if len(data) >= 8 and data[0] == kind:
+            reply = packet_class.parse(data)
+            if reply.identifier == identifier:
+                return reply, source
     raise TimeoutError
 
 
-request = ICMPEchoRequest(identifier=7, sequence_number=1, payload=b"hello")
+request = ICMPEchoRequest(identifier=identifier, sequence_number=1, payload=b"hello")
 
 with transport.open_channel(IPProtocol.ICMP) as channel:
     channel.send(request, "127.0.0.1")
-    data, source = receive_kind(channel, ICMPType.ECHO_REPLY)
+    reply, source = receive_reply(channel, ICMPType.ECHO_REPLY, ICMPEchoReply)
 
-reply = ICMPEchoReply.parse(data)
-print(source, reply.identifier, reply.payload)  # 127.0.0.1 7 b'hello'
+print(source, reply.sequence_number, reply.payload)  # 127.0.0.1 1 b'hello'
 ```
 
-The loop is there because a channel gets **every** packet of its protocol that reaches the computer, also those for other programs. When you ping your own computer on Linux, that includes your own request. The deadline is there because each call of `receive` has its own timeout, so other packets would extend the wait. A real program should also compare the identifier.
+The loop is there because a channel gets **every** packet of its protocol that reaches the computer, also those for other programs. macOS makes [exceptions](#limits). When you ping your own computer on Linux, you also get your own request. The deadline is there because each call of `receive` has its own timeout, so other packets would extend the wait.
 
 For IPv6, use `ICMPv6EchoRequest`. The system fills in the checksum of ICMPv6:
 
@@ -41,10 +47,10 @@ For IPv6, use `ICMPv6EchoRequest`. The system fills in the checksum of ICMPv6:
 from pnet.packet import ICMPv6EchoReply, ICMPv6EchoRequest, ICMPv6Type
 
 with transport.open_channel(IPProtocol.ICMPV6, version=6) as channel:
-    channel.send(ICMPv6EchoRequest(identifier=7), "::1")
-    data, source = receive_kind(channel, ICMPv6Type.ECHO_REPLY)
+    channel.send(ICMPv6EchoRequest(identifier=identifier, sequence_number=2), "::1")
+    reply, source = receive_reply(channel, ICMPv6Type.ECHO_REPLY, ICMPv6EchoReply)
 
-print(source, ICMPv6EchoReply.parse(data).identifier)  # ::1 7
+print(source, reply.sequence_number)  # ::1 2
 ```
 
 For TCP and UDP, fill in the checksum yourself with [`with_checksum`](guide.md#checksums).
@@ -102,5 +108,6 @@ The system treats some parts of the header in its own way:
 ## Limits
 
 - **macOS never delivers TCP or UDP** to a raw channel. You can send both.
+- **macOS never delivers IPv4 echo requests** either. It answers them itself, so you can't wait for incoming pings there. You do get the replies to your own pings.
 - macOS sends no packet with more than 8192 bytes by default. The system setting is `net.inet.raw.maxdgram`.
 - IPv6 addresses with a zone, such as `fe80::1%eth0`, raise a `ValueError`. pnet can't pass the zone on, so you can't reach link-local addresses.

@@ -557,6 +557,20 @@ def test_a_closed_channel_takes_no_ttl_or_ecn() -> None:
 
 
 @privileged
+def test_only_linux_delivers_echo_requests() -> None:
+    kinds: list[int] = []
+    with transport.open_channel(IPProtocol.ICMP) as channel:
+        channel.send(ICMPEchoRequest(payload=b"from this test"), "127.0.0.1")
+        # The system answers a request after it has delivered it.
+        while ICMPType.ECHO_REPLY not in kinds:
+            data, _ = channel.receive(timeout=5)
+            if data.endswith(b"from this test"):
+                kinds.append(data[0])
+    request = [ICMPType.ECHO_REQUEST] if sys.platform == "linux" else []
+    assert kinds == [*request, ICMPType.ECHO_REPLY]
+
+
+@privileged
 def test_only_linux_delivers_tcp_and_udp() -> None:
     with (
         transport.open_channel(IPProtocol.UDP) as udp,
