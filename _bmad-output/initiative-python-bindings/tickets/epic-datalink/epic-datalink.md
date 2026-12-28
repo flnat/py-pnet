@@ -100,12 +100,12 @@ S1 comes first, because epic-transport needs it too. S2 can run at the same time
 ## Notes
 
 - Decision: 2026-12-27 — The wait loop comes first in this epic, because epic-transport waits for it.
-- Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](channels-plan.md): root tests only on GitHub's machines, an error for Linux-only options on macOS, plain bytes from `receive`, and corrections for pnet's bugs in py-pnet. It holds the Python API, the test plan and 23 findings in pnet.
+- Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](channels-plan.md): root tests only on GitHub's machines, an error for Linux-only options on macOS, plain bytes from `receive`, and corrections for pnet's bugs in py-pnet. It holds the Python API, the test plan and 24 findings in pnet.
 - Decision: 2026-12-27 — The maintainer does not want bug reports at libpnet for now.
 - Decision: 2026-12-27 — A finding that was only read needs a test that shows it before py-pnet works around it, where a test is possible. If it turns out to be wrong, the workaround is dropped.
 - Finding: 2026-12-27 — pnet loses the VLAN tag of received frames on Linux. py-pnet therefore receives them itself on the socket that pnet set up (AD-13).
-- The "Done when" script is the example in `docs/recipes.md` that sends a frame and captures it. After the release, it runs with the package from PyPI on GitHub's Linux and macOS machines. That needs no new or changed workflow:
+- The "Done when" script is the example in `docs/recipes.md` that sends a frame and captures it. After the release, it runs with the package from PyPI on GitHub's Linux and macOS machines, together with the IPv4 ping from `docs/channels.md`, because no channel of `pnet.transport` from the released packages has been opened yet either. That needs no new or changed workflow:
   1. A draft pull request adds one test file in `tests/channels`. That starts the workflows "CI" on Linux and "Channels on macOS".
   2. A test without root creates the virtual environment `/tmp/published` and installs the release there with `uv pip install --python /tmp/published/bin/python --no-config --only-binary :all: py-pnet==<version>`. Without `--python`, uv would take the environment of the project. The tests as a normal user run before those as root, which have no internet on Linux.
-  3. A test as root runs the example with the Python of that environment, in an empty folder. It also checks that `pnet` comes from that environment and has the version of the release.
-  4. The pull request is closed without a merge, and this epic records both runs.
+  3. A test as root runs the example and the ping with the Python of that environment, in an empty folder. It also checks that `pnet` comes from that environment and has the version of the release.
+  4. The pull request is closed without a merge. This epic and epic-transport record both runs.
