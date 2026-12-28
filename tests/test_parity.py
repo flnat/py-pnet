@@ -4,6 +4,7 @@ from typing import Any
 
 import pnet.datalink
 import pnet.packet
+import pnet.transport
 from parity.check import INVENTORY, STATUS, coverage, gaps
 from tests.packets.samples import VALID
 
@@ -13,7 +14,8 @@ TESTED = {cls.__name__ for cls in VALID}
 def test_everything_in_pnet_is_accounted_for() -> None:
     assert list(gaps(INVENTORY, STATUS, pnet, TESTED)) == []
     assert coverage(INVENTORY, STATUS) == (
-        "36 of 36 packet types of pnet 0.35.0 bound, 0 pending"
+        "36 of 36 packet types of pnet 0.35.0 bound, 0 pending\n"
+        "Channels: datalink pending, transport bound"
     )
 
 
@@ -42,7 +44,7 @@ def test_names_a_missing_class_field_constant_or_checksum() -> None:
     api.UDP = SimpleNamespace(source=1, destination=2, length=3, checksum=4)
     api.IPv4Flags = SimpleNamespace(__members__={"DONT_FRAGMENT": 2, "OTHER": 4})
 
-    package = SimpleNamespace(packet=api, datalink=pnet.datalink)
+    package = SimpleNamespace(**(vars(pnet) | {"packet": api}))
     assert sorted(gaps(INVENTORY, STATUS, package, TESTED)) == [
         "arp::Arp: pnet.packet has no ARP",
         "ipv4::Ipv4Flags: IPv4Flags MOREFRAGMENTS = 1 is missing",
@@ -62,7 +64,7 @@ def test_names_a_class_without_a_round_trip_test() -> None:
 def test_names_a_status_for_something_pnet_does_not_have() -> None:
     status = copy.deepcopy(STATUS)
     status["excluded"]["tcp::Gone"] = "reason"
-    status["pending"]["epic-transport"].append("gone::*")
+    status["pending"]["epic-gone"] = ["gone::*"]
 
     assert sorted(gaps(INVENTORY, status, pnet, TESTED)) == [
         "gone::*: listed in status.toml, but not in pnet",
@@ -78,7 +80,7 @@ def test_checks_an_alias_like_the_type_that_it_stands_for() -> None:
         packet = SimpleNamespace(**vars(pnet.packet))
         del packet.IPv6HopByHop
         vars(packet).update(classes)
-        package = SimpleNamespace(packet=packet, datalink=pnet.datalink)
+        package = SimpleNamespace(**(vars(pnet) | {"packet": packet}))
         return sorted(gaps(INVENTORY, status, package, tested))
 
     assert found(TESTED) == ["ipv6::HopByHop: pnet.packet has no IPv6HopByHop"]
@@ -94,22 +96,21 @@ def test_checks_an_alias_like_the_type_that_it_stands_for() -> None:
 
 def test_checks_the_members_of_a_channel_type() -> None:
     status = copy.deepcopy(STATUS)
-    status["pending"]["epic-transport"] = ["transport", "transport::[!E]*"]
-    status["channels"]["transport::Ecn"] = "transport.ECN"
-    status["renamed"]["transport::Ecn.NotEct"] = "NOT_ECT"
     status["excluded"]["transport::Ecn.CE"] = "reason"
 
-    def found(**modules: Any) -> list[str]:
-        api = SimpleNamespace(**(vars(pnet) | modules))
+    def found(**names: Any) -> list[str]:
+        transport = SimpleNamespace(**(vars(pnet.transport) | names))
+        api = SimpleNamespace(**(vars(pnet) | {"transport": transport}))
         return sorted(gaps(INVENTORY, status, api, TESTED))
 
-    assert found(transport=SimpleNamespace()) == [
-        "transport::Ecn: pnet has no transport.ECN"
+    assert found() == []
+    assert found(ECN=SimpleNamespace(NOT_ECT=0, ECT1=1)) == [
+        "transport::Ecn.Ect0: transport.ECN has no ECT0"
     ]
-    ecn = SimpleNamespace(NOT_ECT=0, Ect1=1)
-    assert found(transport=SimpleNamespace(ECN=ecn)) == [
-        "transport::Ecn.Ect0: transport.ECN has no Ect0"
-    ]
+    api = SimpleNamespace(**(vars(pnet) | {"transport": SimpleNamespace()}))
+    assert "transport::Ecn: pnet has no transport.ECN" in gaps(
+        INVENTORY, status, api, TESTED
+    )
 
 
 def test_names_an_alias_or_channel_type_that_pnet_does_not_have() -> None:

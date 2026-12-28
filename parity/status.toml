@@ -93,6 +93,10 @@
 "datalink::DataLinkReceiver" = "datalink.DatalinkChannel"
 "datalink::DataLinkSender" = "datalink.DatalinkChannel"
 "datalink::NetworkInterface" = "datalink.NetworkInterface"
+"transport" = "transport"
+"transport::Ecn" = "transport.ECN"
+"transport::TransportReceiver" = "transport.TransportChannel"
+"transport::TransportSender" = "transport.TransportChannel"
 
 # Fields, constants and members whose name differs from pnet's by more than spelling style
 [renamed]
@@ -104,11 +108,18 @@
 "dns::DnsResponse.name_tag" = "name" # the whole name, where pnet has a pointer
 "ipv6::Fragment.fragment_offset_with_flags" = "fragment_offset" # its flags are reserved2 and more_fragments
 "icmp::time_exceeded::IcmpCodes.FragmentReasemblyTimeExceeded" = "FRAGMENT_REASSEMBLY_TIME_EXCEEDED" # misspelled in pnet
+"transport.transport_channel" = "open_channel" # without buffer_size, because every IP packet fits into 65536 bytes
+"transport.transport_channel_with" = "open_channel" # its Config is the ttl argument
+"transport::Ecn.NotEct" = "NOT_ECT"
+"transport::Ecn.Ect0" = "ECT0"
+"transport::Ecn.Ect1" = "ECT1"
+"transport::TransportReceiver.socket" = "fileno"
+"transport::TransportSender.send_to" = "send"
+"transport::TransportSender.socket" = "fileno"
 
 # Entries that later epics bind. A star stands for the rest of the name.
 [pending]
 epic-datalink = ["datalink::ChannelType", "datalink::Config", "datalink::Fanout*"]
-epic-transport = ["transport", "transport::*"]
 
 # Entries that py-pnet leaves out, with the reason
 [excluded]
@@ -128,8 +139,24 @@ epic-transport = ["transport", "transport::*"]
 "icmpv6::ndp::RouterSolicit.payload" = "pnet always returns it empty"
 "tcp::ipv4_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
 "tcp::ipv6_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
+"transport.icmp_packet_iter" = "a channel is its own iterator and returns bytes"
+"transport.icmpv6_packet_iter" = "a channel is its own iterator and returns bytes"
+"transport.ipv4_packet_iter" = "a channel is its own iterator and returns bytes"
+"transport.tcp_packet_iter" = "a channel is its own iterator and returns bytes"
+"transport.udp_packet_iter" = "a channel is its own iterator and returns bytes"
+"transport::IcmpTransportChannelIterator" = "a channel is its own iterator and returns bytes"
+"transport::Icmpv6TransportChannelIterator" = "a channel is its own iterator and returns bytes"
+"transport::Ipv4TransportChannelIterator" = "a channel is its own iterator and returns bytes"
+"transport::TcpTransportChannelIterator" = "a channel is its own iterator and returns bytes"
+"transport::UdpTransportChannelIterator" = "a channel is its own iterator and returns bytes"
 "udp::ipv4_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
 "udp::ipv6_checksum_adv" = "adds data that is outside of the packet; put it in the payload"
+"transport::Config" = "the ttl argument of open_channel replaces it"
+"transport::TransportChannelType" = "the whole_packets argument of open_channel replaces it"
+"transport::TransportProtocol" = "the version argument of open_channel replaces it"
+"transport::TransportReceiver.buffer" = "an internal buffer; each received packet is a copy"
+"transport::TransportReceiver.channel_type" = "the caller chooses it in open_channel"
+"transport::TransportSender.channel_type" = "the caller chooses it in open_channel"
 "util::checksum" = "a building block; the packet classes compute their checksums"
 "util::ipv4_checksum" = "a building block; the packet classes compute their checksums"
 "util::ipv6_checksum" = "a building block; the packet classes compute their checksums"

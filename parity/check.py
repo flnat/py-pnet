@@ -11,6 +11,7 @@ from typing import Any
 
 import pnet.datalink
 import pnet.packet
+import pnet.transport
 
 HERE = Path(__file__).parent
 INVENTORY = json.loads((HERE / "pnet.json").read_text())
@@ -118,9 +119,16 @@ def gaps(
 def coverage(inventory: dict[str, Any], status: dict[str, Any]) -> str:
     bound = len(status["packets"])
     waiting = sum(pending(status, entry) for entry in inventory["packets"])
+    channels: dict[str, str] = {}
+    for entry in inventory["channels"]:
+        family = entry.partition("::")[0]
+        if pending(status, entry):
+            channels[family] = "pending"
+        channels.setdefault(family, "bound")
     return (
         f"{bound} of {bound + waiting} packet types of pnet {inventory['version']} "
-        f"bound, {waiting} pending"
+        f"bound, {waiting} pending\n"
+        f"Channels: {', '.join(map(' '.join, channels.items()))}"
     )
 
 

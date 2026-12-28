@@ -2,12 +2,14 @@
 
 import errno
 import os
+import select
+import selectors
 import signal
 import socket
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from ipaddress import IPv4Address, IPv6Address, ip_address
 from queue import SimpleQueue
@@ -26,6 +28,11 @@ from pnet.packet import (
     ICMPv6EchoRequest,
     ICMPv6Type,
     IPProtocol,
+    IPv4,
+    IPv4Flags,
+    IPv4Option,
+    IPv4OptionNumber,
+    PacketError,
 )
 
 privileged = pytest.mark.privileged
@@ -77,6 +84,18 @@ def test_an_impossible_ecn_is_a_value_error(ecn: int) -> None:
         transport.open_channel(PROTOCOL, ecn=ecn)
 
 
+def test_ipv6_has_no_whole_packets() -> None:
+    with pytest.raises(ValueError, match="^whole_packets needs IP version 4"):
+        transport.open_channel(PROTOCOL, version=6, whole_packets=True)
+
+
+@pytest.mark.parametrize("option", ["ttl", "ecn"])
+def test_whole_packets_have_their_own_ttl_and_ecn(option: str) -> None:
+    values = {option: 1}
+    with pytest.raises(ValueError, match=f"^{option} has no effect with whole_packets"):
+        transport.open_channel(PROTOCOL, whole_packets=True, **values)
+
+
 def receive_kind(
     channel: transport.TransportChannel, kind: int
 ) -> tuple[bytes, IPv4Address | IPv6Address]:
@@ -124,14 +143,30 @@ def test_delivers_what_was_sent(version: int) -> None:
             assert channel.receive(timeout=TOO_LONG) == (bytes(sent), address)
 
 
+def ends_on_time(wait: Callable[[], None], least: float) -> bool:
+    """Whether `wait` ends less than 0.5 seconds late in one of three runs.
+
+    CI machines can stall, but hardly three times in a row. No run may be early.
+    """
+    for _ in range(3):
+        start = time.monotonic()
+        wait()
+        elapsed = time.monotonic() - start
+        assert elapsed >= least
+        if elapsed < least + 0.5:
+            return True
+    return False
+
+
 @privileged
 def test_a_timeout_leaves_the_channel_open(
     channel: transport.TransportChannel,
 ) -> None:
-    start = time.monotonic()
-    with pytest.raises(TimeoutError):
-        channel.receive(timeout=0.25)
-    assert 0.25 <= time.monotonic() - start < TOO_LONG
+    def wait() -> None:
+        with pytest.raises(TimeoutError):
+            channel.receive(timeout=0.25)
+
+    assert ends_on_time(wait, 0.25)
 
     channel.send(b"late", "127.0.0.1", timeout=TOO_LONG)
     assert channel.receive(timeout=TOO_LONG)[0] == b"late"
@@ -144,13 +179,14 @@ def test_ctrl_c_ends_a_wait_without_a_timeout(
     def interrupt(number: int, frame: FrameType | None) -> None:
         raise KeyboardInterrupt
 
-    previous = signal.signal(signal.SIGALRM, interrupt)
-    try:
-        start = time.monotonic()
+    def wait() -> None:
         with pytest.raises(KeyboardInterrupt):
             signal.setitimer(signal.ITIMER_REAL, 0.05)
             channel.receive()
-        assert time.monotonic() - start < TOO_LONG
+
+    previous = signal.signal(signal.SIGALRM, interrupt)
+    try:
+        assert ends_on_time(wait, 0)
     finally:
         signal.signal(signal.SIGALRM, previous)
 
@@ -256,6 +292,12 @@ def test_a_packet_that_is_too_large_keeps_the_channel_open(version: int) -> None
         assert channel.receive(timeout=TOO_LONG)[0] == b"small"
 
 
+def test_the_ecn_values_are_those_of_the_ip_header() -> None:
+    # RFC 3168, section 5. ECT(0) is the larger one of the two.
+    values = {ecn.name: ecn.value for ecn in transport.ECN}
+    assert values == {"NOT_ECT": 0b00, "ECT1": 0b01, "ECT0": 0b10, "CE": 0b11}
+
+
 class Observer:
     """Reads the TTL and the ECN value of the packets that arrive."""
 
@@ -325,6 +367,161 @@ def test_the_ttl_also_applies_to_multicast(version: int, observer: Observer) -> 
             assert observer.next() == (9, transport.ECN.NOT_ECT)
     finally:
         subprocess.run(["ip", "route", "del", *route], check=True)
+
+
+def whole_packet(length: int, **fields: Any) -> IPv4:
+    """An IPv4 packet of this length, header included."""
+    packet = IPv4(
+        source="127.0.0.1",
+        destination="127.0.0.1",
+        next_level_protocol=PROTOCOL,
+        identification=0x1234,
+        flags=IPv4Flags.DONT_FRAGMENT,
+        ttl=9,
+        ecn=transport.ECN.ECT0,
+        payload=bytes(length - 20),
+    )
+    return packet.replace(checksum=None, **fields)
+
+
+# 257 and 514 have the same bytes in both byte orders.
+@privileged
+@pytest.mark.parametrize("length", [20, 46, 257, 277, 514, 534, 8192])
+def test_a_whole_packet_arrives_as_it_was_sent(length: int) -> None:
+    sent = whole_packet(length)
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        channel.send(sent, "127.0.0.1")
+        data, source = channel.receive(timeout=5)
+    received = IPv4.parse(data)
+    assert received.replace(checksum=None) == sent
+    assert source == ip_address("127.0.0.1")
+
+
+@privileged
+@both_versions
+@pytest.mark.parametrize("length", [8176, 8192, 65_515])
+def test_large_packets_arrive(version: int, length: int) -> None:
+    """65515 bytes and the header are the most that IPv4 allows."""
+    family = socket.AF_INET if version == 4 else socket.AF_INET6
+    with (
+        transport.open_channel(PROTOCOL, version=version) as channel,
+        socket.socket(family, socket.SOCK_RAW, PROTOCOL) as sender,
+    ):
+        # macOS would not send more than 8192 bytes otherwise.
+        sender.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 131_072)
+        sender.sendto(bytes(length), (LOCALHOST[version], 0))
+        assert channel.receive(timeout=5)[0] == bytes(length)
+
+
+@privileged
+def test_a_whole_packet_keeps_its_options() -> None:
+    option = IPv4Option(number=IPv4OptionNumber.NOP)
+    sent = whole_packet(46, options=[option] * 4, header_length=None, total_length=None)
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        channel.send(sent, "127.0.0.1")
+        received = IPv4.parse(channel.receive(timeout=5)[0])
+    assert received.replace(checksum=None) == sent
+
+
+@privileged
+def test_a_whole_packet_without_a_whole_header_is_refused() -> None:
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        with pytest.raises(PacketError, match="needs at least 20 bytes, got 19"):
+            channel.send(bytes(19), "127.0.0.1")
+        for set_option in (channel.set_ttl, channel.set_ecn):
+            with pytest.raises(ValueError, match="has no effect with whole_packets"):
+                set_option(1)
+
+
+@privileged
+def test_linux_corrects_a_total_length_that_macos_refuses() -> None:
+    wrong = whole_packet(46, total_length=60)
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        if sys.platform == "darwin":
+            with pytest.raises(OSError) as error:
+                channel.send(wrong, "127.0.0.1")
+            assert error.value.errno == errno.EINVAL
+            channel.send(whole_packet(46), "127.0.0.1")
+        else:
+            channel.send(wrong, "127.0.0.1")
+        data, _ = channel.receive(timeout=5)
+    assert (len(data), IPv4.parse(data).total_length) == (46, 46)
+
+
+@privileged
+def test_the_system_replaces_the_checksum_and_an_identification_of_0() -> None:
+    right = whole_packet(46)
+    wrong = right.replace(checksum=right.checksum ^ 0xFFFF)
+    # macOS may leave the checksum out on loopback, where nothing can get lost.
+    expected = [right.checksum, 0] if sys.platform == "darwin" else [right.checksum]
+    unnumbered = whole_packet(46, identification=0, flags=0)
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        channel.send(wrong, "127.0.0.1")
+        received = IPv4.parse(channel.receive(timeout=5)[0])
+        assert received.checksum in expected
+        assert received.replace(checksum=None) == right
+
+        numbers = set()
+        for _ in range(3):
+            channel.send(unnumbered, "127.0.0.1")
+            received = IPv4.parse(channel.receive(timeout=5)[0])
+            numbers.add(received.identification)
+            assert received.replace(identification=0, checksum=None) == unnumbered
+    # The system may choose 0 too, but hardly three times in a row.
+    assert numbers != {0}
+
+
+@privileged
+def test_linux_takes_the_route_to_the_destination_and_macos_to_the_header() -> None:
+    # An address for documentation (RFC 5737), which no computer has.
+    elsewhere = "192.0.2.1"
+    sent = whole_packet(46)
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        if sys.platform == "darwin":
+            channel.send(sent, elsewhere)
+        else:
+            # The network of this test knows no way out.
+            with pytest.raises(OSError) as error:
+                channel.send(sent, elsewhere)
+            assert error.value.errno == errno.ENETUNREACH
+            sent = whole_packet(46, destination=elsewhere)
+            channel.send(sent, "127.0.0.1")
+        received = IPv4.parse(channel.receive(timeout=5)[0])
+    assert received.replace(checksum=None) == sent
+
+
+@privileged
+@pytest.mark.skipif(sys.platform != "darwin", reason="Linux keeps the header")
+@pytest.mark.parametrize("version", [4])
+def test_macos_still_changes_the_header(version: int, observer: Observer) -> None:
+    """If this fails, `restore_ipv4_header` may have become useless or wrong."""
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        channel.send(whole_packet(46), "127.0.0.1")
+    data = observer.socket.recv(100)
+    assert (data[2:4], data[6:8]) == (b"\x1a\x00", b"\x00\x40")
+
+
+@privileged
+def test_works_with_select(channel: transport.TransportChannel) -> None:
+    assert select.select([channel], [channel], [], 0) == ([], [channel], [])
+    channel.send(b"hello", "127.0.0.1")
+    assert select.select([channel], [], [], 5) == ([channel], [], [])
+    assert channel.receive(timeout=0)[0] == b"hello"
+
+
+@privileged
+def test_a_selector_can_forget_a_closed_channel() -> None:
+    with selectors.DefaultSelector() as selector:
+        # The second channel usually gets the number of the first one.
+        for _ in range(2):
+            with transport.open_channel(PROTOCOL) as channel:
+                selector.register(channel, selectors.EVENT_READ)
+                channel.send(b"hello", "127.0.0.1")
+                ((key, _),) = selector.select(TOO_LONG)
+                assert key.fileobj is channel
+            assert channel.fileno() == -1
+            selector.unregister(channel)
+            assert len(selector.get_map()) == 0
 
 
 @privileged
