@@ -103,7 +103,9 @@ def test_checks_the_members_of_a_channel_type() -> None:
         api = SimpleNamespace(**(vars(pnet) | modules))
         return sorted(gaps(INVENTORY, status, api, TESTED))
 
-    assert found() == ["transport::Ecn: pnet has no transport.ECN"]
+    assert found(transport=SimpleNamespace()) == [
+        "transport::Ecn: pnet has no transport.ECN"
+    ]
     ecn = SimpleNamespace(NOT_ECT=0, Ect1=1)
     assert found(transport=SimpleNamespace(ECN=ecn)) == [
         "transport::Ecn.Ect0: transport.ECN has no Ect0"
