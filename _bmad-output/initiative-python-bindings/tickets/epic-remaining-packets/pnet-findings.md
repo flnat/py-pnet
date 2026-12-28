@@ -50,6 +50,5 @@ Valid packets work. pnet accepts headers that are too short, and then panics whe
 - `ipv6::Fragment`: the payload is always empty. `get_fragment_offset` keeps a reserved bit, because its mask is 0xFFFC instead of 0xFFF8.
 - `ipv6::Extension` and `ipv6::Routing`: the payload is the data of the header, so the bytes after the header are out of reach.
 - `icmpv6::ndp`: the payload of every message is always empty.
-- `pnet_sys`, which sets the options of a channel: `IP_TOS` is 1 on every Unix system. On macOS, 1 is `IP_OPTIONS`, and `IP_TOS` is 3. For IPv4 on macOS, pnet's `set_ecn` therefore never sets the ECN value. Tried on 2026-12-28 with option 1 on a UDP socket: macOS refuses `Ect0` and `CE` with `EINVAL`, and then pnet closes the socket. It takes `NotEct` and `Ect1` as IP options. py-pnet sets the option itself, with the number from `libc`.
 
-The other findings about channels are in [channels-plan.md](../epic-datalink/channels-plan.md).
+Findings about channels are in [channels-plan.md](../epic-datalink/channels-plan.md).

@@ -1,7 +1,7 @@
 ---
 title: "Developers ping a host over IPv4 and IPv6"
 ticket: 1
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "2942bbe"
