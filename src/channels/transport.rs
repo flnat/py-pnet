@@ -1,0 +1,510 @@
+//! Raw IP channels: packets of one protocol, without an Ethernet frame.
+
+use std::io;
+use std::mem;
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use pnet::packet::Packet;
+use pnet::packet::ip::IpNextHeaderProtocol;
+use pnet::packet::ipv4::Ipv4Packet;
+use pnet::transport::TransportChannelType::Layer4;
+use pnet::transport::TransportProtocol::{Ipv4, Ipv6};
+use pnet::transport::{TransportReceiver, TransportSender, transport_channel};
+use pnet_sys::FileDesc;
+use pyo3::exceptions::PyValueError;
+use pyo3::inspect::PyStaticExpr;
+use pyo3::prelude::*;
+use pyo3::types::{PyBytes, PyTuple};
+
+use super::errors::{ChannelClosedError, os_error};
+use super::wait::Direction;
+use crate::packets::build::{AddressInput, Input, PayloadInput, UInt};
+use crate::support::errors::packet_error;
+
+/// No IP packet is larger.
+const BUFFER_SIZE: usize = 65_536;
+
+/// What macOS keeps of the packets that nobody has received yet. By default it
+/// is 8192 bytes, and macOS drops a larger packet without an error.
+const MACOS_QUEUE_SIZE: libc::c_int = 262_144;
+
+/// Sends and receives the packets of one IP protocol. Open it with
+/// `open_channel`, and use it in a `with` statement to close it at the end.
+///
+/// Iterating over it yields what `receive` returns, until it is closed.
+/// Several threads can share a channel.
+#[pyclass(frozen, module = "pnet.transport")]
+pub struct TransportChannel {
+    sender: Direction<TransportSender>,
+    receiver: Direction<TransportReceiver>,
+    version: u8,
+}
+
+/// Opens a channel for an IP protocol, such as `IPProtocol.ICMP`.
+///
+/// `version` is the IP version, 4 or 6. This usually needs root, and raises
+/// `PermissionError` without it.
+///
+/// macOS never delivers TCP or UDP packets to a channel, and by default it
+/// sends no packet with more than 8192 bytes.
+#[pyfunction(name = "open_transport_channel")]
+#[pyo3(signature = (protocol, *, version: "SupportsIndex" = 4))]
+pub fn open_channel(
+    py: Python<'_>,
+    protocol: UInt<u8, 8>,
+    #[pyo3(from_py_with = ip_version)] version: u8,
+) -> PyResult<TransportChannel> {
+    let protocol = IpNextHeaderProtocol(valid("protocol", protocol)?);
+    let protocol = if version == 4 {
+        Ipv4(protocol)
+    } else {
+        Ipv6(protocol)
+    };
+    let (sender, receiver) = transport_channel(BUFFER_SIZE, Layer4(protocol))
+        .and_then(|(sender, receiver)| {
+            prepare(&receiver.socket)?;
+            Ok((sender, receiver))
+        })
+        .map_err(|error| os_error(py, &error))?;
+    Ok(TransportChannel {
+        sender: Direction::new(sender),
+        receiver: Direction::new(receiver),
+        version,
+    })
+}
+
+#[pymethods]
+impl TransportChannel {
+    /// Sends one packet, given as bytes or as a packet object, to an IP address.
+    ///
+    /// The system adds the IP header. Raises `TimeoutError` if it doesn't take
+    /// the packet within `timeout` seconds.
+    #[pyo3(signature = (data, destination, timeout = None))]
+    fn send(
+        &self,
+        py: Python<'_>,
+        data: PayloadInput,
+        destination: Destination,
+        timeout: Option<f64>,
+    ) -> PyResult<()> {
+        let destination = destination.check(self.version)?;
+        let data = valid("data", data)?;
+        self.sender.wait(py, timeout, |sender, limit| {
+            write(sender, limit, &data, destination)
+        })
+    }
+
+    /// Waits for a packet. Returns its bytes without the IP header, and the
+    /// address that it came from.
+    ///
+    /// Raises `TimeoutError` if none arrives within `timeout` seconds.
+    #[pyo3(signature = (timeout = None))]
+    fn receive<'py>(
+        &self,
+        py: Python<'py>,
+        timeout: Option<f64>,
+    ) -> PyResult<(Bound<'py, PyBytes>, IpAddr)> {
+        receive(py, &self.receiver, timeout)
+    }
+
+    /// Closes the channel. Threads that wait for it get a `ChannelClosedError`,
+    /// and loops over it end. Closing it again does nothing.
+    fn close(&self, py: Python<'_>) {
+        self.sender.close(py);
+        self.receiver.close(py);
+    }
+
+    /// Whether the channel is closed.
+    #[getter]
+    fn closed(&self) -> bool {
+        self.sender.is_closed()
+    }
+
+    fn __enter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    #[pyo3(signature = (*_args: "object"))]
+    fn __exit__(&self, py: Python<'_>, _args: &Bound<'_, PyTuple>) {
+        self.close(py);
+    }
+
+    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    fn __next__<'py>(&self, py: Python<'py>) -> PyResult<Option<(Bound<'py, PyBytes>, IpAddr)>> {
+        match self.receive(py, None) {
+            Err(error) if error.is_instance_of::<ChannelClosedError>(py) => Ok(None),
+            result => result.map(Some),
+        }
+    }
+}
+
+fn ip_version(object: &Bound<'_, PyAny>) -> PyResult<u8> {
+    match object.extract::<UInt<u8, 8>>()?.check() {
+        Ok(Some(version @ (4 | 6))) => Ok(version),
+        _ => Err(PyValueError::new_err("version must be 4 or 6")),
+    }
+}
+
+fn valid<I: Input>(name: &str, input: I) -> PyResult<I::Value> {
+    match input.check() {
+        Ok(Some(value)) => Ok(value),
+        Ok(None) => Err(PyValueError::new_err(format!("{name} is missing"))),
+        Err(problem) => Err(PyValueError::new_err(format!("{name} {problem}"))),
+    }
+}
+
+/// Where a packet goes. pnet has no way to pass on an IPv6 zone, which picks
+/// the interface, so an address with a zone is an error.
+struct Destination {
+    address: AddressInput<IpAddr>,
+    has_zone: bool,
+}
+
+impl<'py> FromPyObject<'_, 'py> for Destination {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = <AddressInput<IpAddr> as FromPyObject<'_, '_>>::INPUT_TYPE;
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self {
+            address: AddressInput::extract(object)?,
+            has_zone: object.str()?.to_cow()?.contains('%'),
+        })
+    }
+}
+
+impl Destination {
+    fn check(self, version: u8) -> PyResult<IpAddr> {
+        if self.has_zone {
+            let message = "destination must not have an IPv6 zone, which pnet does not support";
+            return Err(PyValueError::new_err(message));
+        }
+        let address = valid("destination", self.address)?;
+        if address.is_ipv4() != (version == 4) {
+            return Err(PyValueError::new_err(format!(
+                "destination must be an IPv{version} address like the channel, got {address}"
+            )));
+        }
+        Ok(address)
+    }
+}
+
+/// Bytes that pnet sends as they are.
+struct Raw<'a>(&'a [u8]);
+
+impl Packet for Raw<'_> {
+    fn packet(&self) -> &[u8] {
+        self.0
+    }
+
+    fn payload(&self) -> &[u8] {
+        self.0
+    }
+}
+
+fn write(
+    sender: &mut TransportSender,
+    limit: Duration,
+    data: &[u8],
+    destination: IpAddr,
+) -> io::Result<Option<()>> {
+    if !is_ready(&sender.socket, libc::POLLOUT, limit)? {
+        return Ok(None);
+    }
+    let sent = unless_blocked(sender.send_to(Raw(data), destination))?;
+    Ok(sent.map(drop))
+}
+
+fn receive<'py>(
+    py: Python<'py>,
+    receiver: &Direction<TransportReceiver>,
+    timeout: Option<f64>,
+) -> PyResult<(Bound<'py, PyBytes>, IpAddr)> {
+    let (data, source) = receiver.wait(py, timeout, read)?;
+    let data = data
+        .ok_or_else(|| packet_error(format!("received a malformed IPv4 header from {source}")))?;
+    Ok((PyBytes::new(py, &data), source))
+}
+
+/// The bytes are missing if the IPv4 header of the packet is malformed.
+type Received = (Option<Vec<u8>>, IpAddr);
+
+fn read(receiver: &mut TransportReceiver, limit: Duration) -> io::Result<Option<Received>> {
+    if !is_ready(&receiver.socket, libc::POLLIN, limit)? {
+        return Ok(None);
+    }
+    // SAFETY: The system fills in this plain C struct, for which zeros are valid.
+    let mut source = unsafe { mem::zeroed() };
+    let result = pnet_sys::recv_from(receiver.socket.fd, &mut receiver.buffer, &mut source);
+    let Some(length) = unless_blocked(result)? else {
+        return Ok(None);
+    };
+    let source = pnet_sys::sockaddr_to_addr(&source, mem::size_of_val(&source))?.ip();
+    let packet = &receiver.buffer[..length];
+    let data = match receiver.channel_type {
+        // The system includes the header for IPv4, but not for IPv6.
+        Layer4(Ipv4(_)) => without_ipv4_header(packet),
+        _ => Some(packet),
+    };
+    Ok(Some((data.map(<[u8]>::to_vec), source)))
+}
+
+fn without_ipv4_header(packet: &[u8]) -> Option<&[u8]> {
+    let header = Ipv4Packet::new(packet)?;
+    let length = usize::from(header.get_header_length()) * 4;
+    if header.get_version() != 4 || length < Ipv4Packet::minimum_packet_size() {
+        return None;
+    }
+    packet.get(length..)
+}
+
+/// Waits until the socket is ready for `event`, or until `limit` is over.
+fn is_ready(socket: &FileDesc, event: libc::c_short, limit: Duration) -> io::Result<bool> {
+    let mut socket = libc::pollfd {
+        fd: socket.fd,
+        events: event,
+        revents: 0,
+    };
+    // Rounded up, because the wait would become a busy loop in its last millisecond.
+    let limit = limit.as_nanos().div_ceil(1_000_000);
+    let limit = libc::c_int::try_from(limit).unwrap_or(libc::c_int::MAX);
+    // SAFETY: The pointer is valid for the one entry that the count promises.
+    match unsafe { libc::poll(&mut socket, 1, limit) } {
+        -1 => Err(io::Error::last_os_error()),
+        ready => Ok(ready > 0),
+    }
+}
+
+/// The space or the packet that `is_ready` saw can be gone again.
+fn unless_blocked<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+        result => result.map(Some),
+    }
+}
+
+fn set_option(
+    socket: &FileDesc,
+    level: libc::c_int,
+    option: libc::c_int,
+    value: libc::c_int,
+) -> io::Result<()> {
+    let size = mem::size_of_val(&value) as libc::socklen_t;
+    // SAFETY: The pointer is valid for the size that the call gets.
+    match unsafe { libc::setsockopt(socket.fd, level, option, (&raw const value).cast(), size) } {
+        -1 => Err(io::Error::last_os_error()),
+        _ => Ok(()),
+    }
+}
+
+/// Keeps the socket from blocking, from staying open in child processes, and
+/// from dropping large packets.
+fn prepare(socket: &Arc<FileDesc>) -> io::Result<()> {
+    let set = |command, value: libc::c_int| {
+        // SAFETY: These commands take an integer, and the socket is open.
+        match unsafe { libc::fcntl(socket.fd, command, value) } {
+            -1 => Err(io::Error::last_os_error()),
+            result => Ok(result),
+        }
+    };
+    let status = set(libc::F_GETFL, 0)?;
+    set(libc::F_SETFL, status | libc::O_NONBLOCK)?;
+    set(libc::F_SETFD, libc::FD_CLOEXEC)?;
+    if cfg!(target_os = "macos") {
+        set_option(socket, libc::SOL_SOCKET, libc::SO_RCVBUF, MACOS_QUEUE_SIZE)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::channels::testing::attach;
+    use crate::support::errors::PacketError;
+    use pnet::packet::ip::IpNextHeaderProtocols::Test1;
+    use pnet::transport::TransportProtocol;
+    use pyo3::exceptions::PyTimeoutError;
+    use pyo3::types::PyString;
+    use std::net::UdpSocket;
+    use std::os::fd::IntoRawFd;
+    use std::time::Instant;
+
+    const LOCALHOST: &str = "127.0.0.1";
+
+    /// A receiver on a UDP socket, which needs no root, and a socket that is
+    /// connected to it. What arrives there stands for what a raw socket gives.
+    fn receiver(protocol: TransportProtocol) -> (Direction<TransportReceiver>, UdpSocket) {
+        let ours = UdpSocket::bind((LOCALHOST, 0)).unwrap();
+        let theirs = UdpSocket::bind((LOCALHOST, 0)).unwrap();
+        theirs.connect(ours.local_addr().unwrap()).unwrap();
+        let fd = ours.into_raw_fd();
+        let socket = Arc::new(FileDesc { fd });
+        if cfg!(target_os = "macos") {
+            // The default for raw sockets. UDP sockets have more.
+            set_option(&socket, libc::SOL_SOCKET, libc::SO_RCVBUF, 8192).unwrap();
+        }
+        prepare(&socket).unwrap();
+        let receiver = TransportReceiver {
+            socket,
+            buffer: vec![0; BUFFER_SIZE],
+            channel_type: Layer4(protocol),
+        };
+        (Direction::new(receiver), theirs)
+    }
+
+    fn ipv4_header(words: u8) -> Vec<u8> {
+        let mut header = vec![0; usize::from(words) * 4];
+        header[0] = 0x40 | words;
+        header
+    }
+
+    #[test]
+    fn receives_ipv6_packets_as_they_are() {
+        let (receiver, sender) = receiver(Ipv6(Test1));
+        let source: IpAddr = LOCALHOST.parse().unwrap();
+        for data in [&b"hello"[..], b""] {
+            sender.send(data).unwrap();
+            let received = attach(|py| receiver.wait(py, Some(5.0), read)).unwrap();
+            assert_eq!(received, (Some(data.to_vec()), source));
+        }
+    }
+
+    #[test]
+    fn removes_the_ipv4_header_with_its_options() {
+        let (receiver, sender) = receiver(Ipv4(Test1));
+        for words in [5, 6, 15] {
+            for data in [&b"hello"[..], b""] {
+                sender.send(&[&ipv4_header(words), data].concat()).unwrap();
+                let received = attach(|py| receiver.wait(py, Some(5.0), read)).unwrap();
+                assert_eq!(received.0.as_deref(), Some(data), "{words}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_malformed_ipv4_header_leaves_the_channel_usable() {
+        let (receiver, sender) = receiver(Ipv4(Test1));
+        let mut version_6 = ipv4_header(5);
+        version_6[0] = 0x65;
+        let mut too_short = ipv4_header(5);
+        too_short[0] = 0x44;
+        let mut beyond_the_end = ipv4_header(5);
+        beyond_the_end[0] = 0x46;
+        let malformed = [
+            vec![],
+            ipv4_header(5)[..19].to_vec(),
+            version_6,
+            too_short,
+            beyond_the_end,
+        ];
+        attach(|py| {
+            for packet in malformed {
+                sender.send(&packet).unwrap();
+                let error = receive(py, &receiver, Some(5.0)).unwrap_err();
+                assert!(error.is_instance_of::<PacketError>(py), "{packet:?}");
+                assert_eq!(
+                    error.value(py).to_string(),
+                    "received a malformed IPv4 header from 127.0.0.1"
+                );
+            }
+            sender
+                .send(&[&ipv4_header(5)[..], b"fine"].concat())
+                .unwrap();
+            let (data, _) = receive(py, &receiver, Some(5.0)).unwrap();
+            assert_eq!(data.as_bytes(), b"fine");
+        });
+    }
+
+    #[test]
+    fn receives_a_packet_that_is_larger_than_the_default_queue_of_macos() {
+        let (receiver, sender) = receiver(Ipv6(Test1));
+        // macOS counts the address of the sender too. UDP allows 9216 bytes.
+        for length in [8176, 8177, 8192, 9216] {
+            sender.send(&vec![7; length]).unwrap();
+            let received = attach(|py| receiver.wait(py, Some(5.0), read)).unwrap();
+            assert_eq!(received.0.map(|data| data.len()), Some(length));
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_queue_that_cannot_grow_is_an_error() {
+        // The system refuses the option for a file that is no socket.
+        let fd = std::fs::File::open("/dev/null").unwrap().into_raw_fd();
+        let error = prepare(&Arc::new(FileDesc { fd })).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(libc::ENOTSOCK));
+    }
+
+    #[test]
+    fn waits_for_the_whole_timeout_without_a_busy_loop() {
+        let (receiver, _sender) = receiver(Ipv6(Test1));
+        attach(|py| {
+            for timeout in [0.0, 0.0105, 0.25] {
+                let mut steps = 0;
+                let start = Instant::now();
+                let error = receiver
+                    .wait(py, Some(timeout), |receiver, limit| {
+                        steps += 1;
+                        read(receiver, limit)
+                    })
+                    .unwrap_err();
+                let elapsed = start.elapsed().as_secs_f64();
+                assert!(error.is_instance_of::<PyTimeoutError>(py));
+                assert!((timeout..timeout + 0.5).contains(&elapsed), "{elapsed}");
+                assert!(steps <= 5, "{steps} steps for {timeout} seconds");
+            }
+        });
+    }
+
+    #[test]
+    fn a_destination_needs_the_version_of_the_channel_and_no_zone() {
+        attach(|py| {
+            let check = |address: &Bound<'_, PyAny>, version| {
+                Destination::extract(address.as_borrowed())?.check(version)
+            };
+            let ip_address = py
+                .import("ipaddress")
+                .unwrap()
+                .getattr("ip_address")
+                .unwrap();
+            for (address, version, problem) in [
+                ("192.0.2.1", 4, None),
+                ("2001:db8::1", 6, None),
+                (
+                    "192.0.2.1",
+                    6,
+                    Some("must be an IPv6 address like the channel"),
+                ),
+                (
+                    "2001:db8::1",
+                    4,
+                    Some("must be an IPv4 address like the channel"),
+                ),
+                ("fe80::1%1", 6, Some("must not have an IPv6 zone")),
+            ] {
+                let text = PyString::new(py, address).into_any();
+                for given in [ip_address.call1((address,)).unwrap(), text] {
+                    match (check(&given, version), problem) {
+                        (Ok(found), None) => assert_eq!(found.to_string(), address),
+                        (Err(error), Some(problem)) => {
+                            assert!(error.is_instance_of::<PyValueError>(py));
+                            assert!(error.to_string().contains(problem), "{error}");
+                        }
+                        (result, _) => panic!("{address}, version {version}: {result:?}"),
+                    }
+                }
+            }
+            let name = PyString::new(py, "localhost").into_any();
+            let error = check(&name, 4).unwrap_err();
+            assert_eq!(
+                error.value(py).to_string(),
+                "destination must be an IP address"
+            );
+        });
+    }
+}

@@ -4,7 +4,7 @@ Python bindings for [pnet](https://github.com/libpnet/libpnet), the Rust library
 
 **[Documentation](https://flnat.github.io/py-pnet/)**: guide, recipes, example scripts and API reference.
 
-> **Alpha.** The API can still change. Packets work today; sending and receiving on a network interface is not included yet.
+> **Alpha.** The API can still change. Packets and raw IP channels work today; channels for raw Ethernet frames are not included yet.
 
 ## Install
 
@@ -72,7 +72,9 @@ print(closer.ttl)  # 1
 - **Tunnels and services:** GRE, VXLAN, DHCP and DNS
 - **Capture headers:** Linux cooked captures (SLL and SLL2) and USBPcap
 
-These are all 36 packet types of pnet 0.35. Channels for raw frames and transport protocols are planned.
+These are all 36 packet types of pnet 0.35.
+
+`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host. Channels for raw Ethernet frames are planned.
 
 ## License
 

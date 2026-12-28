@@ -88,5 +88,13 @@ jobs:
         run: |
           test "$(id -u)" -ne 0
           uv run pytest
+      # The tests that need root refuse to run if they find any interface but
+      # loopback, so they get a network of their own.
+      - name: Channel tests as root on Linux
+        if: runner.os == 'Linux'
+        run: sudo unshare --net "$PWD/.venv/bin/python" -B -m pytest -p no:cacheprovider -m privileged tests/channels
+      - name: Channel tests as root on macOS
+        if: runner.os == 'macOS'
+        run: sudo --preserve-env=GITHUB_ACTIONS "$PWD/.venv/bin/python" -B -m pytest -p no:cacheprovider -m privileged tests/channels
       - name: Speed against scapy
         run: uv run python benchmarks/parse_speed.py

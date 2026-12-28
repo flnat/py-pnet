@@ -1,6 +1,6 @@
 # API reference
 
-Import packets, addresses and constants from `pnet.packet`, and network interfaces from `pnet.datalink`.
+Import packets, addresses and constants from `pnet.packet`, network interfaces from `pnet.datalink`, and raw IP channels from `pnet.transport`.
 
 Every packet class works the same way:
 
@@ -115,6 +115,14 @@ Every packet class works the same way:
 ::: pnet.datalink.interfaces
 
 ::: pnet.datalink.NetworkInterface
+
+## Raw IP channels
+
+::: pnet.transport.open_channel
+
+::: pnet.transport.TransportChannel
+
+::: pnet.transport.ChannelClosedError
 
 ## Constants
 

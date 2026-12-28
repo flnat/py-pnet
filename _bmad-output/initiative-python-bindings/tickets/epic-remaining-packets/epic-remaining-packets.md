@@ -9,6 +9,7 @@ sources: [_bmad-output/initiative-python-bindings/initiative-python-bindings.md,
 companions: [_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md]
 after: []
 refined: true
+status: done
 risk: medium
 ---
 
@@ -78,6 +79,7 @@ A developer parses and builds the other 21 packet types.
 
 ## Notes
 
+- Result: 2026-12-27 — Done. 36 of 36 packet types are bound, with tests for each. What was learned is in [the retrospective](epic-remaining-packets-retrospective.md).
 - Finding: 2026-12-27 — Valid packets from scapy went through pnet 0.35.0 alone. These fail:
   - DNS: pnet reads all four sections with the question count. An answer with 1 question and 3 records comes back as 1 answer, 1 authority and 1 additional record, without an error. Uncompressed record names, operation codes above 3 and response codes above 5 make it panic.
   - Neighbour discovery: an option of 256 bytes or more, such as in a redirect, breaks into several wrong options.

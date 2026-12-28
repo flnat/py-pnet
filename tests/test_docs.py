@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from pnet import datalink, packet
+from pnet import datalink, packet, transport
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
@@ -34,7 +34,7 @@ def test_code_on_page_prints_what_it_says(
 
 def test_reference_lists_every_public_name() -> None:
     page = (ROOT / "docs/reference.md").read_text()
-    for module in (packet, datalink):
+    for module in (packet, datalink, transport):
         listed = re.findall(rf"^::: {module.__name__}\.(\w+)$", page, re.MULTILINE)
         assert sorted(listed) == sorted(module.__all__)
 
