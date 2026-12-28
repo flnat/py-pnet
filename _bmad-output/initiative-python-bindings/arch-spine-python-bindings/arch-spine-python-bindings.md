@@ -241,7 +241,7 @@ benchmarks/           scapy comparison
 |---|---|---|
 | Lint, types, stub diff | Every change | INV-6 |
 | Packet and round-trip tests | Linux on every change, macOS after each merge to `main`, as a normal user | INV-7 |
-| Property tests with random bytes, for every packet type | Every change | INV-1 |
+| Property tests with random bytes and random `replace` calls, for every packet type | Every change | INV-1 |
 | Parity test | Every change | OKR-1 |
 | Wait loop, with an embedded Python and a real socket | Linux on every change, macOS after each merge to `main`, as a normal user | INV-2, INV-3 |
 | Privileged channel tests, under `sudo` | Linux on every change, in a network of its own. macOS after each merge to `main` and on pull requests that change channel code, never as a required check. | INV-2 to INV-5 |
