@@ -40,6 +40,7 @@ A developer sends and receives IPv4 packets with their header, and gets the same
 | E03-REQ-12 | The header as macOS delivers it, for lengths that look the same in both byte orders | The original bytes; an intact header stays as it is | Rust test |
 | E03-REQ-12 | A socket without the correction on macOS | It still shows the changed header, so the correction is needed | Automated test as root |
 | INV-1 | A packet to send with fewer than 20 bytes, a cut-off packet that arrives | `PacketError`; the channel stays usable | Automated test as root, Rust test |
+| E03-REQ-11 | A packet to send whose total length is larger than the packet | Linux corrects it. macOS refuses it with `EINVAL`, and the channel stays usable. | Automated test as root |
 | E03-REQ-13 | `whole_packets=True` with IP version 6 | `ValueError` | Automated test |
 | E03-REQ-14 | The inventory of pnet | Every transport entry is bound or excluded with a reason; the report says "transport bound" | Parity test |
 | Channel plan | `select` with a channel, before and after a packet arrives | Not ready, then ready | Automated test as root |

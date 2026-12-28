@@ -410,6 +410,21 @@ def test_a_whole_packet_without_a_whole_header_is_refused() -> None:
 
 
 @privileged
+def test_linux_corrects_a_total_length_that_macos_refuses() -> None:
+    wrong = whole_packet(46, total_length=60)
+    with transport.open_channel(PROTOCOL, whole_packets=True) as channel:
+        if sys.platform == "darwin":
+            with pytest.raises(OSError) as error:
+                channel.send(wrong, "127.0.0.1")
+            assert error.value.errno == errno.EINVAL
+            channel.send(whole_packet(46), "127.0.0.1")
+        else:
+            channel.send(wrong, "127.0.0.1")
+        data, _ = channel.receive(timeout=5)
+    assert (len(data), IPv4.parse(data).total_length) == (46, 46)
+
+
+@privileged
 @pytest.mark.skipif(sys.platform != "darwin", reason="Linux keeps the header")
 @pytest.mark.parametrize("version", [4])
 def test_macos_still_changes_the_header(version: int, observer: Observer) -> None:
