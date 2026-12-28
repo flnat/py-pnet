@@ -46,7 +46,7 @@ $ python ping.py 1.1.1.1
 
 ## Trace the route to a host
 
-Shows the routers on the way, through [raw IP channels](channels.md). It needs root. Routers that don't answer are normal.
+Shows the routers on the way, through [raw IP channels](channels.md). It needs root. Routers that don't answer are normal. If a router can't pass the packets on, its line ends with "unreachable" and the [ICMP code](reference.md#pnet.packet.ICMPDestinationUnreachableCode), and the script stops.
 
 ```console
 $ sudo python traceroute.py 10.0.2.2

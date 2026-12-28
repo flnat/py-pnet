@@ -414,6 +414,28 @@ def test_large_packets_arrive(version: int, length: int) -> None:
 
 
 @privileged
+@pytest.mark.skipif(sys.platform != "linux", reason="needs a network of its own")
+def test_linux_splits_no_whole_packet(channel: transport.TransportChannel) -> None:
+    def set_mtu(size: int) -> None:
+        command = ["ip", "link", "set", "lo", "mtu", str(size)]
+        subprocess.run(command, check=True)
+
+    set_mtu(1500)
+    try:
+        with transport.open_channel(PROTOCOL, whole_packets=True) as whole:
+            with pytest.raises(OSError) as error:
+                whole.send(whole_packet(1501, flags=0), "127.0.0.1")
+            assert error.value.errno == errno.EMSGSIZE
+            whole.send(whole_packet(1500), "127.0.0.1")
+            assert channel.receive(timeout=5)[0] == bytes(1480)
+        # Without its own header, a larger packet arrives in one piece again.
+        channel.send(bytes(1481), "127.0.0.1")
+        assert channel.receive(timeout=5)[0] == bytes(1481)
+    finally:
+        set_mtu(65_536)
+
+
+@privileged
 def test_a_whole_packet_keeps_its_options() -> None:
     option = IPv4Option(number=IPv4OptionNumber.NOP)
     sent = whole_packet(46, options=[option] * 4, header_length=None, total_length=None)

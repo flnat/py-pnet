@@ -7,23 +7,33 @@ You usually need root. On Linux, the capability `CAP_NET_RAW` is enough. Without
 ## Ping a host
 
 ```python
+import time
+
 from pnet import transport
 from pnet.packet import ICMPEchoReply, ICMPEchoRequest, ICMPType, IPProtocol
+
+
+def receive_kind(channel, kind, timeout=2.0):
+    """Wait for an ICMP message of this type, and skip all others."""
+    deadline = time.monotonic() + timeout
+    while (left := deadline - time.monotonic()) > 0:
+        data, source = channel.receive(left)
+        if data and data[0] == kind:
+            return data, source
+    raise TimeoutError
+
 
 request = ICMPEchoRequest(identifier=7, sequence_number=1, payload=b"hello")
 
 with transport.open_channel(IPProtocol.ICMP) as channel:
     channel.send(request, "127.0.0.1")
-    while True:
-        data, source = channel.receive(timeout=2.0)
-        if data[0] == ICMPType.ECHO_REPLY:
-            break
+    data, source = receive_kind(channel, ICMPType.ECHO_REPLY)
 
 reply = ICMPEchoReply.parse(data)
 print(source, reply.identifier, reply.payload)  # 127.0.0.1 7 b'hello'
 ```
 
-The loop is there because a channel gets **every** packet of its protocol that reaches the computer, also those for other programs. When you ping your own computer on Linux, that includes your own request. A real program should also compare the identifier.
+The loop is there because a channel gets **every** packet of its protocol that reaches the computer, also those for other programs. When you ping your own computer on Linux, that includes your own request. The deadline is there because each call of `receive` has its own timeout, so other packets would extend the wait. A real program should also compare the identifier.
 
 For IPv6, use `ICMPv6EchoRequest`. The system fills in the checksum of ICMPv6:
 
@@ -32,10 +42,7 @@ from pnet.packet import ICMPv6EchoReply, ICMPv6EchoRequest, ICMPv6Type
 
 with transport.open_channel(IPProtocol.ICMPV6, version=6) as channel:
     channel.send(ICMPv6EchoRequest(identifier=7), "::1")
-    while True:
-        data, source = channel.receive(timeout=2.0)
-        if data[0] == ICMPv6Type.ECHO_REPLY:
-            break
+    data, source = receive_kind(channel, ICMPv6Type.ECHO_REPLY)
 
 print(source, ICMPv6EchoReply.parse(data).identifier)  # ::1 7
 ```
@@ -84,7 +91,13 @@ print(received.ttl, received.flags, received.payload)  # 3 2 b'hello'
 
 The TTL and the ECN value come from the packet here, so `ttl`, `ecn`, `set_ttl` and `set_ecn` raise a `ValueError`. There is no such channel for IPv6.
 
-The total length should be right, which it is unless you pass one yourself. Linux corrects a wrong one. macOS raises an `OSError` if it is larger than the packet.
+The rest of the header goes out as you set it, with these exceptions:
+
+- **Destination:** pass the address in the header to `send` too. If they differ, the header stays as it is. Linux then takes the route to the address that `send` gets, and macOS the one to the address in the header.
+- **Checksum:** the system computes it again, so you can't send a wrong one.
+- **Identification:** the system can replace a 0 with a number of its own.
+- **Total length:** it is right unless you pass one yourself. Linux corrects a wrong one. macOS raises an `OSError` if it is larger than the packet.
+- **Large packets:** Linux doesn't split a whole packet. One that is larger than the MTU of the network interface, often 1500 bytes, raises an `OSError`.
 
 ## Limits
 

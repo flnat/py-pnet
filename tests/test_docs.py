@@ -1,14 +1,24 @@
 """Run the code in the README and the docs, so that it can't go out of date."""
 
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from pnet import datalink, packet, transport
+from pnet.packet import (
+    UDP,
+    ICMPDestinationUnreachable,
+    ICMPEchoRequest,
+    ICMPTimeExceeded,
+    IPProtocol,
+    IPv4,
+)
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
@@ -82,3 +92,43 @@ def test_ping_script_gets_answers() -> None:
     if "PermissionError" in result.stderr:
         pytest.skip("this system does not allow ping sockets")
     assert result.stdout.count("127.0.0.1 answered") == 3, result.stderr
+
+
+def probe(port: int, protocol: int = IPProtocol.UDP) -> IPv4:
+    udp = UDP(source=50000, destination=port)
+    return IPv4(
+        source="192.0.2.1",
+        destination="192.0.2.9",
+        next_level_protocol=protocol,
+        payload=udp,
+    )
+
+
+def test_traceroute_skips_packets_that_are_malformed_or_for_other_programs() -> None:
+    answer = runpy.run_path(str(EXAMPLES / "traceroute.py"))["answer"]
+    others = [
+        b"",
+        b"\x03",
+        b"\x0b" + bytes(6),
+        bytes(ICMPEchoRequest(identifier=7)),
+        bytes(ICMPTimeExceeded(payload=bytes(probe(7))[:19])),
+        bytes(ICMPTimeExceeded(payload=bytes(probe(7))[:27])),
+        bytes(ICMPTimeExceeded(payload=probe(8))),
+        bytes(ICMPDestinationUnreachable(payload=probe(7, IPProtocol.TCP))),
+    ]
+    for ours, code in [
+        (bytes(ICMPTimeExceeded(payload=probe(7))), None),
+        (bytes(ICMPDestinationUnreachable(icmp_code=1, payload=probe(7))), 1),
+        (bytes(ICMPDestinationUnreachable(icmp_code=3, payload=probe(7))), 3),
+    ]:
+        arriving = [(data, "192.0.2.5") for data in (*others, ours)]
+        icmp = SimpleNamespace(receive=lambda _, arriving=arriving: arriving.pop(0))
+        assert answer(icmp, 7, timeout=5) == ("192.0.2.5", code)
+        assert not arriving
+
+
+def test_traceroute_stops_waiting_while_other_packets_arrive() -> None:
+    answer = runpy.run_path(str(EXAMPLES / "traceroute.py"))["answer"]
+    icmp = SimpleNamespace(receive=lambda _: (b"", "192.0.2.5"))
+    with pytest.raises(TimeoutError):
+        answer(icmp, 7, timeout=0.1)

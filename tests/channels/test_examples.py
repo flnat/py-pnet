@@ -29,7 +29,10 @@ def ip(*arguments: str) -> None:
 
 @pytest.fixture
 def router() -> Iterator[None]:
-    """Connects this network to the host 10.0.2.2, with a router in between."""
+    """Connects this network to the host 10.0.2.2, with a router in between.
+
+    The router knows no way to the network 10.0.3.0/24.
+    """
     try:
         for name in ("router", "host"):
             ip("netns", "add", name)
@@ -44,7 +47,9 @@ def router() -> Iterator[None]:
             for side, address in ((here, left), (["-n", there], right)):
                 ip(*side, "address", "add", address, "dev", cable)
                 ip(*side, "link", "set", cable, "up")
-        ip("route", "add", "10.0.2.0/24", "via", "10.0.1.1")
+        for network in ("10.0.2.0/24", "10.0.3.0/24"):
+            ip("route", "add", network, "via", "10.0.1.1")
+        ip("-n", "router", "route", "add", "unreachable", "10.0.3.0/24")
         ip("-n", "host", "route", "add", "default", "via", "10.0.2.1")
         forward = ["sysctl", "-q", "-w", "net.ipv4.ip_forward=1"]
         ip("netns", "exec", "router", *forward)
@@ -62,3 +67,10 @@ def test_traceroute_shows_the_router_and_the_host_as_in_the_docs() -> None:
     assert shown
     result = run("traceroute.py", shown[1])
     assert result.stdout == shown[2], result.stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs networks of its own")
+@pytest.mark.usefixtures("router")
+def test_traceroute_marks_a_router_that_knows_no_way_to_the_host() -> None:
+    result = run("traceroute.py", "10.0.3.3")
+    assert result.stdout == " 1 10.0.1.1 unreachable, code 1\n", result.stderr
