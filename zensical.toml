@@ -8,6 +8,7 @@ edit_uri = "edit/main/docs/"
 nav = [
   { "Start" = "index.md" },
   { "Guide" = "guide.md" },
+  { "Raw IP channels" = "channels.md" },
   { "Recipes" = "recipes.md" },
   { "Example scripts" = "examples.md" },
   { "API reference" = "reference.md" },

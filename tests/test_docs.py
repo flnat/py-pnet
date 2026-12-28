@@ -1,17 +1,29 @@
 """Run the code in the README and the docs, so that it can't go out of date."""
 
 import re
+import runpy
 import subprocess
 import sys
+from ipaddress import IPv4Address
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from pnet import datalink, packet, transport
+from pnet.packet import (
+    UDP,
+    ICMPDestinationUnreachable,
+    ICMPEchoRequest,
+    ICMPTimeExceeded,
+    IPProtocol,
+    IPv4,
+)
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
+# tests/channels/test_examples.py runs docs/channels.md, which needs root.
 PAGES = ["README.md", "docs/index.md", "docs/guide.md", "docs/recipes.md"]
 
 
@@ -19,6 +31,10 @@ PAGES = ["README.md", "docs/index.md", "docs/guide.md", "docs/recipes.md"]
 def test_code_on_page_prints_what_it_says(
     page: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    check_page(page, capsys)
+
+
+def check_page(page: str, capsys: pytest.CaptureFixture[str]) -> None:
     """Every `print` has its output in a comment on the same line."""
     blocks = re.findall(r"```python\n(.*?)```", (ROOT / page).read_text(), re.DOTALL)
     code = "\n".join(blocks)
@@ -77,3 +93,52 @@ def test_ping_script_gets_answers() -> None:
     if "PermissionError" in result.stderr:
         pytest.skip("this system does not allow ping sockets")
     assert result.stdout.count("127.0.0.1 answered") == 3, result.stderr
+
+
+HOST = IPv4Address("192.0.2.9")
+
+
+def probe(
+    host: IPv4Address = HOST,
+    source: int = 50000,
+    destination: int = 7,
+    protocol: int = IPProtocol.UDP,
+) -> IPv4:
+    return IPv4(
+        source="192.0.2.1",
+        destination=host,
+        next_level_protocol=protocol,
+        payload=UDP(source=source, destination=destination),
+    )
+
+
+def test_traceroute_skips_packets_that_are_malformed_or_for_other_programs() -> None:
+    answer = runpy.run_path(str(EXAMPLES / "traceroute.py"))["answer"]
+    others = [
+        b"",
+        b"\x03",
+        b"\x0b" + bytes(6),
+        bytes(ICMPEchoRequest(identifier=7)),
+        bytes(ICMPTimeExceeded(payload=bytes(probe())[:19])),
+        bytes(ICMPTimeExceeded(payload=bytes(probe())[:27])),
+        bytes(ICMPTimeExceeded(payload=probe(host=HOST + 1))),
+        bytes(ICMPTimeExceeded(payload=probe(source=50001))),
+        bytes(ICMPTimeExceeded(payload=probe(destination=8))),
+        bytes(ICMPDestinationUnreachable(payload=probe(protocol=IPProtocol.TCP))),
+    ]
+    for ours, code in [
+        (bytes(ICMPTimeExceeded(payload=probe())), None),
+        (bytes(ICMPDestinationUnreachable(icmp_code=1, payload=probe())), 1),
+        (bytes(ICMPDestinationUnreachable(icmp_code=3, payload=probe())), 3),
+    ]:
+        arriving = [(data, "192.0.2.5") for data in (*others, ours)]
+        icmp = SimpleNamespace(receive=lambda _, arriving=arriving: arriving.pop(0))
+        assert answer(icmp, (HOST, 50000, 7), timeout=5) == ("192.0.2.5", code)
+        assert not arriving
+
+
+def test_traceroute_stops_waiting_while_other_packets_arrive() -> None:
+    answer = runpy.run_path(str(EXAMPLES / "traceroute.py"))["answer"]
+    icmp = SimpleNamespace(receive=lambda _: (b"", "192.0.2.5"))
+    with pytest.raises(TimeoutError):
+        answer(icmp, (HOST, 50000, 7), timeout=0.1)
