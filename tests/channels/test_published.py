@@ -22,9 +22,11 @@ from pathlib import Path
 import pnet._core
 
 version = importlib.metadata.version("py-pnet")
-library = Path(pnet._core.__file__)
-print(version, library.is_relative_to("{FOLDER}"), library.name)
+library = Path(pnet._core.__file__).resolve()
+# On macOS, /tmp is a link to /private/tmp.
+print(version, library.is_relative_to(Path("{FOLDER}").resolve()))
 print("Python", platform.python_version(), "on", sys.platform, file=sys.stderr)
+print(sys.prefix, pnet._core.__file__, library, file=sys.stderr)
 """
 
 
@@ -61,5 +63,5 @@ def test_an_example_runs_with_the_release(
     )
     with capsys.disabled():
         print(f"\npublished: {result.returncode} {result.stdout!r} {result.stderr!r}")
-    assert result.stdout == f"{VERSION} True _core.abi3.so\n{expected}\n"
+    assert result.stdout == f"{VERSION} True\n{expected}\n"
     assert result.returncode == 0
