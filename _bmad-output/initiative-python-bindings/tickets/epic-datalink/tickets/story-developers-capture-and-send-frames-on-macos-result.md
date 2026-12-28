@@ -1,7 +1,7 @@
 ---
 title: "Developers capture and send frames on macOS"
 ticket: 4
-status: built
+status: done
 interactive: false
 review: "independent"
 baseline_revision: "583d9a3"

@@ -1,7 +1,7 @@
 ---
 title: "Developers list network interfaces"
 ticket: 2
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "d8ffee2"

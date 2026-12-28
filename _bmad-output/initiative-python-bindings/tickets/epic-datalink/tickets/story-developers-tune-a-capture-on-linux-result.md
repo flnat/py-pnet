@@ -1,7 +1,7 @@
 ---
 title: "Developers tune a capture on Linux"
 ticket: 5
-status: built
+status: done
 interactive: false
 review: "independent"
 baseline_revision: "c12a00e"
@@ -11,7 +11,7 @@ baseline_revision: "c12a00e"
 
 ## Verification & AC Proof
 
-The tests that need root ran on GitHub's Linux machines with Python 3.12 and 3.15 on 2026-12-28, in a network of their own, at commit 386f398: 33 tests of `test_datalink.py` passed. The two rows marked with "later" have tests that came after the review. On macOS, 29 tests of `test_datalink.py` passed as root at commit 851183d, in attempt 2 of run 52312357987, among them all 8 tunnel tests. Pull request #34 was merged as d438375.
+The tests that need root ran on GitHub's Linux machines with Python 3.12 and 3.15 on 2026-12-28, in a network of their own, at commit 386f398: 33 tests of `test_datalink.py` passed. The two rows marked with "later" have tests that came after the review. They passed at commit 851183d, with 36 tests of `test_datalink.py`. On macOS, 29 tests of `test_datalink.py` passed as root at commit 851183d, in attempt 2 of run 52312357987, among them all 8 tunnel tests. Pull request #34 was merged as d438375.
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|

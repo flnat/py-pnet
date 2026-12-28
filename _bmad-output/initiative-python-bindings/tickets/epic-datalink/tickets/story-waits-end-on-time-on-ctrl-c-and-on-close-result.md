@@ -1,7 +1,7 @@
 ---
 title: "Waits end on time, on Ctrl-C and on close"
 ticket: 1
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "d2acd5c"

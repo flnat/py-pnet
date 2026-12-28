@@ -87,7 +87,7 @@ S2 and S3 can swap places. Both change the same file, so they run one after anot
 
 ## Notes
 
-- Result: 2026-12-28 — Done, with #24, #26, #27 and #28. Raw IP channels work on Linux and macOS, and the parity test reports the transport family as bound. Not verified: traffic over a real network, and a channel from the release wheels. The result files name smaller gaps.
+- Result: 2026-12-28 — Done, with #24, #26, #27 and #28. Raw IP channels work on Linux and macOS, and the parity test reports the transport family as bound. The IPv4 ping from the guide also works with the package `0.2.0a4` from PyPI, on Linux (run 52384847188) and on macOS (run 52384847253, attempt 3). Not verified: traffic over a real network. The result files name smaller gaps.
 - Finding: 2026-12-28 — macOS treats whole packets and incoming pings differently from Linux. It takes the route to the address in the header instead of the one that `send` gets, and never delivers IPv4 echo requests. Root tests confirm both, and the guide says so.
 - Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](../epic-datalink/channels-plan.md), which holds the Python API, the test plan and the findings in pnet. The architecture spine describes the wait loop that this epic uses.
 - Finding: 2026-12-27 — The double close is real in pnet's source, and a TTL of 0 triggers it on Linux. py-pnet sets both options itself (finding 9 in the plan).
