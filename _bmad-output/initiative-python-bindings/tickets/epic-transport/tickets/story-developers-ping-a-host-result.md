@@ -23,6 +23,7 @@ Tests ran on 2026-12-28 in a debug build. As a normal user: on macOS arm64 with 
 | E03-REQ-05 | `Destination` | `a_destination_needs_the_version_of_the_channel_and_no_zone`, `test_a_wrong_destination_is_a_value_error` | Pass |
 | E03-REQ-06, INV-2, INV-3 | `read`, `write`, the wait loop | `test_a_timeout_leaves_the_channel_open`, `test_ctrl_c_ends_a_wait_without_a_timeout`, `test_closing_ends_the_loop_and_the_wait_of_other_threads`, `waits_for_the_whole_timeout_without_a_busy_loop` | Pass |
 | E03-REQ-07, INV-1 | `without_ipv4_header`, which S3 turned into `ipv4_header_length` | `a_malformed_ipv4_header_leaves_the_channel_usable` | Pass |
+| INV-4 | `receive` in `src/channels/transport.rs` | None | By design: `receive` returns Python `bytes`, which are a copy. |
 | INV-6 | `src/pnet/_core.pyi` | `mypy --strict`, stub regenerated on Linux in CI | Pass |
 
 ## Rulings

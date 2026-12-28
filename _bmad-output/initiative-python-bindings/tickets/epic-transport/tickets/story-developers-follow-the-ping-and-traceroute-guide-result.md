@@ -21,7 +21,7 @@ The results are from df7f5ef, the last commit of the pull request. All root test
 | E03-REQ-15, traceroute | `examples/traceroute.py` | `test_traceroute_reaches_this_computer_at_once` | Pass as root on Linux and macOS |
 | E03-REQ-15, traceroute | `examples/traceroute.py`, `docs/examples.md` | `test_traceroute_shows_the_router_and_the_host_as_in_the_docs` | Pass as root on Linux. Skipped on macOS, which has no networks of its own for a test. |
 | E03-REQ-15, a router without a way | `examples/traceroute.py` | `test_traceroute_marks_a_router_that_knows_no_way_to_the_host` | Pass as root on Linux. Skipped on macOS. |
-| E03-REQ-15, other packets | `read_error`, `answer` in `examples/traceroute.py` | `test_traceroute_skips_packets_that_are_malformed_or_for_other_programs`, `test_traceroute_stops_waiting_while_other_packets_arrive` | Pass as a normal user on Linux and macOS |
+| E03-REQ-15, other packets | `read_error`, `answer` in `examples/traceroute.py` | `test_traceroute_skips_packets_that_are_malformed_or_for_other_programs`, `test_traceroute_stops_waiting_while_other_packets_arrive` | Pass as a normal user, on GitHub's Linux machines and on macOS on the maintainer's computer |
 | E03-REQ-15, MTU | `docs/channels.md`, section "Send your own IPv4 header" | `test_linux_splits_no_whole_packet` | Pass as root on Linux. Skipped on macOS. |
 | E03-REQ-15, echo requests | `docs/channels.md`, section Limits | `test_only_linux_delivers_echo_requests` | Pass as root. Linux delivers the request and the reply, macOS only the reply. |
 | E03-REQ-15, TCP and UDP | `docs/channels.md`, section Limits | `test_only_linux_delivers_tcp_and_udp` | Pass as root. Linux delivers both, macOS neither. |
