@@ -26,7 +26,8 @@ jobs:
           path: site
 
   # A job of its own, because GitHub sometimes finds the upload only after some seconds.
-  # If it fails, choose "Re-run failed jobs". "Re-run all jobs" uploads the site a
+  # If it fails, choose "Re-run failed jobs" within a day, or start the workflow by
+  # hand. GitHub keeps the upload for one day. "Re-run all jobs" uploads the site a
   # second time, and the deployment stops if a run has two uploads.
   deploy:
     needs: build

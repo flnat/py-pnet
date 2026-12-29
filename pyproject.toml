@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 dependencies = []
 keywords = ["network", "packet", "pnet", "libpnet", "ethernet", "tcp", "icmp"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
@@ -26,6 +26,7 @@ classifiers = [
 Documentation = "https://flnat.github.io/py-pnet/"
 Repository = "https://github.com/flnat/py-pnet"
 Issues = "https://github.com/flnat/py-pnet/issues"
+Changelog = "https://github.com/flnat/py-pnet/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [

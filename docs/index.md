@@ -2,9 +2,11 @@
 
 Parse, build and edit network packets from typed Python, without root. py-pnet wraps [pnet](https://github.com/libpnet/libpnet), the Rust library for low-level networking.
 
-!!! note "Beta"
+[Versions and support](versions.md) says what stays the same until 2.0, and which versions of Python and which systems are supported.
 
-    The features for 1.0 are complete, and the API should stay as it is. [Versions and support](versions.md) says what 1.0 promises. Channels for [raw IP packets](channels.md) and [Ethernet frames](recipes.md#capture-and-send-frames) need [root, or less than that on Linux](channels.md#root-and-permissions). Without it, you can use py-pnet with Python's own sockets, as the [ping script](examples.md#ping-a-host) does.
+!!! note "Only channels need root"
+
+    Channels for [raw IP packets](channels.md) and [Ethernet frames](recipes.md#capture-and-send-frames) need [root, or less than that on Linux](channels.md#root-and-permissions). Without it, you can use py-pnet with Python's own sockets, as the [ping script](examples.md#ping-a-host) does.
 
 ## Install
 

@@ -4,7 +4,7 @@ Python bindings for [pnet](https://github.com/libpnet/libpnet), the Rust library
 
 **[Documentation](https://flnat.github.io/py-pnet/)**: guide, recipes, example scripts and API reference.
 
-> **Beta.** The features for 1.0 are complete, and the API should stay as it is. [Versions and support](https://flnat.github.io/py-pnet/versions/) says what 1.0 promises.
+[Versions and support](https://flnat.github.io/py-pnet/versions/) says what stays the same until 2.0, and which versions of Python and which systems are supported.
 
 ## Install
 
