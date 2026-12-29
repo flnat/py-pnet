@@ -62,6 +62,15 @@ impl Build for NDPOption {
         NdpOptionPacket::new(data).map(|p| usize::from(p.get_length()) * UNIT)
     }
 
+    fn accepts_extension(_size: usize) -> bool {
+        true
+    }
+
+    /// Nothing follows the data.
+    fn has_possible_parts(draft: &Draft<Self::Header>) -> bool {
+        draft.parts.is_empty() && draft.payload_len() == 0
+    }
+
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         if draft.computes("length") {
             draft.pad_extension(UNIT);

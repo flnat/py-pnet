@@ -18,7 +18,7 @@ Python bindings for the Rust library pnet 0.35, built with PyO3 and maturin. The
 ## Where things are
 
 - Opening a pull request, choosing its title or releasing: `CONTRIBUTING.md`.
-- Changing the public API, errors, waiting, the packet macro or the parity check: read the matching decision (AD-1 to AD-13) in `_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md` first.
+- Changing the public API, errors, waiting, the packet macro or the parity check: read the matching decision (AD-1 to AD-16) in `_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md` first.
 - Working on a story: `tickets/<epic>/tickets/` in the initiative folder. A finished story gets a `-result.md` next to it.
 - Working around a mistake in pnet: `pnet-findings.md` in `epic-remaining-packets` for packets, `channels-plan.md` in `epic-datalink` for channels.
 - Binding something from pnet or leaving it out: `parity/status.toml`. The parity check fails for anything that isn't listed there.

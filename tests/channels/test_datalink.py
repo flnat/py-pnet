@@ -1,9 +1,11 @@
 """Channels on virtual interfaces, which exist only in the network of the tests."""
 
+import copy
 import errno
 import fcntl
 import json
 import os
+import pickle
 import re
 import resource
 import select
@@ -326,9 +328,16 @@ def test_a_fanout_keeps_its_values() -> None:
         with pytest.raises(ValueError, match="group_id must be between 0 and 65535"):
             Fanout(group_id, FanoutType.HASH)
     # 6 and 7 need a filter program, which pnet cannot attach.
-    for type in (-1, 6, 7):
-        with pytest.raises(ValueError, match="type must be a FanoutType"):
+    for type in (-1, FanoutType(6), 7):
+        with pytest.raises(ValueError, match="type must be a FanoutType with a name"):
             Fanout(1, type)
+
+
+def test_a_fanout_can_be_copied() -> None:
+    fanout = Fanout(65_535, FanoutType.QM, defrag=True)
+    assert copy.copy(fanout) is copy.deepcopy(fanout) is fanout
+    for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+        assert pickle.loads(pickle.dumps(fanout, protocol)) == fanout
 
 
 @linux_only

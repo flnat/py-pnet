@@ -60,6 +60,10 @@ impl Build for IPv6Extension {
         ExtensionPacket::new(data).map_or(0, |p| size(p.get_hdr_ext_len()) - Self::header_size())
     }
 
+    fn accepts_extension(_size: usize) -> bool {
+        true
+    }
+
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         if draft.computes("hdr_ext_len") {
             draft.pad_extension(UNIT);
@@ -105,6 +109,10 @@ impl Build for IPv6Routing {
 
     fn extension_size(data: &[u8]) -> usize {
         RoutingPacket::new(data).map_or(0, |p| size(p.get_hdr_ext_len()) - Self::header_size())
+    }
+
+    fn accepts_extension(_size: usize) -> bool {
+        true
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {

@@ -9,6 +9,7 @@ Every packet class works the same way:
 - `replace(...)` returns a copy with some fields changed. It takes the same arguments as building. Lengths and checksums that you passed or parsed stay as they are, unless you pass `None` to compute them again. For the checksum of `TCP`, `UDP` and the ICMPv6 classes, call `with_checksum` instead: `None` raises a `PacketError` unless the packet came from `with_checksum`.
 - `bytes(packet)` and `len(packet)` give its bytes and their number.
 - Packets of the same class with the same bytes are equal. They work in sets and as dictionary keys.
+- `copy` and `pickle` [work for every packet](guide.md#copy-and-send-to-other-processes).
 
 ## Field names
 
@@ -161,6 +162,10 @@ The fields have the names that they have in pnet, with few exceptions, and they 
 ## Constants
 
 These are Python enums whose members are also plain integers, with the same values as in pnet. Open the source under each one to see its members.
+
+A number that fits the field but has no name works too: `ICMPv6Type(143)` has the name `UNKNOWN_143`. That name is only for showing. A later version may give the number a real name, so programs should compare the number, with `==`. Looping over an enum, `len` and `in` consider only the numbers with a real name. A number that doesn't fit the field raises a `ValueError`.
+
+The enums whose name ends in `Flags` can also be combined, such as `TCPFlags.SYN | TCPFlags.ACK`.
 
 ::: pnet.packet.EtherType
     options:

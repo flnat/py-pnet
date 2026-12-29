@@ -1,7 +1,7 @@
 ---
 title: "Architecture spine: Python bindings for pnet"
 template: arch-spine
-version: 1.2.1
+version: 1.3.0
 status: final
 created: 2026-12-27
 updated: 2026-12-29
@@ -221,6 +221,31 @@ flowchart TD
   - `DHCP`: option 255 ends the options, but py-pnet doesn't decode them.
   - `IPv6Extension`, `IPv6Routing`, `GRE` and `TCP`: they state the size of their header only.
 
+### AD-15 — Copies are the original, pickles are checked
+
+- **Binds:** E01, E04, E05
+- **Prevents:** copies on which `replace` computes other fields than on the original, and pickles that create packets that can't exist.
+- **Rule:**
+  - `copy.copy` and `copy.deepcopy` shall return the same object, because no value ever changes (AD-3).
+  - A pickle of a parsed packet shall hold its bytes only, and loading shall parse them.
+  - A pickle of a built or edited packet shall also hold its recipe: the size of the variable part of the header, the computed fields, the addresses of the checksum, and whether the header is cut off. A new part of `Recipe` shall go into the pickle, and `load` in `src/packets/build.rs` shall check it.
+  - Loading shall compute the computed fields again and compare the result with the bytes. It shall refuse pieces that neither parsing nor building can produce, with one `PacketError`. A type with a variable part tells which sizes are possible, in `accepts_extension` and `has_possible_parts`.
+  - Pickles shall refer to functions of `pnet._core`, not to `getattr`. So a program that limits what its pickles may use needs to allow only names from pnet.
+  - Only the same version of py-pnet has to read a pickle.
+- **Why:** The maintainer asked for copies in the beta on 2026-12-29. Bytes alone aren't enough: a length that was passed on purpose would hide where the options end, and `replace` would no longer know what to compute.
+
+### AD-16 — Every number of a field has a member
+
+- **Binds:** E01, E04, E05
+- **Prevents:** programs that stop at a number from the network that pnet has no name for.
+- **Rule:**
+  - Every number type except the flags shall inherit from `Number` in `src/pnet/_constants.py` and state the bits of its field. A test compares them with the range that the field accepts.
+  - A number that fits but has no name shall give a member with the name `UNKNOWN_` and the number. Any other value shall raise `ValueError`.
+  - Iteration, `len` and `in` shall consider only named numbers, in every version of Python. Python 3.12 needs a metaclass for `in`, because it looks the number up there.
+  - Packets shall still return plain `int`.
+- **Why:** `ICMPv6Type(143)` raised a `ValueError`, although the guide recommends this call to get a name. A lookup function next to each enum would be one more thing to know, and type checkers understand the call already.
+- **Not chosen:** the same object for the same number. It would need a table that grows with what arrives from the network. `==` and `hash` work without it.
+
 ## Consistency conventions
 
 | Concern | Convention |
@@ -231,7 +256,7 @@ flowchart TD
 | Build | Keyword-only arguments, named like the fields |
 | Payload | Always `bytes` when read. Builders accept `bytes` or a packet. The user parses the next layer. |
 | Numbers | Plain `int`. A 1-bit field is a `bool`. |
-| Constants | `IntEnum` or `IntFlag` in the facade, for example `TCPFlags.SYN`. Getters return `int`, so unknown values stay valid. |
+| Constants | `IntEnum` or `IntFlag` in the facade, for example `TCPFlags.SYN`. Getters return `int`, so unknown values stay valid. Looking one up gives a member without a real name (AD-16). |
 | Optional fields | `None` when absent, such as a GRE key |
 | Addresses | `ipaddress` objects; `MACAddress` for link-layer addresses. Arguments also accept strings. |
 | Repeated items | Tuples of packets, such as TCP options |
@@ -335,11 +360,11 @@ The tests in the same file use a real socket pair in place of a channel. `src/ch
 
 | Epic | Location | Governed by |
 |---|---|---|
-| E01 Core packets | `src/packets/`, `src/support/`, `parity/` | AD-1 to AD-5, AD-8 to AD-11, AD-14 |
+| E01 Core packets | `src/packets/`, `src/support/`, `parity/` | AD-1 to AD-5, AD-8 to AD-11, AD-14 to AD-16 |
 | E02 Datalink | `src/channels/` | AD-1, AD-3, AD-5, AD-6, AD-8, AD-9, AD-11, AD-13 |
 | E03 Transport | `src/channels/` | AD-1, AD-3, AD-5 to AD-9, AD-11 |
-| E04 Remaining packets | `src/packets/` | AD-2 to AD-5, AD-8, AD-9, AD-11, AD-12, AD-14 |
-| E05 Release | CI and packaging, `src/packets/`, `src/channels/` | AD-10, AD-14 |
+| E04 Remaining packets | `src/packets/` | AD-2 to AD-5, AD-8, AD-9, AD-11, AD-12, AD-14 to AD-16 |
+| E05 Release | CI and packaging, `src/packets/`, `src/channels/` | AD-10, AD-14 to AD-16 |
 
 ## Explicitly deferred decisions
 

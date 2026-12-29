@@ -1,9 +1,48 @@
 """Named values for packet fields, with the same values as in pnet."""
 
-from enum import IntEnum, IntFlag
+from enum import EnumType, IntEnum, IntFlag
+from operator import index
+from typing import ClassVar, Self
 
 
-class EtherType(IntEnum):
+class NumberType(EnumType):
+    """Finds only numbers with a name, in every version of Python."""
+
+    def __contains__(cls, value: object) -> bool:
+        try:
+            return value in cls._value2member_map_
+        except TypeError:
+            return False  # The value has no hash, such as a list.
+
+
+class Number(IntEnum, metaclass=NumberType):
+    """The numbers of a field with this many bits, of which some have a name.
+
+    A number without a name is still a member, such as `ICMPv6Type(143)`, but
+    iteration leaves it out.
+    """
+
+    _largest: ClassVar[int]
+
+    def __init_subclass__(cls, *, bits: int) -> None:
+        super().__init_subclass__()
+        cls._largest = (1 << bits) - 1
+
+    @classmethod
+    def _missing_(cls, value: object) -> Self | None:
+        try:
+            number = int(index(value))  # type: ignore[arg-type]
+        except TypeError:
+            return None
+        if not 0 <= number <= cls._largest:
+            return None
+        member = int.__new__(cls, number)
+        member._name_ = f"UNKNOWN_{number}"
+        member._value_ = number
+        return member
+
+
+class EtherType(Number, bits=16):
     """Protocol of an Ethernet payload."""
 
     IPV4 = 0x800
@@ -31,7 +70,7 @@ class EtherType(IntEnum):
     QINQ = 0x9100
 
 
-class IPProtocol(IntEnum):
+class IPProtocol(Number, bits=8):
     """Protocol of an IP payload."""
 
     HOPOPT = 0
@@ -190,7 +229,7 @@ class IPv4Flags(IntFlag):
     MORE_FRAGMENTS = 0x1
 
 
-class IPv4OptionNumber(IntEnum):
+class IPv4OptionNumber(Number, bits=5):
     """Kinds of IPv4 options."""
 
     EOL = 0
@@ -234,7 +273,7 @@ class TCPFlags(IntFlag):
     FIN = 0x1
 
 
-class TCPOptionNumber(IntEnum):
+class TCPOptionNumber(Number, bits=8):
     """Kinds of TCP options."""
 
     EOL = 0
@@ -246,7 +285,7 @@ class TCPOptionNumber(IntEnum):
     TIMESTAMPS = 8
 
 
-class ClassOfService(IntEnum):
+class ClassOfService(Number, bits=3):
     """Priorities of a VLAN tag, as defined in IEEE 802.1p."""
 
     BK = 1
@@ -259,39 +298,39 @@ class ClassOfService(IntEnum):
     NC = 7
 
 
-class ARPHardwareType(IntEnum):
+class ARPHardwareType(Number, bits=16):
     """Kinds of link in an ARP packet."""
 
     ETHERNET = 1
 
 
-class ARPOperation(IntEnum):
+class ARPOperation(Number, bits=16):
     """Operations of an ARP packet."""
 
     REQUEST = 1
     REPLY = 2
 
 
-class FlowControlOpcode(IntEnum):
+class FlowControlOpcode(Number, bits=16):
     """Kinds of Ethernet flow control requests."""
 
     PAUSE = 1
 
 
-class DHCPOperation(IntEnum):
+class DHCPOperation(Number, bits=8):
     """Directions of a DHCP message."""
 
     REQUEST = 1
     REPLY = 2
 
 
-class DHCPHardwareType(IntEnum):
+class DHCPHardwareType(Number, bits=8):
     """Kinds of link in a DHCP message."""
 
     ETHERNET = 1
 
 
-class ICMPType(IntEnum):
+class ICMPType(Number, bits=8):
     """Kinds of ICMP messages."""
 
     ECHO_REPLY = 0
@@ -312,13 +351,13 @@ class ICMPType(IntEnum):
     TRACEROUTE = 30
 
 
-class ICMPEchoCode(IntEnum):
+class ICMPEchoCode(Number, bits=8):
     """Codes of ICMP echo requests and replies."""
 
     NO_CODE = 0
 
 
-class ICMPDestinationUnreachableCode(IntEnum):
+class ICMPDestinationUnreachableCode(Number, bits=8):
     """Reasons why a packet could not be delivered."""
 
     DESTINATION_NETWORK_UNREACHABLE = 0
@@ -339,14 +378,14 @@ class ICMPDestinationUnreachableCode(IntEnum):
     PRECEDENCE_CUTOFF_IN_EFFECT = 15
 
 
-class ICMPTimeExceededCode(IntEnum):
+class ICMPTimeExceededCode(Number, bits=8):
     """Reasons why a packet was dropped on its way."""
 
     TIME_TO_LIVE_EXCEEDED_IN_TRANSIT = 0
     FRAGMENT_REASSEMBLY_TIME_EXCEEDED = 1
 
 
-class ICMPv6Type(IntEnum):
+class ICMPv6Type(Number, bits=8):
     """Kinds of ICMPv6 messages."""
 
     DESTINATION_UNREACHABLE = 1
@@ -362,19 +401,19 @@ class ICMPv6Type(IntEnum):
     REDIRECT = 137
 
 
-class ICMPv6EchoCode(IntEnum):
+class ICMPv6EchoCode(Number, bits=8):
     """Codes of ICMPv6 echo requests and replies."""
 
     NO_CODE = 0
 
 
-class NDPCode(IntEnum):
+class NDPCode(Number, bits=8):
     """Codes of neighbour discovery messages."""
 
     NO_CODE = 0
 
 
-class NDPOptionType(IntEnum):
+class NDPOptionType(Number, bits=8):
     """Kinds of neighbour discovery options."""
 
     SOURCE_LL_ADDR = 1
@@ -399,7 +438,7 @@ class ICMPv6NeighborAdvertFlags(IntFlag):
     OVERRIDE = 0x20
 
 
-class DNSClass(IntEnum):
+class DNSClass(Number, bits=16):
     """Classes of DNS questions and records."""
 
     IN = 1
@@ -408,7 +447,7 @@ class DNSClass(IntEnum):
     HS = 4
 
 
-class DNSType(IntEnum):
+class DNSType(Number, bits=16):
     """Types of DNS questions and records."""
 
     A = 1
@@ -502,7 +541,7 @@ class DNSType(IntEnum):
     DLV = 32769
 
 
-class DNSOpcode(IntEnum):
+class DNSOpcode(Number, bits=4):
     """What a DNS message asks for."""
 
     STANDARD_QUERY = 0
@@ -511,7 +550,7 @@ class DNSOpcode(IntEnum):
     RESERVED = 3
 
 
-class DNSRetcode(IntEnum):
+class DNSRetcode(Number, bits=4):
     """How a DNS server answered."""
 
     NO_ERROR = 0
@@ -522,7 +561,7 @@ class DNSRetcode(IntEnum):
     SERVER_POLICY_ERROR = 5
 
 
-class ECN(IntEnum):
+class ECN(Number, bits=2):
     """Congestion notification in the IP header."""
 
     # The sender does not react to congestion.
@@ -535,7 +574,7 @@ class ECN(IntEnum):
     CE = 3
 
 
-class FanoutType(IntEnum):
+class FanoutType(Number, bits=8):
     """How Linux shares frames between the channels of a group."""
 
     # Packets of one connection arrive at the same channel.

@@ -53,7 +53,7 @@ Verify: Send a parsed packet through a `multiprocessing` pool, and print the nam
 ## References
 
 - parent — _bmad-output/initiative-python-bindings/tickets/epic-release/epic-release.md
-- architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md, sections Invariants and decisions (AD-2 to AD-5) and Consistency conventions
+- architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md, sections Invariants and decisions (AD-2 to AD-5, AD-15, AD-16) and Consistency conventions
 
 ## Notes
 

@@ -91,6 +91,10 @@ impl Build for IPv4 {
         Ipv4Packet::new(data).map(|p| p.get_total_length().into())
     }
 
+    fn accepts_extension(size: usize) -> bool {
+        size <= WORDS_LIMIT && size % WORD == 0
+    }
+
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         draft.check_size("payload", u16::MAX.into())?;
         if draft.computes("header_length") {
