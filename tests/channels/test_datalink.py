@@ -43,6 +43,7 @@ from pnet.packet import (
     MACAddress,
     PacketError,
 )
+from tests.channels.test_transport import missing_right
 
 LINUX = sys.platform == "linux"
 # Seconds that a wait may take too long.
@@ -361,11 +362,11 @@ def test_wrong_options_are_refused() -> None:
 def test_a_normal_user_gets_a_permission_error() -> None:
     (loopback,) = [i for i in interfaces() if i.is_loopback]
     for interface in (loopback.name, loopback):
-        with pytest.raises(
-            PermissionError, match="/channels/#root-and-permissions$"
-        ) as caught:
+        with pytest.raises(PermissionError) as caught:
             open_channel(interface)
-        assert caught.value.errno == (errno.EPERM if LINUX else errno.EACCES)
+        number = errno.EPERM if LINUX else errno.EACCES
+        assert caught.value.errno == number
+        assert caught.value.strerror == f"{os.strerror(number)}: {missing_right()}"
 
 
 @pytest.mark.privileged

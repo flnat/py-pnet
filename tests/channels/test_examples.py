@@ -1,6 +1,9 @@
 """Run the channel guide and the traceroute script, which open real channels."""
 
+import os
+import pwd
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -21,23 +24,28 @@ def test_code_in_the_channel_guide_prints_what_it_says(
     check_page("docs/channels.md", capsys)
 
 
-def command(start: str) -> str:
-    """The command in the channel guide that starts this way, for root."""
+def commands(last: str) -> list[str]:
+    """The commands in the channel guide whose last one starts this way."""
     page = (ROOT / "docs/channels.md").read_text()
-    lines: list[str] = re.findall(r"```sh\nsudo (.*)\n```", page)
-    (found,) = [line for line in lines if line.startswith(start)]
-    return found
+    blocks: list[str] = re.findall(r"```sh\n(.*?)\n```", page, re.DOTALL)
+    found = [block.splitlines() for block in blocks]
+    (lines,) = [lines for lines in found if lines[-1].startswith(last)]
+    return lines
 
 
+# Prints its user, its groups, its rights and those of a program that it starts.
 OPENS_CHANNELS = """
 import os
-import re
+import subprocess
 
 from pnet import datalink, transport
 
 with datalink.open_channel("lo"), transport.open_channel(1):
-    with open("/proc/self/status") as status:
-        print(os.getuid(), re.search("CapEff:\\s*(.*)", status.read())[1])
+    with open("/proc/self/status") as file:
+        own = file.read()
+    started = subprocess.check_output(["cat", "/proc/self/status"], text=True)
+    rights = [status.partition("CapEff:")[2].split()[0] for status in (own, started)]
+    print(os.getuid(), sorted(os.getgroups()), *rights)
 """
 
 
@@ -45,23 +53,29 @@ with datalink.open_channel("lo"), transport.open_channel(1):
 def test_the_commands_in_the_guide_give_only_the_right_to_open_channels() -> None:
     owner = ROOT.stat()
     user, group = owner.st_uid, owner.st_gid
-    only_net_raw = f"{user} {1 << 13:016x}\n"
+    groups = sorted(os.getgrouplist(pwd.getpwuid(user).pw_name, group))
+    net_raw, nothing = f"{1 << 13:016x}", f"{0:016x}"
     # A normal user can't enter the folders of pytest.
     with tempfile.TemporaryDirectory() as folder:
-        Path(folder).chmod(0o755)
-        environment = [sys.executable, "-m", "venv", "--copies", "--without-pip"]
-        subprocess.run([*environment, ".venv"], cwd=folder, check=True)
+        # Nobody else may start the interpreter, which gets the right for a moment.
+        os.chown(folder, user, group)
+        create, _, always = commands("sudo setcap")
+        python = shlex.quote(sys.executable)
+        create = f"{create.replace('python3', python, 1)} --without-pip"
+        subprocess.run(create, shell=True, cwd=folder, check=True)
         (packages,) = Path(folder).glob(".venv/lib/python3*/site-packages")
         (packages / "pnet.pth").write_text(str(Path(pnet.__file__).parents[1]))
         (Path(folder) / "script.py").write_text(OPENS_CHANNELS)
 
-        once = command("setpriv")
+        (once,) = commands("sudo setpriv")
+        once = once.removeprefix("sudo ")
         for number, name in ((user, "-u"), (group, "-g")):
             once = once.replace(f"$(id {name})", str(number))
         started = subprocess.run(
             once, shell=True, cwd=folder, capture_output=True, text=True
         )
-        assert started.stdout == only_net_raw, started.stderr
+        expected = f"{user} {groups} {net_raw} {net_raw}\n"
+        assert started.stdout == expected, started.stderr
 
         def start() -> subprocess.CompletedProcess[str]:
             return subprocess.run(
@@ -74,14 +88,25 @@ def test_the_commands_in_the_guide_give_only_the_right_to_open_channels() -> Non
                 text=True,
             )
 
-        always = command("setcap")
+        always = always.removeprefix("sudo ")
         subprocess.run(always, shell=True, cwd=folder, check=True)
         started = start()
-        assert started.stdout == only_net_raw, started.stderr
+        assert started.stdout == f"{user} [] {net_raw} {nothing}\n", started.stderr
 
         undo = always.replace("cap_net_raw+ep", "-r")
         subprocess.run(undo, shell=True, cwd=folder, check=True)
         assert "needs the capability CAP_NET_RAW" in start().stderr
+
+        # In a normal environment, the interpreter is a link to one for everybody.
+        create = create.replace("--copies", "--symlinks")
+        other = Path(folder, "other")
+        other.mkdir()
+        subprocess.run(create, shell=True, cwd=other, check=True)
+        refused = subprocess.run(always, shell=True, cwd=other, capture_output=True)
+        assert refused.returncode != 0
+        shared = (other / ".venv/bin/python").resolve()
+        rights = subprocess.run(["getcap", shared], capture_output=True, check=True)
+        assert rights.stdout == b""
 
 
 def test_traceroute_reaches_this_computer_at_once() -> None:

@@ -27,7 +27,7 @@ use super::errors::{ChannelClosedError, open_error, os_error};
 use super::interface::NetworkInterface;
 use super::wait::Direction;
 use crate::packets::build::{Input, PayloadInput, UInt};
-use crate::support::errors::{packet_error, wrong_type};
+use crate::support::errors::{explain, packet_error, wrong_type};
 
 /// Size of an Ethernet header, and of the two hardware addresses at its start.
 const HEADER: usize = 14;
@@ -141,10 +141,11 @@ impl<'py> FromPyObject<'_, 'py> for InterfaceInput {
         if let Ok(interface) = object.extract() {
             return Ok(Self::Listed(interface));
         }
-        object
-            .extract()
-            .map(Self::Name)
-            .map_err(|_| wrong_type("a network interface or its name", object))
+        object.extract().map(Self::Name).map_err(|error| {
+            explain(object.py(), error, || {
+                wrong_type("a network interface or its name", object)
+            })
+        })
     }
 }
 

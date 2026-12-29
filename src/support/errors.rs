@@ -1,4 +1,4 @@
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::{PyOverflowError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
@@ -26,4 +26,16 @@ pub fn wrong_type(expected: &str, object: Borrowed<'_, '_, PyAny>) -> PyErr {
         Ok(name) => PyTypeError::new_err(format!("expected {expected}, got {name}")),
         Err(error) => error,
     }
+}
+
+/// Puts `clearer` in place of an error about a wrong type, and keeps that one as
+/// its cause. Any other error comes from the object itself, such as a
+/// `MemoryError`, and stays.
+pub fn explain(py: Python<'_>, error: PyErr, clearer: impl FnOnce() -> PyErr) -> PyErr {
+    if !error.is_instance_of::<PyTypeError>(py) && !error.is_instance_of::<PyOverflowError>(py) {
+        return error;
+    }
+    let clearer = clearer();
+    clearer.set_cause(py, Some(error));
+    clearer
 }

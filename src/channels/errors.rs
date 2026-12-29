@@ -34,13 +34,16 @@ pub fn os_error(py: Python<'_>, error: &io::Error) -> PyErr {
 /// Like `os_error`, for a channel that does not open. If the program has no right
 /// to open one, the error says how to get it.
 pub fn open_error(py: Python<'_>, error: &io::Error) -> PyErr {
-    let Some(errno @ (libc::EPERM | libc::EACCES)) = error.raw_os_error() else {
-        return os_error(py, error);
-    };
-    let right = if cfg!(target_os = "linux") {
-        "the capability CAP_NET_RAW, which root usually has"
-    } else {
-        "root"
+    let (errno, right) = match error.raw_os_error() {
+        // `EACCES` comes from a security module such as SELinux here, and then more
+        // rights don't help.
+        Some(errno @ libc::EPERM) if cfg!(target_os = "linux") => {
+            (errno, "the capability CAP_NET_RAW, which root usually has")
+        }
+        Some(errno @ (libc::EPERM | libc::EACCES)) if cfg!(not(target_os = "linux")) => {
+            (errno, "root")
+        }
+        _ => return os_error(py, error),
     };
     match strerror(py, errno) {
         Ok(message) => PyOSError::new_err((
@@ -78,13 +81,14 @@ mod tests {
     #[test]
     fn only_a_missing_right_gets_advice() {
         attach(|py| {
-            for errno in [libc::EPERM, libc::EACCES] {
+            let linux = cfg!(target_os = "linux");
+            for (errno, has_advice) in [(libc::EPERM, true), (libc::EACCES, !linux)] {
                 let error = open_error(py, &io::Error::from_raw_os_error(errno));
                 assert!(error.is_instance_of::<PyPermissionError>(py));
                 let value = error.value(py);
                 let kept: i32 = value.getattr("errno").unwrap().extract().unwrap();
                 assert_eq!(kept, errno);
-                assert!(value.to_string().contains(HELP));
+                assert_eq!(value.to_string().contains(HELP), has_advice);
             }
             let error = open_error(py, &io::Error::from_raw_os_error(libc::EMFILE));
             assert!(!error.value(py).to_string().contains(HELP));

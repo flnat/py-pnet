@@ -65,25 +65,35 @@ This section also applies to [channels for Ethernet frames](recipes.md#capture-a
 sudo .venv/bin/python script.py
 ```
 
+Wireshark can install a helper with the name ChmodBPF. It gives the members of the group `access_bpf` access to the devices for Ethernet frames, so they should be able to use `pnet.datalink` without root. This is not tested. They can then read the traffic of the whole computer with every program. `pnet.transport` still needs root.
+
 **On Linux**, this works too, but the capability `CAP_NET_RAW` is enough. This starts one script with it, as your own user and without any other right of root:
 
 ```sh
 sudo setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups --inh-caps +net_raw --ambient-caps +net_raw .venv/bin/python script.py
 ```
 
-For a service of systemd, add `AmbientCapabilities=CAP_NET_RAW` next to `User=` in its unit file. In a container, root needs the capability too. Docker grants it by default, and Podman with `--cap-add NET_RAW`.
+For a service of systemd, add `AmbientCapabilities=CAP_NET_RAW` next to `User=` in its unit file. In both cases, every program that the script starts has the right too.
 
-You can also give the capability to the interpreter, so that you don't need `sudo` each time:
+In a container, root needs the capability too. Docker grants it by default, and Podman with `--cap-add NET_RAW`. In a Docker container, any other user gets it only if the image has an interpreter with the capability, as shown below. `--cap-add` alone is not enough for them.
+
+You can also give the capability to an interpreter, so that you don't need `sudo` each time. Create a new environment for this, with a copy of the interpreter:
 
 ```sh
-sudo setcap cap_net_raw+ep "$(readlink -f .venv/bin/python)"
+python3 -m venv --copies .venv
+.venv/bin/pip install py-pnet
+sudo setcap cap_net_raw+ep .venv/bin/python
 ```
+
+Then start your script with `.venv/bin/python`. `python3` next to it is another copy, without the right. Programs that the script starts don't have the right either, unless they use this interpreter again.
+
+Without `--copies`, `python` is only a link to an interpreter that other environments use too. The same is true for environments from uv. `setcap` refuses such a link. Don't use the path behind it instead: then every script of every user may open channels.
 
 !!! warning "The interpreter runs every script"
 
-    Everyone who may start this interpreter can then open channels, with any script. The right also goes to every package that a script imports. And an environment usually only links to the Python of the system, so all other environments get the right too.
+    Everyone who may start this interpreter can then open channels, with any script. The right also goes to every package that a script imports.
 
-    Do this only for an interpreter of its own, on a computer that you don't share. `python3 -m venv --copies .venv` creates an environment with one. `sudo setcap -r` with the same path takes the right away again.
+    `chmod 700 .venv` lets only you into the environment. `sudo setcap -r .venv/bin/python` takes the right away again.
 
 ## Wait for packets
 

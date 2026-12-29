@@ -17,7 +17,7 @@ use pyo3::{PyClass, PyTypeInfo, type_hint_identifier, type_hint_subscript, type_
 
 use crate::packets::declare::ByteInput;
 use crate::support::address::MACAddress;
-use crate::support::errors::packet_error;
+use crate::support::errors::{explain, packet_error, wrong_type};
 
 /// How a packet was built, so that `replace` can build it again.
 pub struct Recipe {
@@ -693,9 +693,21 @@ impl<'py, T: Item + PyClass<Frozen = True> + Sync> FromPyObject<'_, 'py> for Ite
 
     fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         let mut bytes = Vec::new();
-        let items = object.extract::<Vec<Bound<'py, PyAny>>>()?;
+        let expected = format!("a sequence of {}", T::NAME);
+        // PyO3's own error for text names a Rust type.
+        if object.is_instance_of::<PyString>() {
+            return Err(wrong_type(&expected, object));
+        }
+        let items = object
+            .extract::<Vec<Bound<'py, PyAny>>>()
+            .map_err(|error| explain(object.py(), error, || wrong_type(&expected, object)))?;
         for item in &items {
-            bytes.extend_from_slice(item.cast::<T>()?.get().data());
+            let Ok(item) = item.cast::<T>() else {
+                let name = item.get_type().name()?;
+                let message = format!("expected {expected}, but an item is of type {name}");
+                return Err(PyTypeError::new_err(message));
+            };
+            bytes.extend_from_slice(item.get().data());
         }
         bytes.resize(bytes.len().next_multiple_of(T::UNIT), 0);
         let count = items.len();
