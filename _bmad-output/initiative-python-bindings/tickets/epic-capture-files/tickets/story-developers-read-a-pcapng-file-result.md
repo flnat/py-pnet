@@ -23,7 +23,7 @@ On the maintainer's computer, all Python and Rust tests passed without root. The
 | E06-REQ-30 | `Blocks::read_packet` | `test_a_simple_packet_has_no_time` | Pass |
 | E06-REQ-32 | `Source::discard` in `src/captures/source.rs` | `test_every_section_gives_what_it_has`, `test_ctrl_c_works_while_the_reader_skips_blocks` | Pass |
 | E06-REQ-06, E06-REQ-07 | The same, `check_size` in `src/captures/format.rs` | `test_memory_stays_small[blocks of 1 GiB]` in a process of its own | The process grew by 0.2 MiB on macOS. The limit in the test is 16 MiB. |
-| E06-REQ-33, INV-4 | `check_length`, `read_option`, `Blocks::read_packet` | `test_a_broken_block_ends_the_file` with 22 kinds of damage, `test_a_wrong_byte_order_at_the_start` | Pass |
+| E06-REQ-33, INV-4 | `check_length`, `read_option`, `Blocks::read_packet` | `test_a_broken_block_ends_the_file` with 26 kinds of damage, `test_a_wrong_byte_order_at_the_start` | Pass |
 | E06-REQ-35 | `Blocks::start_section` | `test_a_section_of_another_version_is_skipped`, `test_a_skipped_section_can_be_cut_off` | Pass |
 | E06-REQ-08 | `Blocks::next` | `test_a_file_that_is_cut_off_gives_its_whole_packets` for each place in a file | Pass |
 | E06-REQ-10 | The same | `test_a_packet_from_a_pipe_does_not_wait_for_the_next`, `test_an_error_at_any_place_does_not_stop_the_reader` | Pass |
@@ -40,7 +40,7 @@ A packet of 570 bytes takes 183 ns, against 172 ns in a `.pcap` file and 940 ns 
 
 - Ruling: the reader yields a packet as soon as its bytes are there, before the rest of its block - E06-REQ-10 asks for it, and options can be as large as 4 GiB - if the end of the block is damaged or missing, the error comes after this packet.
 - Ruling: the reader goes from block to block through a section of another version, and doesn't use the length that the section states - it can be missing or wrong - a version that changes the structure of the blocks ends in a `PacketError`.
-- Ruling: if an interface states its resolution or offset twice, the last one counts - the draft forbids it and doesn't say what a reader should do - tcpdump refuses such a file.
+- Ruling: if an interface states its resolution or offset twice, the file is damaged, also if both are the same - the draft forbids it, nobody can know which one is right, and tcpdump refuses such a file too - it can be allowed later without a breaking change.
 - Ruling: the reader looks for signals each time it reads from the file - a file can have any number of blocks without a packet, and Ctrl-C would do nothing until the end - none known.
 - Ruling: `.pcap` and `.pcapng` share one class, and errors name the packet and not the block - people know packet numbers from other programs, and nobody counts blocks - none known.
 
@@ -49,6 +49,7 @@ A packet of 570 bytes takes 183 ns, against 172 ns in a `.pcap` file and 940 ns 
 - tcpdump 4.99.1 on macOS stops with an error at a file whose interfaces have different link types. Wireshark reads it.
 - `mergecap` writes the paths of its input files and the version of the operating system into its output. The test file comes from `editcap`, which adds only its own name.
 - scapy ignores the offset of an interface, looks for the interfaces of later sections in the first one, reads nothing of a simple packet if the limit is 0, and cuts packets above 65,535 bytes. The test against scapy uses none of these.
+- An interface takes 16 bytes of memory and at least 20 in the file. So a section with 10 million interfaces needs about 155 MiB (measured by the reviewer), and a compressed one can be small. E06-REQ-06 allows this.
 
 ## Not verified
 
@@ -57,4 +58,4 @@ A packet of 570 bytes takes 183 ns, against 172 ns in a `.pcap` file and 940 ns 
 
 ## Review
 
-Level: low, one inline pass by the author.
+Level: low, one inline pass by the author. After it, the independent reviewer of this project checked commit 5d9b70d and found nothing that blocks. The commit after the merge has the changes that came out of it: an error for a unit or offset that is stated twice, the smallest size of a section, a clearer text for an unknown interface, and a test that needs no large file.

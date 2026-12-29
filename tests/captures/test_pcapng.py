@@ -11,7 +11,6 @@ import sys
 import threading
 from fractions import Fraction
 from pathlib import Path
-from typing import Any
 
 import pytest
 from hypothesis import given
@@ -168,11 +167,13 @@ def test_a_time_can_be_far_away() -> None:
 
 def test_a_file_of_wireshark() -> None:
     """Made with `editcap`, with one of each link type and a cut packet."""
-    ours = [facts(packet) for packet in PcapReader(WIRESHARK)]
+    with PcapReader(WIRESHARK) as reader:
+        ours = [facts(packet) for packet in reader]
     theirs = []
-    for packet, info in RawPcapNgReader(str(WIRESHARK)):
-        time = ((info.tshigh << 32) + info.tslow) * 10**9 // info.tsresol
-        theirs.append((packet, time, info.linktype, info.wirelen))
+    with RawPcapNgReader(str(WIRESHARK)) as scapy:
+        for packet, info in scapy:
+            time = ((info.tshigh << 32) + info.tslow) * 10**9 // info.tsresol
+            theirs.append((packet, time, info.linktype, info.wirelen))
     assert ours == theirs
     second = 1_700_000_000
     assert [packet[1:] for packet in ours] == [
@@ -235,6 +236,13 @@ def test_a_skipped_section_can_be_cut_off(before: bytes) -> None:
     assert str(error) == f"the file ends inside a block {place}"
 
 
+def test_a_section_of_another_version_can_be_shorter() -> None:
+    # Only the start up to the version is the same in every version.
+    short = block(0x0A0D0D0A, struct.pack("<IHH", 0x1A2B3C4D, 2, 0))
+    assert len(short) == 20
+    assert packets(short + KNOWN) == [(b"abc", 0, 1, 3)]
+
+
 def test_an_empty_section_is_a_capture_without_packets() -> None:
     assert packets(section()) == packets(section() + interface()) == []
 
@@ -244,7 +252,7 @@ def test_a_section_has_only_its_own_interfaces() -> None:
     assert len(found) == 1 and isinstance(error, PacketError)
     assert str(error) == (
         "the file is damaged: packet 2 is from interface 0, "
-        "but the file describes 0 before it"
+        "but its section describes 0 before it"
     )
 
 
@@ -266,6 +274,12 @@ BLOCK = "a block after packet 1"
         (block(3, b""), 0, f"{BLOCK} cannot have the length 12"),
         (block(6, bytes(16)), 0, f"{BLOCK} cannot have the length 28"),
         (with_length(section(), 16), 0, f"{BLOCK} cannot have the length 16"),
+        (with_length(section(), 24), 0, f"{BLOCK} cannot have the length 24"),
+        (
+            with_length(section(version=(2, 0)), 16),
+            0,
+            f"{BLOCK} cannot have the length 16",
+        ),
         (
             with_length(section(), 0, at=8),
             0,
@@ -305,12 +319,12 @@ BLOCK = "a block after packet 1"
         (
             enhanced(b"abcd", interface=1),
             0,
-            "packet 2 is from interface 1, but the file describes 1 before it",
+            "packet 2 is from interface 1, but its section describes 1 before it",
         ),
         (
             old(b"abcd", "<", interface=65_535, time=0, size=4),
             0,
-            "packet 2 is from interface 65535, but the file describes 1 before it",
+            "packet 2 is from interface 65535, but its section describes 1 before it",
         ),
         (
             interface(options=option(9, b"\6\6")),
@@ -326,6 +340,18 @@ BLOCK = "a block after packet 1"
             interface(options=option(14, bytes(4))),
             0,
             "option 14 of interface 1 is about time and cannot have 4 bytes",
+        ),
+        (
+            interface(options=option(9, b"\x09") + option(9, b"\x06")),
+            0,
+            "option 9 of interface 1 is about time and is there twice",
+        ),
+        (
+            interface(
+                options=option(14, bytes(8)) + option(2, b"a") + option(14, bytes(8))
+            ),
+            0,
+            "option 14 of interface 1 is about time and is there twice",
         ),
         (
             interface(options=struct.pack("<HH", 2, 5) + b"eth0"),
@@ -446,34 +472,26 @@ def test_damaged_files_end_in_a_documented_error(
     read(bytes(changed))
 
 
-# The file has 64 GiB of blocks that the reader skips, but takes no room on the disk.
+# 10 million blocks without a packet. Python's own `BytesIO` runs no Python code, so
+# only the reader itself can notice the signal.
 SKIPS = """
-import signal, struct, sys
+import io, signal, struct, sys
 from pnet.pcap import PcapReader
 
-section, path = bytes.fromhex(sys.argv[1]), sys.argv[2]
-LENGTH = 2**32 - 4
-with open(path, "wb") as file:
-    file.write(section)
-    for number in range(16):
-        file.write(struct.pack("<2I", 5, LENGTH))
-        file.seek(LENGTH - 12, 1)
-        file.write(struct.pack("<I", LENGTH))
-
+data = bytes.fromhex(sys.argv[1]) + struct.pack("<3I", 5, 12, 12) * 10_000_000
+file = io.BytesIO(data)
 signal.signal(signal.SIGALRM, signal.default_int_handler)
-signal.setitimer(signal.ITIMER_REAL, 0.3)
-with open(path, "rb", buffering=0) as file:
-    try:
-        list(PcapReader(file))
-    except KeyboardInterrupt:
-        print("interrupted", file.tell() < 15 * 2**32)
+try:
+    signal.setitimer(signal.ITIMER_REAL, 0.02)
+    list(PcapReader(file))
+except KeyboardInterrupt:
+    print("interrupted", file.tell() < len(data))
 """
 
 
-def test_ctrl_c_works_while_the_reader_skips_blocks(tmp_path: Path) -> None:
-    arguments: list[Any] = [section().hex(), tmp_path / "large.pcapng"]
+def test_ctrl_c_works_while_the_reader_skips_blocks() -> None:
     result = subprocess.run(
-        [sys.executable, "-c", SKIPS, *arguments],
+        [sys.executable, "-c", SKIPS, section().hex()],
         capture_output=True,
         text=True,
         timeout=60,

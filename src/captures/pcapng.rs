@@ -3,6 +3,8 @@
 //!
 //! https://www.ietf.org/archive/id/draft-ietf-opsawg-pcapng-06.txt
 
+use std::mem;
+
 use pyo3::exceptions::{PyEOFError, PyMemoryError};
 use pyo3::prelude::*;
 
@@ -28,6 +30,8 @@ const START: u32 = 8;
 const END: u32 = 4;
 /// The start of a section up to its version, which is the same in every version.
 const SECTION_START: u32 = 16;
+/// The same, and the length of the section, which versions 1.0 and 1.2 have.
+const KNOWN_SECTION_START: u32 = 24;
 const INTERFACE_START: u32 = 16;
 const SIMPLE_PACKET_START: u32 = 12;
 const PACKET_START: u32 = 28;
@@ -56,7 +60,16 @@ struct Block {
     /// The size of the whole block.
     length: u32,
     /// What the block describes, if its options come next.
-    interface: Option<Interface>,
+    interface: Option<Description>,
+}
+
+/// An interface whose options the reader has not finished.
+struct Description {
+    interface: Interface,
+    /// Its number in the section.
+    id: usize,
+    has_resolution: bool,
+    has_offset: bool,
 }
 
 struct Interface {
@@ -83,6 +96,67 @@ impl Interface {
                 .into()
         };
         time as i128 + i128::from(self.offset) * 1_000_000_000
+    }
+}
+
+impl Description {
+    /// Reads one option, of the `left` bytes in the block. False after the last one.
+    fn read_option(
+        &mut self,
+        py: Python<'_>,
+        source: &mut Source,
+        order: ByteOrder,
+        left: &mut u32,
+        number: u64,
+    ) -> Result<bool, Failure> {
+        // The lengths of blocks and options are multiples of 4.
+        if *left == 0 {
+            return Ok(false);
+        }
+        if !source.fill(py, 4)? {
+            return Err(ends_inside_block(number));
+        }
+        let (code, size) = (order.u16(source.bytes(), 0), order.u16(source.bytes(), 2));
+        if code == LAST_OPTION {
+            return Ok(false);
+        }
+        let id = self.id;
+        let end = 4 + u32::from(size).next_multiple_of(4);
+        if end > *left {
+            return Err(damaged(&format!(
+                "option {code} of interface {id} has {size} bytes, but its block has only {}",
+                *left - 4
+            )));
+        }
+        if !source.fill(py, end as usize)? {
+            return Err(ends_inside_block(number));
+        }
+        let value = &source.bytes()[4..];
+        let has_it = match (code, size) {
+            (RESOLUTION, 1) => {
+                self.interface.resolution = value[0];
+                Some(&mut self.has_resolution)
+            }
+            (OFFSET, 8) => {
+                self.interface.offset = order.u64(value, 0) as i64;
+                Some(&mut self.has_offset)
+            }
+            (RESOLUTION | OFFSET, _) => {
+                return Err(damaged(&format!(
+                    "option {code} of interface {id} is about time and cannot have {size} bytes"
+                )));
+            }
+            _ => None,
+        };
+        // Nobody knows which one is right.
+        if has_it.is_some_and(|has_it| mem::replace(has_it, true)) {
+            return Err(damaged(&format!(
+                "option {code} of interface {id} is about time and is there twice"
+            )));
+        }
+        source.skip(end as usize);
+        *left -= end;
+        Ok(true)
     }
 }
 
@@ -151,11 +225,16 @@ impl Blocks {
             if !source.fill(py, start as usize)? {
                 return Err(ends_inside_block(number));
             }
-            let interface = (kind == Some(INTERFACE)).then(|| Interface {
-                link_type: self.order.u16(source.bytes(), 8),
-                limit: self.order.u32(source.bytes(), 12),
-                resolution: 6,
-                offset: 0,
+            let interface = (kind == Some(INTERFACE)).then(|| Description {
+                interface: Interface {
+                    link_type: self.order.u16(source.bytes(), 8),
+                    limit: self.order.u32(source.bytes(), 12),
+                    resolution: 6,
+                    offset: 0,
+                },
+                id: self.interfaces.len(),
+                has_resolution: false,
+                has_offset: false,
             });
             source.skip(start as usize);
             self.block = Some(Block {
@@ -187,13 +266,15 @@ impl Blocks {
                 )));
             }
         };
-        let length = self.order.u32(bytes, 4);
-        check_length(length, SECTION_START, number)?;
         // Both versions are the same.
-        self.unknown = match (self.order.u16(bytes, 12), self.order.u16(bytes, 14)) {
-            (1, 0 | 2) => None,
-            other => Some(other),
+        let version = (self.order.u16(bytes, 12), self.order.u16(bytes, 14));
+        let (unknown, start) = match version {
+            (1, 0 | 2) => (None, KNOWN_SECTION_START),
+            _ => (Some(version), SECTION_START),
         };
+        let length = self.order.u32(bytes, 4);
+        check_length(length, start, number)?;
+        self.unknown = unknown;
         self.found |= self.unknown.is_none();
         self.interfaces.clear();
         source.skip(SECTION_START as usize);
@@ -225,7 +306,7 @@ impl Blocks {
         };
         let Some(interface) = self.interfaces.get(id as usize) else {
             return Err(damaged(&format!(
-                "packet {number} is from interface {id}, but the file describes {} before it",
+                "packet {number} is from interface {id}, but its section describes {} before it",
                 self.interfaces.len()
             )));
         };
@@ -276,21 +357,13 @@ impl Blocks {
         let Some(block) = &mut self.block else {
             return Ok(());
         };
-        if let Some(interface) = &mut block.interface {
-            let id = self.interfaces.len();
-            while read_option(
-                py,
-                source,
-                self.order,
-                &mut block.left,
-                interface,
-                id,
-                number,
-            )? {}
+        if let Some(description) = &mut block.interface {
+            while description.read_option(py, source, self.order, &mut block.left, number)? {}
             self.interfaces
                 .try_reserve(1)
                 .map_err(|error| PyMemoryError::new_err(error.to_string()))?;
-            self.interfaces.extend(block.interface.take());
+            let description = block.interface.take();
+            self.interfaces.extend(description.map(|it| it.interface));
         }
         if !source.discard(py, &mut block.left)? || !source.fill(py, END as usize)? {
             return Err(ends_inside_block(number));
@@ -318,54 +391,6 @@ impl Blocks {
             _ => Ok(()),
         }
     }
-}
-
-/// Reads one option of the interface with the number `id`, of the `left` bytes in its
-/// block. False after the last one.
-fn read_option(
-    py: Python<'_>,
-    source: &mut Source,
-    order: ByteOrder,
-    left: &mut u32,
-    interface: &mut Interface,
-    id: usize,
-    number: u64,
-) -> Result<bool, Failure> {
-    // The lengths of blocks and options are multiples of 4.
-    if *left == 0 {
-        return Ok(false);
-    }
-    if !source.fill(py, 4)? {
-        return Err(ends_inside_block(number));
-    }
-    let (code, size) = (order.u16(source.bytes(), 0), order.u16(source.bytes(), 2));
-    if code == LAST_OPTION {
-        return Ok(false);
-    }
-    let end = 4 + u32::from(size).next_multiple_of(4);
-    if end > *left {
-        return Err(damaged(&format!(
-            "option {code} of interface {id} has {size} bytes, but its block has only {}",
-            *left - 4
-        )));
-    }
-    if !source.fill(py, end as usize)? {
-        return Err(ends_inside_block(number));
-    }
-    let value = &source.bytes()[4..];
-    match (code, size) {
-        (RESOLUTION, 1) => interface.resolution = value[0],
-        (OFFSET, 8) => interface.offset = order.u64(value, 0) as i64,
-        (RESOLUTION | OFFSET, _) => {
-            return Err(damaged(&format!(
-                "option {code} of interface {id} is about time and cannot have {size} bytes"
-            )));
-        }
-        _ => {}
-    }
-    source.skip(end as usize);
-    *left -= end;
-    Ok(true)
 }
 
 /// `start` is what a block of this type has before its variable part.

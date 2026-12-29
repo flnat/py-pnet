@@ -583,8 +583,13 @@ def test_the_end_of_an_iterator_in_close(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class File(io.BytesIO):
+        end = iter([None])
+
         def close(self) -> None:
-            next(iter(()))
+            super().close()
+            # Only once, because Python closes the file again when it frees it.
+            if next(self.end, "over") is None:
+                next(self.end)
 
     monkeypatch.setattr(io, "open", lambda *_: File())
     writer = PcapWriter(tmp_path / "capture.pcap")
