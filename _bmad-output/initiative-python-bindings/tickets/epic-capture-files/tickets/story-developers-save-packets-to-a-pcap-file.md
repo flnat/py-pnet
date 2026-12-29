@@ -29,7 +29,7 @@ A developer saves packets with `PcapWriter` to a file that tcpdump and Wireshark
 
 - **E06-REQ-11 — Closing:** `close` and the end of a `with` block shall close the file only if py-pnet opened it.
 - **E06-REQ-12 — Closed:** IF a developer reads from a closed reader or writes to a closed writer, THEN it shall raise a `ValueError`.
-- **E06-REQ-13 — Errors of the file:** IF the file raises an error, THEN `PcapReader` and `PcapWriter` shall pass it on unchanged. The reader can go on after it. The writer shall then raise a `ValueError` from `write` and `flush`, and `close` shall write nothing more, because the file can end in the middle of a packet.
+- **E06-REQ-13 — Errors of the file:** IF the file raises an error, THEN `PcapReader` and `PcapWriter` shall pass it on unchanged. Only a `StopIteration` shall become a `RuntimeError` with the original as its cause, because a loop would take it for the end. The reader can go on after an error. IF the file returns something other than bytes, or more than the reader asked for, THEN the reader shall raise an error and be at its end, because bytes are missing. The writer shall then raise a `ValueError` from `write` and `flush`, and `close` shall write nothing more, because the file can end in the middle of a packet.
 - **E06-REQ-17 — Write:** WHEN a developer passes bytes or a packet to `write`, `PcapWriter` shall add it to the file with the current time.
 - **E06-REQ-18 — Given values:** WHEN a developer passes `time_ns` or `original_length`, the file shall hold exactly this value.
 - **E06-REQ-19 — Copy from a file:** WHEN a developer passes a `CapturedPacket` to `write`, the file shall hold its time and its original length, also one below the captured size.

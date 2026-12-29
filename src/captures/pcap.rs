@@ -8,7 +8,7 @@ use pyo3::prelude::*;
 
 use super::order::ByteOrder::{self, Big, Little};
 use super::packet::CapturedPacket;
-use super::source::Source;
+use super::source::{Failure, Source};
 use crate::support::errors::packet_error;
 
 const FILE_HEADER: usize = 24;
@@ -30,20 +30,6 @@ const VARIANTS: [([u8; 4], ByteOrder, u64); 4] = [
 ];
 const PCAPNG: [u8; 4] = [0x0A, 0x0D, 0x0D, 0x0A];
 const GZIP: [u8; 2] = [0x1F, 0x8B];
-
-/// Why there is no next packet.
-pub enum Failure {
-    /// The file raised an error. Reading can go on after it.
-    File(PyErr),
-    /// The contents are cut off or damaged, so nothing after it can be read.
-    Contents(PyErr),
-}
-
-impl From<PyErr> for Failure {
-    fn from(error: PyErr) -> Self {
-        Self::File(error)
-    }
-}
 
 /// What the header of a file says about its packets.
 pub struct Header {
