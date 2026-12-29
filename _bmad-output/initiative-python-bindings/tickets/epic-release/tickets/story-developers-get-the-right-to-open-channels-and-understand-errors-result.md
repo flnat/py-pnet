@@ -1,7 +1,7 @@
 ---
 title: "Developers get the right to open channels and understand errors"
 ticket: 4
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "e2f98f5"
