@@ -49,7 +49,7 @@ There are no packages for Windows, for Linux with musl, such as Alpine, and for 
 
 ## Security fixes
 
-From 1.0 on, the last two minor versions get security fixes, each as a new patch version. If 1.3 is the newest, these are 1.3 and 1.2. If 2.0 is the newest, these are 2.0 and the last 1.x. Until 1.1 comes out, it is only 1.0. All other fixes come only in the newest version.
+From 1.0 on, the last two minor versions get security fixes, each as a new patch version. If 1.3 is the newest, these are 1.3 and 1.2. If 2.0 is the newest, these are 2.0 and the last 1.x, and once 2.1 is out, 1.x gets no more fixes. Until 1.1 comes out, it is only 1.0. All other fixes come only in the newest version.
 
 Betas don't count, and an older beta gets no fixes. During the beta, a security fix comes in a new beta.
 
