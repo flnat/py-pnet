@@ -53,4 +53,4 @@ Python bindings for the Rust library pnet 0.35, built with PyO3 and maturin. The
 
 - `uv run` rebuilds the module after a change in Rust, but `.venv/bin/python` doesn't. After switching branches it tests the old build.
 - CI machines can stall. In timed tests, measure up to 3 times and require one run within the tight limit, instead of raising the limit.
-- A macOS job without any steps got no machine. The workflow "Restart jobs without a machine" restarts it, so don't rerun it yourself. Don't push while it waits, because that puts it at the end of the queue.
+- A macOS job without any steps got no machine. The workflow "Restart jobs without a machine" restarts it, so don't rerun it yourself unless no run of that workflow looks after it any more. Don't push while it waits, because that puts it at the end of the queue.

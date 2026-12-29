@@ -40,13 +40,13 @@ jobs:
         run: |
           read_api() {
             local answer wait
-            for wait in 10 30 60; do
+            for wait in 0 10 30 60; do
+              sleep "$wait"
               # gh prints the text of an error like an answer, so keep them apart.
               if answer=$(gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"); then
                 echo "$answer"
                 return
               fi
-              sleep "$wait"
             done
             return 1
           }
@@ -63,7 +63,8 @@ jobs:
           while true; do
             state=$(read_api "actions/runs/$RUN" '"\(.status) \(.run_attempt)"')
             if [[ $state != "completed "* ]]; then
-              sleep 1m
+              # All runs in this repository share 1,000 requests per hour.
+              sleep 5m
               continue
             fi
             attempt=${state#completed }
@@ -107,11 +108,15 @@ jobs:
 
             # Both ways also run the jobs that were skipped because they need the restarted ones.
             if [ "$others" -eq 0 ]; then
-              gh api --method POST --silent "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/rerun-failed-jobs"
+              restart="runs/$RUN/rerun-failed-jobs"
             else
               # The jobs that really failed stay as they are.
-              gh api --method POST --silent "repos/$GITHUB_REPOSITORY/actions/jobs/${without_machine[0]}/rerun"
+              restart="jobs/${without_machine[0]}/rerun"
             fi
-            echo "Restarted."
+            if gh api --method POST --silent "repos/$GITHUB_REPOSITORY/actions/$restart"; then
+              echo "Restarted."
+            else
+              echo "::warning::The restart failed."
+            fi
             sleep 1m
           done

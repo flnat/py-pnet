@@ -29,6 +29,8 @@ Before you merge it:
 
 If a job fails after the merge, rerun the failed jobs of the Release workflow.
 
+To stop an upload, cancel the Release run if it is running, and every run of "Restart jobs without a machine" for it.
+
 ## macOS jobs without a machine
 
-GitHub often has no free macOS machine and cancels the job after about 15 minutes, before its first step. The workflow "Restart jobs without a machine" restarts such a job 10 minutes later, until it got a machine or the run had 10 attempts. After that, rerun it by hand. To stop the restarts, cancel the run of that workflow.
+GitHub often has no free macOS machine and cancels the job after about 15 minutes, before its first step. The workflow "Restart jobs without a machine" restarts such a job 10 minutes later, until it got a machine or the run had 10 attempts. After that, rerun it by hand. To stop the restarts, cancel every run of that workflow for it.
