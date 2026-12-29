@@ -2568,10 +2568,10 @@ class PacketError(ValueError):
 @final
 class PcapReader:
     """
-    Reads the packets of a `.pcap` file, one after another.
+    Reads the packets of a `.pcap` or `.pcapng` file, one after another.
 
     `file` is a path or an open binary file, such as a pipe or the result of
-    `gzip.open`. The reader reads the header of the file at once.
+    `gzip.open`. The reader reads the start of the file at once.
 
     Iterating yields each packet once. If the file ends inside a packet, it raises
     `EOFError` after the last whole one, and `PacketError` if the file is damaged.

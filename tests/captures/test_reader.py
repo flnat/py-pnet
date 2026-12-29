@@ -1,4 +1,4 @@
-"""`PcapReader`, with files that the tests build byte by byte."""
+"""`PcapReader` and `.pcap` files, which the tests build byte by byte."""
 
 import errno
 import gc
@@ -25,8 +25,11 @@ from tests.captures.files import (
     MICROSECONDS,
     NANOSECONDS,
     Item,
+    Pieces,
+    facts,
     header,
     pcap,
+    read,
     record,
 )
 
@@ -36,23 +39,6 @@ numbers = st.integers(0, 2**32 - 1)
 orders = st.sampled_from("<>")
 magics = st.sampled_from([MICROSECONDS, NANOSECONDS])
 items = st.lists(st.builds(Item, numbers, numbers, st.binary(max_size=300), numbers))
-
-
-class Pieces:
-    """A file that returns a few bytes at a time, as a slow network does."""
-
-    def __init__(self, data: bytes, sizes: list[int]) -> None:
-        self.rest = io.BytesIO(data)
-        self.sizes = sizes
-
-    def read(self, size: int = -1, /) -> bytes:
-        self.sizes.append(self.sizes.pop(0))
-        return self.rest.read(min(size, self.sizes[-1]))
-
-
-def facts(packet: CapturedPacket) -> tuple[bytes, int | None, int, int]:
-    assert type(packet) is CapturedPacket
-    return bytes(packet), packet.time_ns, packet.link_type, packet.original_length
 
 
 def expected(
@@ -67,17 +53,6 @@ def expected(
         )
         for item in items
     ]
-
-
-def read(data: bytes) -> tuple[list[CapturedPacket], Exception | None]:
-    """The packets of a file, and the error that ended it."""
-    packets = []
-    try:
-        for packet in PcapReader(io.BytesIO(data)):
-            packets.append(packet)
-    except (PacketError, EOFError) as error:
-        return packets, error
-    return packets, None
 
 
 @given(items, orders, magics, st.integers(0, 2**16 - 1), st.lists(st.integers(1, 99)))
@@ -181,13 +156,12 @@ def test_a_file_that_is_cut_off_gives_its_whole_packets(end: int) -> None:
     [
         (
             b"No. Time Source",
-            "this is not a .pcap file, because it starts with the bytes 4e 6f 2e 20",
+            "this is not a .pcap or .pcapng file, "
+            "because it starts with the bytes 4e 6f 2e 20",
         ),
-        (b"N", "this is not a .pcap file, because it starts with the bytes 4e"),
         (
-            b"\x0a\x0d\x0d\x0a" + bytes(24),
-            "py-pnet cannot read .pcapng files yet. Convert it with: "
-            "editcap -F pcap in.pcapng out.pcap",
+            b"N",
+            "this is not a .pcap or .pcapng file, because it starts with the bytes 4e",
         ),
         (
             gzip.compress(FILE),
@@ -202,7 +176,7 @@ def test_a_file_that_is_cut_off_gives_its_whole_packets(end: int) -> None:
             "the file has version 3.4 of the format, py-pnet reads only 2.4",
         ),
     ],
-    ids=["text", "one byte", "pcapng", "gzip", "2.3", "3.4"],
+    ids=["text", "one byte", "gzip", "2.3", "3.4"],
 )
 def test_other_files_are_refused(data: bytes, message: str) -> None:
     with pytest.raises(PacketError) as caught:

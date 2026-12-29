@@ -6,14 +6,14 @@ use pyo3::types::PyTuple;
 use pyo3::{PyTraverseError, PyVisit};
 
 use super::file::FileInput;
+use super::format::Format;
 use super::packet::CapturedPacket;
-use super::pcap::Header;
 use super::source::{Failure, Source};
 
-/// Reads the packets of a `.pcap` file, one after another.
+/// Reads the packets of a `.pcap` or `.pcapng` file, one after another.
 ///
 /// `file` is a path or an open binary file, such as a pipe or the result of
-/// `gzip.open`. The reader reads the header of the file at once.
+/// `gzip.open`. The reader reads the start of the file at once.
 ///
 /// Iterating yields each packet once. If the file ends inside a packet, it raises
 /// `EOFError` after the last whole one, and `PacketError` if the file is damaged.
@@ -28,7 +28,7 @@ pub struct PcapReader {
 struct State {
     /// None after closing.
     source: Option<Source>,
-    header: Header,
+    format: Format,
     /// How many packets the reader has returned.
     count: u64,
     /// Whether the last packet was read, or the first one that cannot be read.
@@ -41,17 +41,17 @@ impl PcapReader {
     #[pyo3(signature = (file, /))]
     fn new(py: Python<'_>, file: FileInput<false>) -> PyResult<Self> {
         let mut source = Source::open(py, file)?;
-        let header = match Header::read(py, &mut source) {
-            Ok(header) => header,
-            Err(error) => {
+        let format = match Format::read(py, &mut source) {
+            Ok(format) => format,
+            Err(failure) => {
                 source.close(py)?;
-                return Err(error);
+                return Err(failure.into());
             }
         };
         Ok(Self {
             state: Mutex::new(State {
                 source: Some(source),
-                header,
+                format,
                 count: 0,
                 over: false,
             }),
@@ -92,7 +92,7 @@ impl PcapReader {
         if state.over {
             return Ok(None);
         }
-        match state.header.next(py, source, state.count + 1) {
+        match state.format.next(py, source, state.count + 1) {
             Ok(Some(packet)) => {
                 state.count += 1;
                 Ok(Some(packet))

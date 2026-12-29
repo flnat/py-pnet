@@ -1,6 +1,6 @@
 # Capture files
 
-`pnet.pcap` reads and writes the `.pcap` files of tcpdump and Wireshark. This needs no root.
+`pnet.pcap` reads and writes the `.pcap` files of tcpdump and Wireshark. It also reads `.pcapng` files, which Wireshark saves by default. This needs no root.
 
 ## Read a file
 
@@ -31,6 +31,8 @@ The class of a packet is `CapturedPacket`, a subclass of `bytes`. The numbers be
 
 - A part of it, such as `packet[14:]`, is plain `bytes`. So is `bytes(packet)`.
 - Two packets with the same bytes are equal, even if their times differ. A `set` keeps only one of them.
+
+The reader finds out by itself whether it gets a `.pcap` or a `.pcapng` file. In a `.pcapng` file, packets can come from several interfaces, so look at the link type of each packet.
 
 The reader goes through the file packet by packet, so the file can be larger than your memory. A packet stays valid after the reader is closed.
 
@@ -86,6 +88,8 @@ with PcapReader("large.pcap") as reader:
     print([packet.time_ns for packet in reader])  # [1700000000123456789]
 ```
 
+This also turns a `.pcapng` file into a `.pcap` file, if all of its packets have a time and the same link type.
+
 A packet that you parsed or cut is not a `CapturedPacket` any more, and would get the current time. So pass what it should keep:
 
 ```python
@@ -115,7 +119,7 @@ if packet.time_ns is not None:
     print(datetime(1970, 1, 1, tzinfo=UTC) + age)  # 2023-11-14 22:13:20.123456+00:00
 ```
 
-`time_ns` can be `None`, because some kinds of files have packets without a time. In a `.pcap` file, each one has a time.
+`time_ns` can be `None`, because a `.pcapng` file can have packets without a time. In a `.pcap` file, each one has a time.
 
 ## Link types
 
@@ -199,8 +203,8 @@ with PcapReader("cut-off.pcap") as reader:
 
 | Error | Meaning |
 |---|---|
-| `EOFError` | The file ends inside a packet or its header. All packets before that are good. |
-| `PacketError` | This is not a `.pcap` file of version 2.4, or it is damaged. |
+| `EOFError` | The file ends too early, for example inside a packet. All packets before that are good. |
+| `PacketError` | This is not a capture file, it is damaged, or it has a version of the format that py-pnet doesn't know. |
 | `ValueError` | The reader is closed. A loop over a closed [channel](channels.md) just ends, but a closed reader raises this error. |
 | `RuntimeError` | Another thread is using the reader, or the file raised `StopIteration`, which a loop would take for the end. |
 | `BlockingIOError` | A non-blocking file has no data yet. |
@@ -215,4 +219,5 @@ Several threads can use a writer, and wait for each other. If the same thread ca
 
 ## Limits
 
-py-pnet can't read `.pcapng` files yet, which Wireshark writes by default. Convert them with `editcap -F pcap in.pcapng out.pcap`, or choose the format when you save the file in Wireshark. `PcapWriter` writes only `.pcap`, with times in nanoseconds.
+- `PcapWriter` writes only `.pcap` files, with times in nanoseconds. If you need a `.pcapng` file, convert it with `editcap -F pcapng in.pcap out.pcapng`, a tool of Wireshark.
+- From a `.pcapng` file you get only the packets, and not its comments, names of interfaces, statistics and keys.

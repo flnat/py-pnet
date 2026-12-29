@@ -148,8 +148,8 @@ def test_read_pcap_reports_what_it_cannot_read(tmp_path: Path) -> None:
         "Malformed packet: Ethernet needs at least 14 bytes, got 3\n"
     )
 
-    capture.write_bytes(b"\x0a\x0d\x0d\x0a" + bytes(40))
-    assert "py-pnet cannot read .pcapng" in run("read_pcap.py", str(capture)).stderr
+    capture.write_bytes(b"something else")
+    assert "this is not a .pcap" in run("read_pcap.py", str(capture)).stderr
 
     capture.write_bytes(FILE[:-1])
     result = run("read_pcap.py", str(capture))
@@ -195,6 +195,16 @@ def test_read_pcap_knows_several_link_types(tmp_path: Path) -> None:
     capture.write_bytes(pcap([Item(0, 0, bytes(60), 60)], link_type=127))
     result = run("read_pcap.py", str(capture))
     assert result.stderr == "This script cannot read link type 127\n"
+
+
+def test_read_pcap_reads_a_file_of_wireshark() -> None:
+    result = run("read_pcap.py", str(ROOT / "tests/captures/wireshark.pcapng"))
+    assert result.stdout.splitlines() == [
+        "192.0.2.1:50000 > 198.51.100.7:9 UDP 5 bytes",
+        "Malformed packet: UDP needs at least 8 bytes, got 4",
+        "192.0.2.1:50002 > 198.51.100.7:9 UDP 3 bytes",
+        "192.0.2.1:50001 > 198.51.100.7:443 TCP SYN",
+    ], result.stderr
 
 
 def test_the_docs_find_the_ip_packet_of_a_tunnel() -> None:

@@ -1,3 +1,4 @@
+use pyo3::IntoPyObjectExt;
 use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
@@ -48,7 +49,7 @@ impl<'py> CapturedPacket<'py> {
     pub fn new(
         py: Python<'py>,
         data: &[u8],
-        time_ns: u64,
+        time_ns: Option<i128>,
         link_type: u16,
         original_length: u32,
     ) -> PyResult<Self> {
@@ -63,6 +64,12 @@ impl<'py> CapturedPacket<'py> {
             bytes.copy_from_slice(data);
             Ok(())
         })?;
+        // Python takes longer for an integer of 128 bits, and nearly no time needs them.
+        let time_ns = match time_ns.map(|time| i64::try_from(time).map_err(|_| time)) {
+            None => py.None().into_bound(py),
+            Some(Ok(time)) => time.into_bound_py_any(py)?,
+            Some(Err(time)) => time.into_bound_py_any(py)?,
+        };
         // Skips `CapturedPacket.__new__`, which checks and converts its arguments.
         let packet = new.bind(py).call1((class, data))?;
         let info = (time_ns, link_type, original_length);

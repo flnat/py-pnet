@@ -6,6 +6,7 @@
 use pyo3::exceptions::PyEOFError;
 use pyo3::prelude::*;
 
+use super::format::{LARGEST, check_size, ends_inside_packet};
 use super::order::ByteOrder::{self, Big, Little};
 use super::packet::CapturedPacket;
 use super::source::{Failure, Source};
@@ -13,8 +14,6 @@ use crate::support::errors::packet_error;
 
 const FILE_HEADER: usize = 24;
 const PACKET_HEADER: usize = 16;
-/// The largest packet that libpcap allows for any link type.
-const LARGEST: u32 = 128 << 20;
 
 /// The bits of the link type field that no program should set.
 const RESERVED: u32 = 0x0BFF_0000;
@@ -22,32 +21,31 @@ const RESERVED: u32 = 0x0BFF_0000;
 const MICROSECONDS: u32 = 0xA1B2_C3D4;
 const NANOSECONDS: u32 = 0xA1B2_3C4D;
 /// How a file starts, with its byte order and the nanoseconds in its unit of time.
-const VARIANTS: [([u8; 4], ByteOrder, u64); 4] = [
+const VARIANTS: [([u8; 4], ByteOrder, i128); 4] = [
     (MICROSECONDS.to_le_bytes(), Little, 1_000),
     (MICROSECONDS.to_be_bytes(), Big, 1_000),
     (NANOSECONDS.to_le_bytes(), Little, 1),
     (NANOSECONDS.to_be_bytes(), Big, 1),
 ];
-const PCAPNG: [u8; 4] = [0x0A, 0x0D, 0x0D, 0x0A];
-const GZIP: [u8; 2] = [0x1F, 0x8B];
 
 /// What the header of a file says about its packets.
 pub struct Header {
     order: ByteOrder,
     /// Nanoseconds in the unit of the second part of a time.
-    unit: u64,
+    unit: i128,
     link_type: u16,
 }
 
 impl Header {
-    pub fn read(py: Python<'_>, source: &mut Source) -> PyResult<Self> {
+    /// None if the file has another format.
+    pub fn read(py: Python<'_>, source: &mut Source) -> PyResult<Option<Self>> {
         let whole = source.fill(py, 4)?;
         let start = source.bytes();
         let Some((_, order, unit)) = VARIANTS
             .into_iter()
             .find(|(magic, ..)| magic.starts_with(&start[..start.len().min(4)]))
         else {
-            return Err(not_a_capture(start));
+            return Ok(None);
         };
         if !whole || !source.fill(py, FILE_HEADER)? {
             return Err(PyEOFError::new_err(match source.bytes() {
@@ -70,12 +68,12 @@ impl Header {
             )));
         }
         source.skip(FILE_HEADER);
-        Ok(Self {
+        Ok(Some(Self {
             order,
             unit,
             // The upper half can say that each frame ends with a checksum.
             link_type: link_type as u16,
-        })
+        }))
     }
 
     /// Reads the next packet, which has this `number` in the file. None at the end.
@@ -85,31 +83,23 @@ impl Header {
         source: &mut Source,
         number: u64,
     ) -> Result<Option<CapturedPacket<'py>>, Failure> {
-        let cut_off = || {
-            let message = format!("the file ends inside packet {number}");
-            Failure::Contents(PyEOFError::new_err(message))
-        };
         if !source.fill(py, PACKET_HEADER)? {
             return match source.bytes() {
                 [] => Ok(None),
-                _ => Err(cut_off()),
+                _ => Err(ends_inside_packet(number)),
             };
         }
         let [seconds, fraction, size, original_length] =
             [0, 4, 8, 12].map(|at| self.order.u32(source.bytes(), at));
-        if size > LARGEST {
-            return Err(Failure::Contents(packet_error(format!(
-                "the file is damaged: packet {number} has {size} bytes, the limit is {LARGEST}"
-            ))));
-        }
+        check_size(size, number)?;
         let end = PACKET_HEADER + size as usize;
         if !source.fill(py, end)? {
-            return Err(cut_off());
+            return Err(ends_inside_packet(number));
         }
         let packet = CapturedPacket::new(
             py,
             &source.bytes()[PACKET_HEADER..end],
-            u64::from(seconds) * 1_000_000_000 + u64::from(fraction) * self.unit,
+            Some(i128::from(seconds) * 1_000_000_000 + i128::from(fraction) * self.unit),
             self.link_type,
             original_length,
         )?;
@@ -156,28 +146,4 @@ pub fn packet_header(time_ns: u64, size: u32, original_length: u32) -> [u8; PACK
         header[4 * at..][..4].copy_from_slice(&number.to_le_bytes());
     }
     header
-}
-
-fn not_a_capture(start: &[u8]) -> PyErr {
-    if start.starts_with(&PCAPNG) {
-        return packet_error(
-            "py-pnet cannot read .pcapng files yet. Convert it with: \
-             editcap -F pcap in.pcapng out.pcap"
-                .into(),
-        );
-    }
-    if start.starts_with(&GZIP) {
-        return packet_error(
-            "the file is compressed. Open it with gzip.open and pass the result".into(),
-        );
-    }
-    let start: Vec<_> = start
-        .iter()
-        .take(4)
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    packet_error(format!(
-        "this is not a .pcap file, because it starts with the bytes {}",
-        start.join(" ")
-    ))
 }

@@ -74,8 +74,67 @@ for size, error in ((128 * MIB, EOFError), (128 * MIB + 1, PacketError),
 check()
 """
 
+# Blocks of 1 GiB: the options of an interface and of a packet, and an unknown one.
+BLOCKS = """
+import io
 
-@pytest.mark.parametrize("script", [STREAM, CLAIMS], ids=["2 GiB", "claims"])
+MANY = 2**30 // 2**16
+SECTION = struct.pack("<3I2HqI", 0x0A0D0D0A, 28, 0x1A2B3C4D, 1, 0, -1, 28)
+INTERFACE = struct.pack("<2I2H2I", 1, 20, 1, 0, 0, 20)
+OPTION = struct.pack("<2H", 2, 2**16 - 4) + bytes(2**16 - 4)
+RESOLUTION = struct.pack("<2H4B", 9, 1, 9, 0, 0, 0)
+
+def packet(size):
+    return struct.pack("<5I", 0, 0, 7, size, size)
+
+def block(kind, start, chunk=b"", count=0, end=b""):
+    length = 12 + len(start) + len(chunk) * count + len(end)
+    yield struct.pack("<2I", kind, length) + start
+    for _ in range(count):
+        yield chunk
+    yield end + struct.pack("<I", length)
+
+class Stream:
+    def __init__(self, *blocks):
+        self.chunks = (chunk for block in blocks for chunk in block)
+        self.rest, self.calls = b"", 0
+    def read(self, size):
+        self.calls += 1
+        if self.calls % 100 == 0:
+            check()
+        chunk = self.rest or next(self.chunks, b"")
+        self.rest = chunk[size:]
+        return chunk[:size]
+
+stream = Stream(
+    [SECTION],
+    block(1, struct.pack("<2HI", 1, 0, 0), OPTION, MANY, RESOLUTION),
+    block(6, packet(4) + b"some", OPTION, MANY),
+    block(0x80000001, b"", bytes(2**16), MANY),
+    block(6, packet(4) + b"more"),
+)
+packets = [(bytes(packet), packet.time_ns) for packet in PcapReader(stream)]
+assert packets == [(b"some", 7), (b"more", 7)]
+check()
+
+for size, error in ((128 * MIB, EOFError), (128 * MIB + 1, PacketError),
+                    (2**32 - 1, PacketError)):
+    long = struct.pack("<2I", 6, 2**32 - 4) + packet(size)
+    simple = struct.pack("<3I", 3, 2**32 - 4, size)
+    for start in long, simple:
+        try:
+            next(PcapReader(io.BytesIO(SECTION + INTERFACE + start + bytes(100))))
+        except error:
+            pass
+        else:
+            sys.exit(f"no {error.__name__} for {size}")
+check()
+"""
+
+
+@pytest.mark.parametrize(
+    "script", [STREAM, CLAIMS, BLOCKS], ids=["2 GiB", "claims", "blocks of 1 GiB"]
+)
 def test_memory_stays_small(script: str) -> None:
     result = subprocess.run(
         [sys.executable, "-c", SCRIPT + script],
