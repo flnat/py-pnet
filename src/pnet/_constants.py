@@ -3,12 +3,6 @@
 from enum import EnumType, IntEnum, IntFlag
 from operator import index
 
-# Type checkers take this name for True. Importing `typing` would add 2 ms to the
-# 4 ms that `import pnet.packet` takes.
-TYPE_CHECKING = False
-if TYPE_CHECKING:
-    from typing import ClassVar, Self
-
 
 class NumberType(EnumType):
     """Finds only numbers with a name, in every version of Python."""
@@ -27,14 +21,14 @@ class Number(IntEnum, metaclass=NumberType):
     iteration leaves it out.
     """
 
-    _largest: "ClassVar[int]"
+    _largest: int
 
     def __init_subclass__(cls, *, bits: int) -> None:
         super().__init_subclass__()
         cls._largest = (1 << bits) - 1
 
     @classmethod
-    def _missing_(cls, value: object) -> "Self | None":
+    def _missing_(cls, value: object) -> "Number | None":
         try:
             number = int(index(value))  # type: ignore[arg-type]
         except TypeError:
