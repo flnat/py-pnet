@@ -105,9 +105,28 @@ impl Source {
         Ok(true)
     }
 
+    /// Skips bytes without keeping them. `left` says how many are still to come, also
+    /// after an error of the file. False if the file ends before.
+    pub fn discard(&mut self, py: Python<'_>, left: &mut u32) -> Result<bool, Failure> {
+        loop {
+            let size = self.bytes().len().min(*left as usize);
+            self.skip(size);
+            *left -= size as u32;
+            if *left == 0 {
+                return Ok(true);
+            }
+            if !self.fill(py, 1)? {
+                return Ok(false);
+            }
+        }
+    }
+
     /// Reads what is there, at most `CHUNK` bytes. Empty at the end of the file.
     fn read<'py>(&self, py: Python<'py>) -> Result<Bound<'py, PyBytes>, Failure> {
-        let answer = self.read.bind(py).call1((CHUNK,));
+        // A file can have any number of blocks without a packet, and Python looks for
+        // signals only when it gets one.
+        let signals = py.check_signals();
+        let answer = signals.and_then(|()| self.read.bind(py).call1((CHUNK,)));
         let mut chunk = answer.map_err(|error| clearer(py, error))?;
         // `read1` of a non-blocking file has the same answer for "nothing yet" and
         // for the end. `read` has two.

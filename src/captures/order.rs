@@ -23,4 +23,12 @@ impl ByteOrder {
             Self::Big => u32::from_be_bytes(number),
         }
     }
+    /// The number at position `at`, which must be inside of `bytes`.
+    pub fn u64(self, bytes: &[u8], at: usize) -> u64 {
+        let [first, second] = [at, at + 4].map(|at| u64::from(self.u32(bytes, at)));
+        match self {
+            Self::Little => second << 32 | first,
+            Self::Big => first << 32 | second,
+        }
+    }
 }

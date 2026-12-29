@@ -25,7 +25,7 @@ from scapy.utils import RawPcapReader
 
 from pnet.packet import UDP, Ethernet, EtherType, IPProtocol, IPv4
 from pnet.pcap import CapturedPacket, LinkType, PcapReader, PcapWriter
-from tests.captures.files import FILE, NANOSECONDS, Item, header, pcap, record
+from tests.captures.files import FILE, NANOSECONDS, Item, facts, header, pcap, record
 
 LAST_TIME = 4_294_967_295_999_999_999
 LIMITS = {1: 262_144, 101: 262_144, 231: 2**27, 249: 2**20, 279: 2**23}
@@ -63,10 +63,6 @@ def captured(data: bytes, link_type: int = 1, time_ns: int = 7) -> CapturedPacke
 def is_packet(data: bytes) -> bool:
     """Whether the writer passed a packet, and not the header or nothing."""
     return len(data) > 0 and bytes(data[:4]) != start()[:4]
-
-
-def facts(packet: CapturedPacket) -> tuple[bytes, int | None, int, int]:
-    return bytes(packet), packet.time_ns, packet.link_type, packet.original_length
 
 
 @given(st.lists(st.tuples(st.binary(max_size=300), times, st.integers(0, 2**31))))
@@ -587,8 +583,13 @@ def test_the_end_of_an_iterator_in_close(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class File(io.BytesIO):
+        end = iter([None])
+
         def close(self) -> None:
-            next(iter(()))
+            super().close()
+            # Only once, because Python closes the file again when it frees it.
+            if next(self.end, "over") is None:
+                next(self.end)
 
     monkeypatch.setattr(io, "open", lambda *_: File())
     writer = PcapWriter(tmp_path / "capture.pcap")

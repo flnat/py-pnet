@@ -69,7 +69,7 @@ For this epic, INV-4 means that a captured packet stays valid after the reader g
 - **E06-REQ-30 — No time:** IF a packet has no time in the file, THEN `time_ns` shall be `None`.
 - **E06-REQ-31 — Sections:** WHEN a new section starts, `PcapReader` shall use its byte order and only its interfaces.
 - **E06-REQ-32 — Other blocks:** `PcapReader` shall skip every other block, also one of an unknown type, without keeping it in memory.
-- **E06-REQ-33 — Broken blocks:** IF the lengths of a block or of an option about time can't be right, or a packet names an interface that the section doesn't have, THEN `PcapReader` shall raise a `PacketError`.
+- **E06-REQ-33 — Broken blocks:** IF the lengths of a block or of an option about time can't be right, an interface states its resolution or its offset twice, or a packet names an interface that the section doesn't have, THEN `PcapReader` shall raise a `PacketError`.
 - **E06-REQ-34 — Empty captures:** WHEN a developer passes a link type, `PcapWriter` shall write the file header at once, otherwise with the first packet, `flush` or `close`. So a capture without packets is a valid file.
 - **E06-REQ-35 — Other versions:** `PcapReader` shall read sections of version 1.0 and 1.2, and skip a section of another version up to the next one. IF it could read no section, THEN it shall raise a `PacketError` at the end of the file. IF a skipped section is cut off, THEN it shall raise `EOFError`.
 - **E06-REQ-36 — Reserved bits:** `PcapReader` shall take the link type of a `.pcap` file from the lower 16 bits of its field. IF one of the reserved bits above them is set, THEN it shall raise a `PacketError`.
