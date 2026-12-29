@@ -1,7 +1,7 @@
 ---
 title: "Edited packets keep all of their new content"
 ticket: 7
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "c755cfb"
