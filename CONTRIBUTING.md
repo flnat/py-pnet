@@ -27,4 +27,8 @@ Before you merge it:
 1. Choose **Approve workflows to run** on the pull request. GitHub holds its checks until a person does this, and again after each update by release-please.
 2. Wait until all checks pass.
 
-If a job fails after the merge, rerun the failed jobs of the Release workflow. The macOS job can also fail because no runner was free. Rerunning it is enough then.
+If a job fails after the merge, rerun the failed jobs of the Release workflow.
+
+## macOS jobs without a machine
+
+GitHub often has no free macOS machine and cancels the job after about 15 minutes, before its first step. The workflow "Restart jobs without a machine" restarts such a job 10 minutes later, until it got a machine or the run had 10 attempts. After that, rerun it by hand. To stop the restarts, cancel the run of that workflow.
