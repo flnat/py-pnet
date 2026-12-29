@@ -1,0 +1,117 @@
+name: Restart jobs without a machine
+
+# GitHub often has no free macOS machine and cancels the job after about 15 minutes,
+# before its first step. This workflow restarts such jobs, and no others.
+# It runs from main with a token that can restart every run. So it never checks out
+# code, and it takes only numbers and fixed words from the run that it looks after.
+on:
+  workflow_run:
+    workflows: [CI, Channels on macOS, Release]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  # GitHub's documentation doesn't say whether a restart starts this workflow again.
+  # So one job looks after all attempts of a run, and any other waits for its end.
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.id }}
+
+jobs:
+  restart:
+    if: contains(fromJSON('["cancelled", "failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    # Enough for all attempts: each takes about 25 minutes with the pause after it.
+    timeout-minutes: 350
+    permissions:
+      actions: write
+      checks: read
+      pull-requests: read
+    steps:
+      - name: Restart the jobs until each of them got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          RUN: ${{ github.event.workflow_run.id }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          MAX_ATTEMPTS: "10"
+          PAUSE: 10m
+        shell: bash
+        run: |
+          read_api() {
+            local answer wait
+            for wait in 10 30 60; do
+              # gh prints the text of an error like an answer, so keep them apart.
+              if answer=$(gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"); then
+                echo "$answer"
+                return
+              fi
+              sleep "$wait"
+            done
+            return 1
+          }
+
+          # Restarting an older run of a pull request would cancel its newer run.
+          is_newest() {
+            [ "$EVENT" = pull_request ] || return 0
+            local is_head newest_run
+            is_head=$(read_api "pulls?state=open&per_page=100" 'any(.[]; .head.sha == env.SHA)') || exit 1
+            newest_run=$(read_api "actions/workflows/$WORKFLOW/runs?event=pull_request&head_sha=$SHA&per_page=1" '.workflow_runs[0].id') || exit 1
+            [ "$is_head" = true ] && [ "$newest_run" = "$RUN" ]
+          }
+
+          while true; do
+            state=$(read_api "actions/runs/$RUN" '"\(.status) \(.run_attempt)"')
+            if [[ $state != "completed "* ]]; then
+              sleep 1m
+              continue
+            fi
+            attempt=${state#completed }
+
+            without_machine=()
+            others=0
+            jobs=$(read_api "actions/runs/$RUN/jobs?per_page=100" \
+              '.jobs[] | select(.conclusion | IN("success", "skipped", "neutral") | not) | "\(.id) \(.steps | length)"')
+            while read -r job steps; do
+              [ -n "$job" ] || continue
+              reason=""
+              if [ "$steps" -eq 0 ]; then
+                reason=$(read_api "check-runs/$job/annotations" '.[].message')
+              fi
+              # A job that a person or a newer push cancelled has no steps either.
+              if [[ $reason == *"The job was not acquired by Runner"* ]]; then
+                without_machine+=("$job")
+              else
+                others=$((others + 1))
+              fi
+            done <<< "$jobs"
+            echo "Attempt $attempt: ${#without_machine[@]} jobs got no machine, $others failed or were cancelled."
+
+            if [ "${#without_machine[@]}" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::warning::Still no machine after $attempt attempts. Restart the run by hand: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN"
+              exit 0
+            fi
+
+            sleep "$PAUSE"
+            # Somebody may have restarted the run in the meantime.
+            if [ "$(read_api "actions/runs/$RUN" '"\(.status) \(.run_attempt)"')" != "$state" ]; then
+              continue
+            fi
+            if ! is_newest; then
+              echo "The pull request is closed or has a newer run."
+              exit 0
+            fi
+
+            # Both ways also run the jobs that were skipped because they need the restarted ones.
+            if [ "$others" -eq 0 ]; then
+              gh api --method POST --silent "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/rerun-failed-jobs"
+            else
+              # The jobs that really failed stay as they are.
+              gh api --method POST --silent "repos/$GITHUB_REPOSITORY/actions/jobs/${without_machine[0]}/rerun"
+            fi
+            echo "Restarted."
+            sleep 1m
+          done
