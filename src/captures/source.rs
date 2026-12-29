@@ -1,12 +1,9 @@
-use pyo3::exceptions::{
-    PyBlockingIOError, PyMemoryError, PyRuntimeError, PyStopIteration, PyUnicodeDecodeError,
-    PyValueError,
-};
+use pyo3::exceptions::{PyBlockingIOError, PyMemoryError, PyUnicodeDecodeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyBytes, PyString};
 use pyo3::{PyTraverseError, PyVisit, intern};
 
-use super::file::{FileInput, text_mode};
+use super::file::{FileInput, not_an_end, text_mode};
 use crate::support::errors::wrong_type;
 
 /// The most bytes that one call reads.
@@ -182,13 +179,7 @@ fn clearer(py: Python<'_>, error: PyErr) -> PyErr {
     if error.is_instance_of::<PyUnicodeDecodeError>(py) {
         return text_mode(py, "rb", Some(error));
     }
-    if !error.is_instance_of::<PyStopIteration>(py) {
-        return error;
-    }
-    // A loop over the reader would take it for the end of the file.
-    let clearer = PyRuntimeError::new_err("the file raised StopIteration");
-    clearer.set_cause(py, Some(error));
-    clearer
+    not_an_end(py, error)
 }
 
 #[cfg(test)]

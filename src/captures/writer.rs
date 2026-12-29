@@ -6,10 +6,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use pyo3::exceptions::{PyBlockingIOError, PyOSError, PyOverflowError, PyTypeError, PyValueError};
 use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyTuple};
+use pyo3::types::{PyBool, PyBytes, PyTuple};
 use pyo3::{PyTraverseError, PyVisit, intern};
 
-use super::file::{FileInput, text_mode};
+use super::file::{FileInput, not_an_end, text_mode};
 use super::packet::{self, Info};
 use super::pcap;
 use super::turn::Turn;
@@ -177,7 +177,7 @@ impl PcapWriter {
         let Some(flush) = self.file.bind(py).getattr_opt("flush")? else {
             return Ok(());
         };
-        self.watch(flush.call0().map(drop))
+        self.watch(py, flush.call0().map(drop))
     }
 
     /// Close the writer, and the file if you passed its path.
@@ -188,7 +188,8 @@ impl PcapWriter {
         }
         let finished = self.finish_header(py);
         let closed = if self.ours {
-            self.file.call_method0(py, "close").map(drop)
+            let closed = self.file.call_method0(py, "close");
+            closed.map(drop).map_err(|error| not_an_end(py, error))
         } else {
             Ok(())
         };
@@ -230,7 +231,7 @@ impl PcapWriter {
             Err(error) if error.is_instance_of::<PyTypeError>(py) => {
                 Err(text_mode(py, "wb", Some(error)))
             }
-            result => result.map(drop),
+            result => result.map(drop).map_err(|error| not_an_end(py, error)),
         }
     }
 
@@ -255,12 +256,13 @@ impl PcapWriter {
     }
 
     fn put(&self, mut data: Bound<'_, PyBytes>) -> PyResult<()> {
+        let py = data.py();
         // A raw file can take less than everything.
-        while let Some(taken) = self.watch(self.put_some(&data))? {
+        while let Some(taken) = self.watch(py, self.put_some(&data))? {
             // A signal can be the reason. Its handler has to run before the next call
             // waits, maybe forever.
-            self.watch(data.py().check_signals())?;
-            data = PyBytes::new(data.py(), &data.as_bytes()[taken..]);
+            self.watch(py, py.check_signals())?;
+            data = PyBytes::new(py, &data.as_bytes()[taken..]);
         }
         Ok(())
     }
@@ -278,6 +280,10 @@ impl PcapWriter {
             }
             return Ok(None);
         }
+        if answer.is_instance_of::<PyBool>() {
+            // Python would take it for the number 0 or 1.
+            return Ok(None);
+        }
         match answer.extract::<usize>() {
             Ok(0) => Err(PyOSError::new_err("the file takes no more data")),
             Ok(taken) if taken < data.as_bytes().len() => Ok(Some(taken)),
@@ -286,11 +292,11 @@ impl PcapWriter {
     }
 
     /// Remembers an error of the file.
-    fn watch<T>(&self, result: PyResult<T>) -> PyResult<T> {
-        if result.is_err() {
+    fn watch<T>(&self, py: Python<'_>, result: PyResult<T>) -> PyResult<T> {
+        result.map_err(|error| {
             self.broken.store(true, Relaxed);
-        }
-        result
+            not_an_end(py, error)
+        })
     }
 }
 
@@ -331,7 +337,7 @@ fn check_position(file: &Bound<'_, PyAny>) -> PyResult<()> {
             "a capture has to begin at the start of the file, but the file is at {position}"
         ))),
         Err(error) if error.is_instance_of::<PyOSError>(py) => Ok(()),
-        Err(error) => Err(error),
+        Err(error) => Err(not_an_end(py, error)),
     }
 }
 

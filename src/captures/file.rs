@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use pyo3::exceptions::PyTypeError;
+use pyo3::exceptions::{PyRuntimeError, PyStopIteration, PyTypeError};
 use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyString};
@@ -46,6 +46,17 @@ impl<'py, const WRITE: bool> FromPyObject<'_, 'py> for FileInput<WRITE> {
         }
         Err(wrong_type(expected, object))
     }
+}
+
+/// The same error, except for `StopIteration`. A loop would take it for its end, for
+/// example one over the reader or over `map(writer.write, packets)`.
+pub fn not_an_end(py: Python<'_>, error: PyErr) -> PyErr {
+    if !error.is_instance_of::<PyStopIteration>(py) {
+        return error;
+    }
+    let clearer = PyRuntimeError::new_err("the file raised StopIteration");
+    clearer.set_cause(py, Some(error));
+    clearer
 }
 
 /// The file handles text. `cause` is what it said itself.

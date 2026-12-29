@@ -105,7 +105,9 @@ with PcapReader("capture.pcap") as reader, PcapWriter("edited.pcap") as file:
 
 Call `flush` to let other programs read what you wrote so far. If you write to a pipe, also pass `link_type`. The file then starts with its header at once, and the reader on the other end doesn't have to wait for the first packet.
 
-`close` and `with` close only a file that `PcapWriter` opened from a path. A file that you opened stays open, and it has to be at its start: you can't add packets to a capture.
+`close` and `with` close only a file that `PcapWriter` opened from a path. A file that you opened stays open, and it has to be at its start: you can't add packets to a capture. Open it with `"wb"`, which empties it. After `"r+b"`, old packets can follow the new ones.
+
+If you don't close the writer, the last packets can be missing, as with Python's own files. If you wrote no packet and passed no `link_type`, the file then stays empty, and no program can read it.
 
 ## Times
 
@@ -213,9 +215,9 @@ with PcapReader("cut-off.pcap") as reader:
 
 `PcapWriter` raises a `ValueError` for what the file can't hold: a time before 1970 or after February 2106, or a packet that is too large for libpcap. For most link types, the limit is 262,144 bytes. The file then stays as it was, and you can go on.
 
-An error of the file itself, such as a full disk, reaches you unchanged. The file can then end inside a packet, so `write` and `flush` raise a `ValueError` from then on. `close` still works, and a reader gets every packet before that.
+An error of the file itself, such as a full disk, reaches you unchanged, and `StopIteration` becomes a `RuntimeError` here too. The file can then end inside a packet, so `write` and `flush` raise a `ValueError` from then on. `close` still works, and a reader gets every packet before that.
 
-Several threads can use a writer, and wait for each other. If the same thread calls it again while it writes, for example in a signal handler, it gets a `RuntimeError`.
+Several threads can use a writer. They wait for each other, and the one that has waited longest is next. If the same thread calls it again while it writes, for example in a signal handler, it gets a `RuntimeError`.
 
 ## Limits
 

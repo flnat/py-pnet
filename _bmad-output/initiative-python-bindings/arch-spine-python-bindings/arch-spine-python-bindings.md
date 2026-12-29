@@ -1,7 +1,7 @@
 ---
 title: "Architecture spine: Python bindings for pnet"
 template: arch-spine
-version: 1.7.1
+version: 1.7.2
 status: final
 created: 2026-12-27
 updated: 2026-12-29
@@ -332,7 +332,7 @@ flowchart TD
   - It shall refuse an argument `original_length` below the size of the packet, but keep such a value of a `CapturedPacket`. The draft allows it exactly there.
   - A writer has one link type: its argument, otherwise that of the first `CapturedPacket`, and Ethernet for all other bytes. Channels for frames return Ethernet frames, except with the option `ethertype`. It shall refuse a `CapturedPacket` with another link type. Its property `link_type` is `None` until something decides it. A `write` that is refused decides nothing.
   - With a link type as argument, it shall write the file header at once, otherwise with the first packet, `flush` or `close`. So a capture without packets is a valid file. `flush` and `close` then decide for Ethernet. The constructor shall call `file.write(b"")`, so a file in text mode or one that is open only for reading is noticed at once.
-  - Threads that write shall wait for each other. IF the same thread calls the writer again while it writes, THEN it shall get a `RuntimeError`, as from Python's own buffered files. Otherwise a signal handler that closes the writer would wait forever for its own thread.
+  - Threads that write shall wait for each other in a queue. Without the queue, a thread that writes without a pause would keep out all others, also one that calls `close`: it has the GIL each time the writer is free. A signal handler takes the place of its own thread in the queue. IF the same thread calls the writer again while it writes, THEN it shall get a `RuntimeError`, as from Python's own buffered files. Otherwise a signal handler that closes the writer would wait forever for its own thread.
   - IF an open file is not at its start, THEN the writer shall refuse it. A second header in the middle would make the file unreadable. A file without a position, such as a pipe, counts as being at its start.
   - IF a path ends in `.pcapng`, THEN the writer shall refuse it. So py-pnet can write this format later under the same name.
 - **Why nanoseconds, and no choice:** nothing is lost, and libpcap, Wireshark and scapy read them. The files are as large as with microseconds.
