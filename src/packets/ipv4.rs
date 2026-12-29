@@ -10,7 +10,7 @@ use pyo3::PyResult;
 
 use crate::packets::build::{
     AddressInput, Build, Draft, Item, ItemsInput, PayloadInput, UInt, WORD, WORDS_LIMIT,
-    finish_option,
+    finish_option, option_size,
 };
 use crate::packets::declare::Items;
 
@@ -61,11 +61,9 @@ packet! {
             p.get_options_iter().map(|option| IPv4Option::own(&option)).collect(),
         ),
             ItemsInput<IPv4Option> => |p, v| p.put_extension(v.bytes);
-        /// The bytes after the header, up to `total_length`.
-        payload(omitted): Vec<u8> = |p| {
-            let payload = p.payload();
-            payload[..IPv4::payload_size(p.packet(), || payload.len())].to_vec()
-        },
+        /// The bytes after the header, up to `total_length`. If that is 0 or
+        /// otherwise too small, all of them.
+        payload(omitted): Vec<u8> = |p| IPv4::body(p.packet()).to_vec(),
             PayloadInput => |p, v| p.put_payload(v);
     }
 }
@@ -87,12 +85,10 @@ impl Build for IPv4 {
         })
     }
 
-    /// pnet subtracts a header length below the minimum as it is, and so
-    /// counts bytes beyond the total length.
-    fn payload_size(data: &[u8], found: impl FnOnce() -> usize) -> usize {
-        let header = Ipv4Packet::minimum_packet_size() + Self::extension_size(data);
-        let total = Ipv4Packet::new(data).map_or(0, |p| p.get_total_length().into());
-        found().min(usize::saturating_sub(total, header))
+    /// Can be 0 in a capture of the computer's own large packets, because the
+    /// network card splits them later. That is too small to count.
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        Ipv4Packet::new(data).map(|p| p.get_total_length().into())
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
@@ -136,7 +132,7 @@ packet! {
         length(omitted): Option<u8> = |p| p.get_length().first().copied(),
             Option<UInt<u8, 8>> => |p, v| p.put_extension(vec![v]);
         /// The bytes after the length.
-        data(omitted): Vec<u8> = |p| p.payload().to_vec(),
+        data(omitted): Vec<u8> = |p| IPv4Option::body(p.packet()).to_vec(),
             PayloadInput => |p, v| p.put_payload(v);
     }
 }
@@ -168,6 +164,10 @@ impl Build for IPv4Option {
 
     fn extension_size(data: &[u8]) -> usize {
         Ipv4OptionPacket::new(data).map_or(0, |p| (!one_byte(p.get_number())).into())
+    }
+
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        option_size(Self::whole_header(data), data)
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {

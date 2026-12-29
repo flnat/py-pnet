@@ -305,12 +305,12 @@ impl Build for DNSQuery {
         Query::measure(data)
     }
 
-    fn defaults(draft: &mut Draft<Self::Header>) {
-        draft.set_field(CLASS, INTERNET);
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        Query::measure(data).ok()
     }
 
-    fn payload_size(_data: &[u8], _found: impl FnOnce() -> usize) -> usize {
-        0
+    fn defaults(draft: &mut Draft<Self::Header>) {
+        draft.set_field(CLASS, INTERNET);
     }
 }
 
@@ -347,10 +347,7 @@ packet! {
             Option<UInt<u16, 16>> => |p, v| p.set_field(DATA_LEN, v);
         /// What the record says, in the format of its type. For an `A` record,
         /// these are the 4 bytes of an IPv4 address.
-        data(omitted): Vec<u8> = |p| {
-                let data = p.payload();
-                data[..data.len().min(p.field(DATA_LEN).into())].to_vec()
-            },
+        data(omitted): Vec<u8> = |p| DNSResponse::body(p.packet()).to_vec(),
             PayloadInput => |p, v| p.put_payload(v);
     }
 }
@@ -368,13 +365,14 @@ impl Build for DNSResponse {
         Response::measure(data)
     }
 
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        let length = Response::new(data)?.field(DATA_LEN);
+        Some(Self::whole_header(data) + usize::from(length))
+    }
+
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.set_field(CLASS, INTERNET);
         draft.compute("data_len");
-    }
-
-    fn payload_size(data: &[u8], _found: impl FnOnce() -> usize) -> usize {
-        Response::new(data).map_or(0, |p| p.field(DATA_LEN).into())
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
@@ -678,10 +676,6 @@ impl Build for DNS {
             .map(|section| find_section(data, section).map(|range| range.len()))
             .collect::<Option<_>>()
             .unwrap_or_default()
-    }
-
-    fn payload_size(data: &[u8], _found: impl FnOnce() -> usize) -> usize {
-        find_section(data, ADDITIONAL).map_or(0, |last| data.len() - last.end)
     }
 
     fn finish(draft: &mut DNSDraft) -> PyResult<Vec<u8>> {
