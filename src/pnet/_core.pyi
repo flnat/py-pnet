@@ -3345,7 +3345,8 @@ def open_transport_channel(protocol: SupportsIndex, *, version: "SupportsIndex" 
     """
     Opens a channel for an IP protocol, such as `IPProtocol.ICMP`.
 
-    `version` is the IP version, 4 or 6. This usually needs root, and raises
+    `version` is the IP version, 4 or 6. ICMP needs 4 and ICMPv6 needs 6, and the
+    other one raises `ValueError`. This usually needs root, and raises
     `PermissionError` without it. `ttl` and `ecn` are the values that `set_ttl`
     and `set_ecn` change later. Without them, the system chooses.
 
