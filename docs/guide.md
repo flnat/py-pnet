@@ -154,7 +154,7 @@ print(fresh.checksum == closer.checksum)  # True
 
 If the size changes too, compute the length as well: `total_length=None` for `IPv4`, `payload_length=None` for `IPv6` and `length=None` for `UDP`. `DNS` has a count for each section, such as `response_count` for `responses`.
 
-If the new content goes beyond a length that stays as it is, `replace` raises a `PacketError`, because whoever reads the packet would stop there. The message says what to pass:
+If the new content doesn't fit a length that stays as it is, `replace` raises a `PacketError`. Otherwise, whoever reads the packet would miss a part of it or take it for something else. The message says what to pass:
 
 ```python
 from pnet.packet import PacketError
@@ -165,11 +165,15 @@ except PacketError as error:
     print(str(error).partition(": ")[2])  # pass total_length=None, checksum=None to compute them again
 ```
 
-This is true for every field that the header states the size of: payloads, options, the `data` of an option or a DNS record, the records of a `DNS` section, and the address in `SLL` and `SLL2`. There is no error in these cases:
+- **Payloads** can be shorter than the length says, but not longer.
+- **Everything else** has to match its length: options, the `data` of an option or a DNS record, the records of a `DNS` section, and the address in `SLL` and `SLL2`. What follows starts where the length says. With fewer options, for example, a reader would take the start of the payload for options.
+
+Zeros that fill up a header count as part of it, so 5 to 8 bytes of options fit an `IPv4` header with room for 8. There is no error in these cases:
 
 - You name the length in the same call, even a wrong one. So you can still test how other software handles it.
 - The length was never passed or parsed, so `replace` computes it.
 - The length says "unknown", such as 0 in `IPv6` or `UDP`.
+- The content is the same as before.
 - An `Ethernet` or `VLAN` header has a length instead of a protocol. pnet has only `ethertype` for both, so set it yourself.
 
 A packet that was cut off inside its header takes no new payload, because the payload would be read as the rest of the header. `replace` raises a `PacketError` unless you complete the header in the same call.

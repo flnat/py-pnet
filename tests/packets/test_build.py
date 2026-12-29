@@ -586,7 +586,8 @@ def test_replace_swaps_the_parts_of_a_parsed_packet() -> None:
     packet = IPv4.parse(PACKET)
 
     assert bytes(packet.replace(payload=b"new")) == IPV4_HEADER + b"new"
-    assert bytes(packet.replace(options=[])) == IPV4_HEADER[:20] + SEGMENT
+    without_options = packet.replace(options=[], header_length=packet.header_length)
+    assert bytes(without_options) == IPV4_HEADER[:20] + SEGMENT
     assert bytes(TCP.parse(SEGMENT).replace(payload=b"")) == TCP_HEADER
 
 

@@ -17,7 +17,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyString;
 
 use crate::packets::build::{
-    Build, Draft, Excess, Input, Item, ItemsInput, Length, List, PayloadInput, UInt,
+    Build, Draft, Input, Item, ItemsInput, Length, List, PayloadInput, Room, UInt,
 };
 use crate::packets::declare::Items;
 
@@ -370,6 +370,7 @@ impl Build for DNSResponse {
 
     const PAYLOAD: &'static str = "data";
     const LENGTH: Option<Length> = Some(Length::OfPayload("data_len"));
+    const IN_LIST: bool = true;
 
     fn measure_header(data: &[u8]) -> Result<usize, String> {
         Response::measure(data)
@@ -566,19 +567,24 @@ fn put_section(draft: &mut DNSDraft, section: usize, list: List) {
         };
         sections.push(bytes);
     }
+    let changed = drafted_section(draft, section).is_none_or(|old| message[old] != list.bytes);
     draft.parts = sections.iter().map(Vec::len).collect();
     draft.put_extension(sections.concat());
     draft.compute(WRITTEN_OUT);
     if draft.computes(COUNTS[section]) {
         return set_count(draft, section, list.count);
     }
-    let excess = Excess {
+    let count = number(draft.packet(), 4 + 2 * section).map_or(0, usize::from);
+    let room = Room {
         field: SECTIONS[section],
         length: COUNTS[section],
-        limit: number(draft.packet(), 4 + 2 * section).map_or(0, usize::from),
+        least: count,
+        most: count,
         unit: "item",
     };
-    draft.limit(list.count, excess);
+    if changed {
+        draft.limit(list.count, room);
+    }
 }
 
 fn set_bits(draft: &mut DNSDraft, byte: usize, shift: u32, value: u8) {
@@ -743,7 +749,9 @@ impl Build for DNS {
                 !draft.computes(COUNTS[section]) || possible.contains(&count)
             })
         };
-        draft.parts.len() == SECTIONS.len()
+        // A message that ends too early has no sections, so it isn't cut off.
+        !draft.cut_off
+            && draft.parts.len() == SECTIONS.len()
             && size == Some(draft.extension_len())
             && (0..SECTIONS.len()).all(counted)
     }

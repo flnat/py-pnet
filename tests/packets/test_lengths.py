@@ -1,4 +1,4 @@
-"""`replace` with new content that goes beyond a length in the header."""
+"""`replace` with new content that doesn't fit a length in the header."""
 
 import pickle
 import re
@@ -38,81 +38,68 @@ RECORD = DNSResponse(name="a", rtype=1, data=b"1234")
 IP_NOP = IPv4Option(number=1)
 TCP_NOP = TCPOption(number=1)
 
-# Content that fits, content that is too large, and what the error says about a
-# parsed packet.
-CASES: list[tuple[Any, str, Any, Any, str]] = [
-    (
-        IPv4, "payload", b"1234", b"12345",
-        "4 bytes to fit total_length: "
-        "pass total_length=None, checksum=None to compute them again",
+PAYLOADS = [
+    (IPv4, "payload", "total_length", "pass total_length=None, checksum=None"),
+    (IPv6, "payload", "payload_length", "pass payload_length=None"),
+    (UDP, "payload", "length", "pass length=None"),
+    (USBPcap, "payload", "data_length", "pass data_length=None"),
+]
+# Content that fits, content that doesn't, and what the error says about a parsed
+# packet: how much fits, and what to pass.
+CASES: list[tuple[Any, str, Any, list[Any], str, str]] = [
+    # A reader stops at the end of a shorter payload, so it is fine.
+    *(
+        (cls, content, b"1234", [b"12345"], "at most 4 bytes", names)
+        for cls, content, _, names in PAYLOADS
     ),
     (
-        IPv4, "options", (IP_NOP,) * 4, (IP_NOP,) * 5,
-        "4 bytes to fit header_length: "
-        "pass header_length=None, total_length=None, checksum=None "
-        "to compute them again",
+        IPv4, "options", (IP_NOP,) * 8, [(), (IP_NOP,) * 4, (IP_NOP,) * 9],
+        "5 to 8 bytes", "pass header_length=None, total_length=None, checksum=None",
     ),
     (
-        IPv6, "payload", b"1234", b"12345",
-        "4 bytes to fit payload_length: pass payload_length=None to compute it again",
-    ),
-    (
-        UDP, "payload", b"1", b"12",
-        f"1 byte to fit length: pass length=None to compute it again{THEN}",
-    ),
-    (
-        TCP, "options", (TCP_NOP,) * 4, (TCP_NOP,) * 5,
-        f"4 bytes to fit data_offset: pass data_offset=None to compute it again{THEN}",
+        TCP, "options", (TCP_NOP,) * 8, [(), (TCP_NOP,) * 4, (TCP_NOP,) * 9],
+        "5 to 8 bytes", "pass data_offset=None",
     ),
     *(
-        (
-            cls, "data", b"12", b"123",
-            "2 bytes to fit length: pass length=None to compute it again",
-        )
+        (cls, "data", b"12", [b"", b"1", b"123"], "exactly 2 bytes", "pass length=None")
         for cls in (IPv4Option, TCPOption)
     ),
     (
-        NDPOption, "data", bytes(6), bytes(7),
-        "6 bytes to fit length: pass length=None to compute it again",
+        NDPOption, "data", bytes(14), [bytes(6), bytes(15)],
+        "7 to 14 bytes", "pass length=None",
     ),
     (
-        IPv6Extension, "options", bytes(6), bytes(7),
-        "6 bytes to fit hdr_ext_len: pass hdr_ext_len=None to compute it again",
+        IPv6Extension, "options", bytes(14), [bytes(6), bytes(15)],
+        "7 to 14 bytes", "pass hdr_ext_len=None",
     ),
     (
-        IPv6Routing, "data", bytes(4), bytes(12),
-        "4 bytes to fit hdr_ext_len: pass hdr_ext_len=None to compute it again",
+        IPv6Routing, "data", bytes(12), [bytes(4), bytes(20)],
+        "exactly 12 bytes", "pass hdr_ext_len=None",
     ),
     (
-        USBPcap, "header_payload", b"1", b"12",
-        "1 byte to fit header_length: pass header_length=None to compute it again",
+        USBPcap, "header_payload", b"1", [b"", b"12"],
+        "exactly 1 byte", "pass header_length=None",
     ),
     (
-        USBPcap, "payload", b"", b"1",
-        "0 bytes to fit data_length: pass data_length=None to compute it again",
+        SLL, "link_layer_address", b"123456", [b"", b"12345", b"12345678"],
+        "exactly 6 bytes", "pass link_layer_address_len=None",
     ),
     (
-        SLL, "link_layer_address", b"123456", b"12345678",
-        "6 bytes to fit link_layer_address_len: "
-        "pass link_layer_address_len=None to compute it again",
+        SLL2, "link_layer_address", b"123456", [b"", b"12345", b"12345678"],
+        "exactly 6 bytes", "pass link_layer_address_length=None",
     ),
     (
-        SLL2, "link_layer_address", b"123456", b"12345678",
-        "6 bytes to fit link_layer_address_length: "
-        "pass link_layer_address_length=None to compute it again",
+        DNSResponse, "data", b"1234", [b"", b"123", b"12345"],
+        "exactly 4 bytes", "pass data_len=None",
     ),
     (
-        DNSResponse, "data", b"1234", b"12345",
-        "4 bytes to fit data_len: pass data_len=None to compute it again",
-    ),
-    (
-        DNS, "queries", (QUESTION,), (QUESTION,) * 2,
-        "1 item to fit query_count: pass query_count=None to compute it again",
+        DNS, "queries", (QUESTION,), [(), (QUESTION,) * 2],
+        "exactly 1 item", "pass query_count=None",
     ),
     *(
         (
-            DNS, section, (RECORD,) * 2, (RECORD,) * 3,
-            f"2 items to fit {count}: pass {count}=None to compute it again",
+            DNS, section, (RECORD,) * 2, [(), (RECORD,), (RECORD,) * 3],
+            "exactly 2 items", f"pass {count}=None",
         )
         for section, count in (
             ("responses", "response_count"),
@@ -122,7 +109,7 @@ CASES: list[tuple[Any, str, Any, Any, str]] = [
     ),
 ]  # fmt: skip
 every_case = pytest.mark.parametrize(
-    ("cls", "content", "fits", "too_large", "message"),
+    ("cls", "content", "fits", "others", "room", "names"),
     CASES,
     ids=[f"{cls.__name__}.{content}" for cls, content, *_ in CASES],
 )
@@ -137,11 +124,15 @@ def with_copies(*packets: Any) -> list[Any]:
     return [*packets, *pickle.loads(pickle.dumps(packets))]
 
 
-def content_of(cls: Any, value: Any) -> Any:
-    """Options of IPv4 and TCP without the zeros that fill up the header."""
-    if isinstance(value, bytes) or cls is DNS:
-        return value
-    return item_bytes(value).rstrip(b"\0")
+def content_of(value: Any) -> Any:
+    """Options as bytes, without the zeros that fill up the header."""
+    if isinstance(value, bytes):
+        return value.rstrip(b"\0")
+    return (
+        value
+        if any(type(item) in (DNSQuery, DNSResponse) for item in value)
+        else (item_bytes(value).rstrip(b"\0"))
+    )
 
 
 def test_there_is_a_case_for_every_length() -> None:
@@ -151,8 +142,8 @@ def test_there_is_a_case_for_every_length() -> None:
 
 
 @every_case
-def test_content_beyond_a_stated_length_is_an_error(
-    cls: Any, content: str, fits: Any, too_large: Any, message: str
+def test_content_that_does_not_fit_a_stated_length_is_an_error(
+    cls: Any, content: str, fits: Any, others: list[Any], room: str, names: str
 ) -> None:
     fields: dict[str, Any] = BUILD[cls] | {content: fits}
     if "payload" in VALID[cls]:
@@ -162,30 +153,107 @@ def test_content_beyond_a_stated_length_is_an_error(
     parsed = cls.parse(bytes(built))
     on_purpose = cls(**fields, **{length: getattr(built, length)})
     assert parsed == on_purpose == built
+    then = THEN if cls in (TCP, UDP) else ""
+    them = "them" if "," in names else "it"
 
-    with pytest.raises(PacketError) as caught:
-        parsed.replace(**{content: too_large})
-    assert str(caught.value) == f"{cls.__name__}.{content} must have at most {message}"
+    for value in others:
+        with pytest.raises(PacketError) as caught:
+            parsed.replace(**{content: value})
+        assert str(caught.value) == (
+            f"{cls.__name__}.{content} must have {room} to fit {length}: "
+            f"{names} to compute {them} again{then}"
+        )
 
-    longer = cls(**fields | {content: too_large})
-    for packet in with_copies(parsed, on_purpose):
-        with pytest.raises(PacketError, match=f"at most .* to fit {length}:") as caught:
-            packet.replace(**{content: too_large})
-        assert packet.replace(**{content: too_large}, **hint(caught.value)) == longer
-        assert packet.replace(**{content: fits}) == packet
-        # What the caller names is never an error.
-        sizes = {name: getattr(packet, name) for name in SIZES[cls].values()}
-        wrong = packet.replace(**{content: too_large}, **sizes)
-        assert wrong == cls(**fields | sizes | {content: too_large})
-        # Now it is wrong on purpose, and other changes leave it alone.
-        other = next((name for name in BUILD[cls] if name not in SIZES[cls]), "id")
-        assert wrong.replace(**{other: getattr(wrong, other)}) == wrong
-        with pytest.raises(PacketError, match=f"to fit {length}:"):
-            wrong.replace(**{content: too_large})
+        right = cls(**fields | {content: value})
+        for packet in with_copies(parsed, on_purpose):
+            with pytest.raises(
+                PacketError, match=f"must .* to fit {length}:"
+            ) as caught:
+                packet.replace(**{content: value})
+            assert packet.replace(**{content: value}, **hint(caught.value)) == right
+            assert packet.replace(**{content: fits}) == packet
+            # What the caller names is never an error.
+            sizes = {name: getattr(packet, name) for name in SIZES[cls].values()}
+            wrong = packet.replace(**{content: value}, **sizes)
+            # The checksum of a parsed packet doesn't follow.
+            kept = {"checksum": wrong.checksum} if cls is IPv4 else {}
+            assert wrong == cls(**fields | sizes | kept | {content: value})
+            # Now it is wrong on purpose, and the same content is no change.
+            other = next((name for name in BUILD[cls] if name not in SIZES[cls]), "id")
+            assert wrong.replace(**{other: getattr(wrong, other)}) == wrong
+            # An address in SLL that is too short has got zeros at its end.
+            if cls not in (SLL, SLL2) or len(value) > len(fits):
+                assert wrong.replace(**{content: value}) == wrong
 
-    # A length that was never passed is computed again.
-    for packet in with_copies(built):
-        assert packet.replace(**{content: too_large}) == longer
+        # A length that was never passed is computed again.
+        for packet in with_copies(built):
+            assert packet.replace(**{content: value}) == right
+
+
+@pytest.mark.parametrize(("cls", "content", "length", "_"), PAYLOADS)
+def test_a_shorter_payload_is_no_error(
+    cls: Any, content: str, length: str, _: str
+) -> None:
+    packet = cls.parse(bytes(cls(**BUILD[cls] | {content: b"1234"})))
+    shorter = packet.replace(**{content: b"12"})
+    assert getattr(cls.parse(bytes(shorter)), content) == b"12"
+    assert getattr(shorter, length) == getattr(packet, length)
+
+
+def test_new_content_is_filled_up_like_in_a_new_packet() -> None:
+    for options in ([IP_NOP] * 5, [IP_NOP] * 8):
+        packet = ipv4(options=[IP_NOP] * 8, payload=b"1234")
+        assert packet.replace(options=options) == ipv4(
+            options=options, payload=b"1234", checksum=packet.checksum
+        )
+    option = NDPOption.parse(bytes(NDPOption(option_type=1, data=bytes(6))))
+    assert option.replace(data=b"abc") == NDPOption(option_type=1, data=b"abc")
+    assert len(option.replace(data=b"abc")) == 8
+    header = IPv6Extension(next_header=17, options=bytes(6), payload=b"1234")
+    changed = IPv6Extension.parse(bytes(header)).replace(options=b"\1\0")
+    assert changed == header.replace(options=b"\1\0")
+    assert changed.payload == b"1234"
+    # Building with a length that the caller names adds nothing.
+    assert len(option.replace(data=b"abc", length=1)) == 5
+
+
+def test_content_that_was_cut_off_can_stay() -> None:
+    whole: list[tuple[Any, str, bytes]] = [
+        (IPv4, "options", bytes(IPv4(**BUILD[IPv4], options=[IP_NOP] * 12))),
+        (TCP, "options", bytes(TCP(**BUILD[TCP], options=[TCP_NOP] * 12))),
+        (IPv4Option, "data", bytes(IPv4Option(number=7, data=b"12345678"))),
+        (TCPOption, "data", bytes(TCPOption(number=7, data=b"12345678"))),
+        (NDPOption, "data", bytes(NDPOption(option_type=1, data=bytes(14)))),
+        (DNSResponse, "data", bytes(DNSResponse(name="a", rtype=1, data=b"12345678"))),
+    ]
+    for cls, content, data in whole:
+        for size in (1, 2, 3, 5, 6):
+            packet = cls.parse(data[:-size])
+            same = packet.replace(**{content: getattr(packet, content)})
+            assert bytes(same).rstrip(b"\0") == bytes(packet).rstrip(b"\0")
+            with pytest.raises(PacketError, match="to fit"):
+                packet.replace(**{content: getattr(packet, content)[:1]})
+
+
+@pytest.mark.parametrize(
+    ("cls", "length"),
+    [(SLL, "link_layer_address_len"), (SLL2, "link_layer_address_length")],
+)
+def test_an_address_needs_no_more_than_the_header_has_room_for(
+    cls: Any, length: str
+) -> None:
+    fields = BUILD[cls] | {"link_layer_address": b"12345678", length: 20}
+    long = cls.parse(bytes(cls(**fields)))
+    changed = long.replace(link_layer_address=b"abcdefgh")
+    assert (changed.link_layer_address, getattr(changed, length)) == (b"abcdefgh", 20)
+    with pytest.raises(PacketError, match=f"must have exactly 8 bytes to fit {length}"):
+        long.replace(link_layer_address=b"abcdefg")
+
+    # The zeros at the end of an address are a part of it.
+    fields = BUILD[cls] | {"link_layer_address": b"12\0\0\0\0"}
+    zeros = cls.parse(bytes(cls(**fields)))
+    with pytest.raises(PacketError, match=f"must have exactly 6 bytes to fit {length}"):
+        zeros.replace(link_layer_address=b"12")
 
 
 def ipv4(**fields: Any) -> IPv4:
@@ -222,6 +290,26 @@ def test_the_error_names_the_options_if_they_are_too_large_alone() -> None:
 
     with pytest.raises(PacketError, match=message):
         packet.replace(options=[IP_NOP] * 8, payload=b"1", header_length=None)
+
+
+def test_the_error_names_total_length_only_if_it_gets_wrong() -> None:
+    fields: dict[str, Any] = {"options": [IP_NOP] * 8, "payload": b"12345678"}
+    changes: dict[str, Any] = {"options": [IP_NOP] * 4}
+    cases = [
+        (ipv4(**fields), changes, {"header_length", "total_length", "checksum"}),
+        # The header gives 4 bytes to the payload, so the size stays the same.
+        (
+            ipv4(**fields),
+            changes | {"payload": bytes(12)},
+            {"header_length", "checksum"},
+        ),
+        # The length was wrong before, maybe on purpose.
+        (ipv4(**fields, total_length=99), changes, {"header_length", "checksum"}),
+    ]
+    for packet, change, names in cases:
+        with pytest.raises(PacketError, match="must have 5 to 8 bytes") as caught:
+            packet.replace(**change)
+        assert set(hint(caught.value)) == names
 
 
 def test_the_error_names_the_counts_of_all_sections() -> None:
@@ -326,41 +414,46 @@ def test_types_without_a_length_take_any_payload() -> None:
 @pytest.mark.parametrize("cls", CLASSES)
 @given(data=st.data())
 def test_new_content_can_be_read_again(cls: Any, data: st.DataObject) -> None:
-    """What `replace` returns without an error has the whole new content."""
+    """What `replace` returns without an error has the new content and the rest."""
     sizes = SIZES.get(cls, {})
     valid = {
         name: VALID[cls][name] for name in VALID[cls] if name not in sizes.values()
     }
     parsed = cls.parse(bytes(cls(**data.draw(st.fixed_dictionaries(valid)))))
-    # Fewer options leave a gap in the header, which the payload falls into.
-    names = [name for name in valid if name in sizes] or ["payload"]
-    if names[0] not in valid:
+    content = data.draw(
+        st.sampled_from(sorted(valid.keys() & {*sizes, "payload"}) or [""])
+    )
+    if not content:
         return
-    content = data.draw(st.sampled_from(names))
     value = data.draw(valid[content])
-    wanted = content_of(cls, value)
+    value = tuple(value) if isinstance(value, list) else value
 
-    def read(packet: Any) -> Any:
-        return content_of(cls, getattr(packet, content))
+    def read(packet: Any) -> list[Any]:
+        """The new content, and everything else apart from lengths."""
+        names = sorted(valid.keys() - {content, "checksum"})
+        return [
+            content_of(getattr(packet, content)),
+            *(getattr(packet, n) for n in names),
+        ]
 
-    shorter = len(wanted) < len(read(parsed))
-
+    numbers = sizes.values()
+    right = parsed.replace(**{content: value}, **dict.fromkeys(numbers))
+    changes = {
+        name for name in numbers if getattr(right, name) != getattr(parsed, name)
+    }
     try:
         changed = parsed.replace(**{content: value})
     except PacketError as error:
-        assert content in sizes and not shorter
-        wrong = {name: getattr(parsed, name) for name in sizes.values()}
-        cut = cls.parse(bytes(parsed.replace(**{content: value}, **wrong)))
-        try:
-            assert len(read(cut)) < len(wanted)
-        except PacketError:
-            pass  # Without its last records, a message can be malformed.
+        assert sizes[content] in changes <= hint(error).keys()
         changed = parsed.replace(**{content: value}, **hint(error))
+        assert changed == right.replace(
+            **{name: getattr(changed, name) for name in valid}
+        )
     else:
-        if shorter and content != "payload":
-            return
+        shorter = content == "payload" and len(value) < len(parsed.payload)
+        # A payload that was empty has the length 0, which stands for "unknown".
+        unknown = cls is IPv6 and not parsed.payload
+        assert not changes or shorter or unknown
 
-    again = cls.parse(bytes(changed))
-    assert read(again) == wanted
-    for name in valid.keys() - {content, "checksum"}:
-        assert getattr(again, name) == getattr(parsed, name)
+    wanted = [content_of(value), *read(parsed)[1:]]
+    assert read(cls.parse(bytes(changed))) == wanted
