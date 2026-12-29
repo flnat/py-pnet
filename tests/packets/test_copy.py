@@ -331,6 +331,10 @@ DAMAGED: dict[str, tuple[Any, bytes, Any]] = {
         (19, [0, 19, 0, 0], [WRITTEN_OUT, *COUNTS], None, False),
     ),
     "a cut-off message": (DNS, dns(1, 0, QUERY), (0, [0, 0, 0, 0], [], None, True)),
+    "a cut-off message with more questions": (
+        DNS, dns(1, 0, QUERY * 2),
+        (2 * len(QUERY), [2 * len(QUERY), 0, 0, 0], [WRITTEN_OUT], None, True),
+    ),
 }  # fmt: skip
 
 

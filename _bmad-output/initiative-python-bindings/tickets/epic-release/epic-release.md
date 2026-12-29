@@ -69,9 +69,9 @@ This epic aims for Passable in OKR-2, and must not leave the Good band in OKR-3.
 - **E05-REQ-25 — Beta:** WHEN the maintainer merges the release pull request, the workflow shall publish a beta. No text in the repository or on PyPI shall call that version an alpha.
 - **E05-REQ-26 — Linux arm64:** The root tests of the channels shall pass on Linux arm64.
 - **E05-REQ-27 — Speed (OKR-3):** WHEN the benchmark runs, parsing shall be at least 5 times as fast as with scapy on the same machine.
-- **E05-REQ-28 — Beyond the length:** IF a developer passes new content to `replace` that goes beyond a length in the header, and that length is neither computed nor named in the call, THEN `replace` shall raise a `PacketError`.
+- **E05-REQ-28 — Fits the length:** IF a developer passes new content to `replace` that doesn't fit a length in the header, and that length is neither computed nor named in the call, THEN `replace` shall raise a `PacketError`. A payload fits if it isn't longer than the length says. Options, the data of options and records, the records of `DNS` and the address of `SLL` and `SLL2` fit if computing the length would give the same number.
 - **E05-REQ-29 — What to do:** The error shall name the content, how much of it fits, the length, and the fields to pass as `None`. The same call with these fields shall work. Only if a `USBPcap` states an impossible `header_length`, the next error may name `data_length`.
-- **E05-REQ-30 — Nothing else fails:** `replace` shall not raise this error for content that fits, for a length that is computed, named in the call or unknown, or for a call without new content.
+- **E05-REQ-30 — Nothing else fails:** `replace` shall not raise this error for content that fits, for a length that is computed, named in the call or unknown, or for a call without new content. Content that stays the same is not new.
 - **E05-REQ-31 — Building stays free:** Building a packet shall accept a wrong length, as before.
 
 ## Story Coverage Matrix
@@ -122,4 +122,5 @@ S1, S3, S4 and S5 can run at the same time.
 - Finding: 2026-12-29 — From 2026-12-28 09:43 to 2026-12-29 08:11 (UTC), 72 of 99 macOS jobs never started, counting each attempt. GitHub had no machine for 58 of them. The others were replaced by a newer push or cancelled by a person, so S3 looks at the reason and not only at the missing steps.
 - Parked: The number of the beta, and what has to happen between the beta and 1.0. The maintainer decides both when S6 is ready.
 - Decision: 2026-12-29 — `replace` raises an error if new content goes beyond the length that the packet states. That is S7, the last feature before the beta.
+- Decision: 2026-12-29 — It also raises the error for content that is shorter than stated, except for payloads. S7 covers this too.
 - Parked: Which versions get security fixes after 1.0, and whether the root tests on Linux arm64 stay in CI, which would change a workflow. The maintainer decides both together with the beta.

@@ -92,11 +92,12 @@ def test_a_new_payload_is_never_lost(cls: Any) -> None:
     changed = 0
     for size in range(len(whole) + 1):
         try:
-            packet = cls.parse(whole[:size]).replace(**{payload: b"new"})
+            packet = cls.parse(whole[:size]).replace(**{payload: b"another"})
         except PacketError:
             continue
         changed += 1
-        assert getattr(packet, payload) == b"new"
+        # Neighbour discovery options are filled up with zeros.
+        assert getattr(packet, payload).rstrip(b"\0") == b"another"
     assert changed
 
 

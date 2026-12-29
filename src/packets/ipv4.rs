@@ -60,7 +60,7 @@ packet! {
         options(omitted): Items<IPv4Option> = |p| Items(
             p.get_options_iter().map(|option| IPv4Option::own(&option)).collect(),
         ),
-            ItemsInput<IPv4Option> => |p, v| p.put_extension(v.bytes);
+            ItemsInput<IPv4Option> => |p, v| p.put_options(v);
         /// The bytes after the header, up to `total_length`. If that is 0 or
         /// otherwise too small, all of them.
         payload(omitted): Vec<u8> = |p| IPv4::body(p.packet()).to_vec(),
@@ -73,6 +73,7 @@ impl Build for IPv4 {
 
     const LENGTH: Option<Length> = Some(Length::WithHeader("total_length"));
     const HEADER_LENGTH: Option<(&'static str, &'static str)> = Some(("options", "header_length"));
+    const UNIT: usize = WORD;
 
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.set_version(4);
@@ -169,6 +170,7 @@ impl Build for IPv4Option {
 
     const PAYLOAD: &'static str = "data";
     const LENGTH: Option<Length> = Some(Length::WithHeader("length"));
+    const IN_LIST: bool = true;
 
     fn extension_size(data: &[u8]) -> usize {
         Ipv4OptionPacket::new(data).map_or(0, |p| (!one_byte(p.get_number())).into())

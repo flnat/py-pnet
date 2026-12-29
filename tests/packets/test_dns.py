@@ -420,7 +420,9 @@ def test_the_counts_follow_the_sections() -> None:
 
     # A parsed message keeps its counts, like every other length.
     parsed = DNS.parse(bytes(message))
-    assert parsed.replace(responses=[]).response_count == 2
+    assert parsed.replace(responses=[answer(2)] * 2).response_count == 2
+    with pytest.raises(PacketError, match="must have exactly 2 items to fit response_"):
+        parsed.replace(responses=[])
     assert parsed.replace(responses=[], response_count=None) == message.replace(
         responses=[]
     )

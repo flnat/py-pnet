@@ -39,8 +39,8 @@ packet! {
         /// Size of the header in units of 8 bytes, without the first 8 bytes.
         hdr_ext_len(omitted): u8 = |p| p.get_hdr_ext_len(),
             Option<UInt<u8, 8>> => |p, v| p.set_hdr_ext_len(v);
-        /// The bytes of the options. If `hdr_ext_len` is computed, building
-        /// adds zeros until the header is a multiple of 8 bytes long.
+        /// The bytes of the options. Unless you pass a number for `hdr_ext_len`
+        /// too, zeros fill up the header to a multiple of 8 bytes.
         options(omitted): Vec<u8> = |p| p.payload().to_vec(),
             PayloadInput => |p, v| p.put_extension(v);
         /// The bytes after this header.
@@ -53,6 +53,7 @@ impl Build for IPv6Extension {
     type Header = MutableExtensionPacket<'static>;
 
     const HEADER_LENGTH: Option<(&'static str, &'static str)> = Some(("options", "hdr_ext_len"));
+    const UNIT: usize = UNIT;
 
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.compute("hdr_ext_len");

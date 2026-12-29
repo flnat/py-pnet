@@ -249,7 +249,9 @@ def test_cooked_captures_count_the_bytes_of_the_address(cls: Any, length: str) -
     # InfiniBand addresses have 20 bytes, of which the header holds 8.
     long = cls.parse(bytes(packet.replace(**{length: 20})))
     assert (getattr(long, length), long.link_layer_address) == (20, ADDRESS + b"\0\0")
-    assert getattr(long.replace(link_layer_address=b"ab"), length) == 20
+    assert getattr(long.replace(link_layer_address=b"12345678"), length) == 20
+    with pytest.raises(PacketError, match=f"must have exactly 8 bytes to fit {length}"):
+        long.replace(link_layer_address=b"ab")
     assert getattr(long.replace(**{length: None}), length) == 8
     new = {"link_layer_address": b"ab", length: None}
     assert getattr(long.replace(**new), length) == 2

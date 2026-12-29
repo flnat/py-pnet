@@ -194,6 +194,9 @@ macro_rules! packet {
                         }
                     };
                     change(&mut draft)?;
+                    if original.is_some() {
+                        draft.fill::<Self>();
+                    }
                     let data = Self::finish(&mut draft)?.into_boxed_slice();
                     draft.check_header(Self::PAYLOAD, || Self::extension_size(&data))?;
                     if let Some(original) = original {
@@ -232,7 +235,7 @@ macro_rules! packet {
             ///
             /// Lengths and checksums that you never passed are computed again.
             /// Pass None to compute one that you passed or parsed. New content that
-            /// goes beyond a length that you don't name raises `PacketError`.
+            /// doesn't fit a length that you don't name raises `PacketError`.
             $(#[doc = concat!(
                 "For a checksum that covers the IP addresses, call `",
                 stringify!($with_checksum),
