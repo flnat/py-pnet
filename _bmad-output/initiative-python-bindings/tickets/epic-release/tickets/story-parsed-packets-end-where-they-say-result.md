@@ -17,14 +17,14 @@ Tests ran on macOS arm64 with Python 3.12 on the maintainer's computer on 2026-1
 |---|---|---|---|
 | E05-REQ-01 | `end` and `stated_size` in `src/packets/build.rs` | `test_bytes_after_a_packet_are_left_out_or_shown` | Pass for all 36 types: 10 leave the filler out, 26 show it in a field |
 | E05-REQ-01 | The same | `test_an_acknowledgement_in_a_small_frame_equals_the_one_that_was_sent`, `test_an_arp_packet_ends_after_larger_addresses` | Pass |
-| E05-REQ-02 | `end` | `test_a_length_that_cannot_be_right_does_not_count`, `test_a_packet_that_was_cut_off_keeps_what_there_is` | Pass for 26 wrong lengths. Without the check against the header, 3 tests fail. |
+| E05-REQ-02 | `end` | `test_a_length_that_cannot_be_right_does_not_count`, `test_a_packet_that_was_cut_off_keeps_what_there_is` | Pass for 30 wrong lengths. Without the check against the header, 3 tests fail. |
 | E05-REQ-02 | `stated_size` in `src/packets/ipv6.rs` | `test_nothing_follows_an_ipv6_packet_that_says_so` | Pass. Fails without the case for "no next header". |
 | E05-REQ-03 | `body` in `src/packets/build.rs` | `test_a_large_packet_from_its_own_computer_is_shown_whole` | Pass |
 | E05-REQ-04 | `docs/guide.md`, `docs/recipes.md` | `test_the_guide_lists_the_types_that_state_their_end`, `test_code_on_page_prints_what_it_says`, strict docs build | Pass |
 | INV-1 | `from_bytes` in `src/packets/declare.rs` | `test_hostile_bytes_give_a_value_or_packet_error`, `test_packets_that_look_equal_are_equal` | Pass for all 36 types |
 | INV-4 | `src/packets/declare.rs` | `test_packets_keep_their_own_copy` | Pass for all 36 types |
 | INV-6 | `src/pnet/_core.pyi` | `mypy --strict`, stub regenerated | Pass |
-| OKR-3 | `benchmarks/parse_speed.py` | The benchmark with 0.2.0a4 and with this change, 3 times in turns | 0.98 to 0.99 µs per frame before, 0.93 to 0.99 µs after. Both are 50 times as fast as scapy or more. |
+| E05-REQ-27, OKR-3 | `benchmarks/parse_speed.py` | The benchmark with 0.2.0a4 and with this change, 3 times in turns | 0.98 to 0.99 µs per frame before, 0.93 to 0.99 µs after. Both are 50 times as fast as scapy or more. |
 
 ## Rulings
 
