@@ -5,7 +5,7 @@
 Pull requests are squash-merged, so each one becomes a single commit on `main` with the pull request title as its message. release-please builds the version and the changelog from these titles. They follow [Conventional Commits](https://www.conventionalcommits.org):
 
 - `feat: ...` and `fix: ...` appear in the changelog and lead to a release.
-- `feat!: ...` marks a breaking change.
+- `feat!: ...` marks a breaking change. [Versions and support](docs/versions.md) says what counts as one.
 - `docs:`, `ci:`, `test:`, `refactor:`, `build:` and `chore:` don't lead to a release.
 
 If a pull request holds several changes for the changelog, list them in its description. They replace the title in the changelog:

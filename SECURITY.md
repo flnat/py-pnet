@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-py-pnet is in alpha. Only the latest release on PyPI gets security fixes.
+py-pnet is in beta, and only the latest release on PyPI gets security fixes. From 1.0 on, the last two minor versions get them. [Versions and support](docs/versions.md#security-fixes) explains this.
 
 ## Report a vulnerability
 
