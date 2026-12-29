@@ -38,7 +38,7 @@ A developer saves packets with `PcapWriter` to a file that tcpdump and Wireshark
 - **E06-REQ-22 — Other programs:** tcpdump and scapy shall read the same bytes, times and sizes from the file that `PcapWriter` got. libpcap shall read a packet above 262,144 bytes whole, if its link type allows this size.
 - **E06-REQ-23 — No mixed files:** IF an open file is not at its start, or a path ends in `.pcapng`, THEN `PcapWriter` shall raise a `ValueError` and write nothing. A file without a position, such as a pipe, counts as being at its start.
 - **E06-REQ-24 — Flush:** WHEN a developer calls `flush`, other programs shall be able to read every packet written so far.
-- **E06-REQ-25 — Threads:** WHILE several threads write to one `PcapWriter` that got a path, the file shall hold each packet in one piece. The thread that has waited longest shall be next, also if it calls `close`, and also if another one writes without a pause.
+- **E06-REQ-25 — Threads:** WHILE several threads write to one `PcapWriter` that got a path, the file shall hold each packet in one piece. The thread that has waited longest shall be next, also if it calls `close`, and also if another one writes without a pause. While a thread runs its signal handlers, others may pass it, and it keeps its place.
 - **E06-REQ-26 — Save a capture:** The documentation shall show how to save what a channel receives, in at most 5 lines after the imports.
 - **E06-REQ-27 — Short example for writing:** `examples/write_pcap.py` shall write its file without code for the file format.
 - **E06-REQ-34 — Empty captures:** WHEN a developer passes a link type, `PcapWriter` shall write the file header at once, otherwise with the first packet, `flush` or `close`. So a capture without packets is a valid file.
@@ -76,6 +76,7 @@ A developer saves packets with `PcapWriter` to a file that tcpdump and Wireshark
 | E06-REQ-37 | A signal handler and a file object that call the writer while it writes | `RuntimeError`, and no thread waits forever | Automated test with a time limit |
 | E06-REQ-25 | 8 threads that write to one writer | Every packet is in the file once and in one piece | Automated test |
 | E06-REQ-25 | `close` next to threads that write without a pause, to /dev/null | `close` returns | Automated test with a time limit |
+| E06-REQ-25 | A signal handler that writes, waits for a thread behind its own one, or does both in either order | All packets are in the file, and the handler's thread goes on after it | Automated test with a time limit |
 | E06-REQ-13 | A file object that raises `StopIteration` | A `RuntimeError` with its cause, also in `map(writer.write, packets)` | Automated test |
 | E06-REQ-26 | The example that saves a channel | The file holds the frame that the script sent | Test as root in CI |
 | E06-REQ-27 | The example script | The reader gives its two packets back | Automated test |
