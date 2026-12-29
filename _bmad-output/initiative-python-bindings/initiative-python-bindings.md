@@ -24,7 +24,7 @@ A Python developer can do with py-pnet what a Rust developer can do with pnet, o
 |---|---|---|---|---|---|---|---|
 | OKR-1 | Share of the 36 pnet packet types and 2 channel families usable from Python | 0 | 100% of both, every field readable and settable | Passable, plus every constant and checksum helper | Parity with a new pnet release within 30 days | Coverage test against an inventory of pnet's source; every CI run | E01, E02, E03, E04 |
 | OKR-2 | Supported platform and Python pairs where `pip install` uses a wheel and the import works | 1 published wheel (Linux x86_64) | 100% of the v1 matrix | Passable, plus musl Linux | Good, plus Windows | Clean-machine install job; every release | E05 |
-| OKR-3 | Parse Ethernet, IPv4 and TCP headers and read 5 fields, compared with scapy on the same machine | Unknown | 5× | 20× | 50× | Benchmark in the repository; every release | E01 |
+| OKR-3 | Parse Ethernet, IPv4 and TCP headers and read 5 fields, compared with scapy on the same machine | Unknown | 5× | 20× | 50× | Benchmark in the repository; every release | E01, E05 |
 
 ## Capabilities
 
@@ -38,7 +38,7 @@ A Python developer can do with py-pnet what a Rust developer can do with pnet, o
 | E02 | Capture and send on an interface | epic-datalink | OKR-1 |
 | E03 | Send and receive over raw transports | epic-transport | OKR-1 |
 | E04 | Cover the remaining packet types | epic-remaining-packets | OKR-1 |
-| E05 | Release v1 to PyPI | epic-release | OKR-2 |
+| E05 | Release v1 to PyPI, after a beta | epic-release | OKR-2, OKR-3 |
 
 ## Invariants
 
@@ -64,7 +64,7 @@ A Python developer can do with py-pnet what a Rust developer can do with pnet, o
 - Non-goal: packet dissection displays, a sniffing CLI or a scapy-compatible layer.
 - Later: reading and writing capture files, and wheels for musl Linux.
 - Only if somebody asks: Windows wheels, `asyncio` channels, free-threaded wheels, and pnet's `pcap` and `netmap` backends.
-- Touch point: PyPI project `py-pnet` — pre-release and release uploads; owner: E01 for the first alpha, E02 for the next pre-release, E05 for v1.
+- Touch point: PyPI project `py-pnet` — pre-release and release uploads; owner: E01 for the first alpha, E02 for the next pre-release, E05 for the beta and v1.
 
 ## References
 

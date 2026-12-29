@@ -21,7 +21,7 @@ Until now, every test of the channels ran on loopback or virtual interfaces, and
 
 ## Requirements
 
-- **E05-REQ-21 — Real network:** A program with the package from PyPI shall send an ARP request to the router and a DNS question to the computer's own DNS server, and receive both answers, through `pnet.datalink` and `pnet.transport`, on Linux x86_64, Linux arm64 and macOS arm64.
+- **E05-REQ-21 — Real network:** On Linux x86_64, Linux arm64 and macOS arm64, a program with the package from PyPI shall get an answer to an ARP request from the router, and to a DNS question from a DNS server that is reached through the network card. It shall use `pnet.datalink` for ARP, and both `pnet.datalink` and `pnet.transport` for DNS. macOS never delivers UDP to a raw channel, so there the program shall send through `pnet.transport` and receive through `pnet.datalink`.
 - **E05-REQ-22 — Careful check:** The check shall send no other packets, print no addresses, and not stay in the repository.
 - **E05-REQ-26 — Linux arm64:** The root tests of the channels shall pass on Linux arm64.
 
@@ -31,6 +31,7 @@ Until now, every test of the channels ran on loopback or virtual interfaces, and
 - The maintainer agreed to use the network card of GitHub's machines.
 - Must not change: `main`. The pull request is closed without a merge, and the result goes into the result file.
 - Not in this story: scanning, packets to any other host, and a test that needs the internet and stays.
+- The check uses 0.2.0a4. Story 4 changes the errors of the channels afterwards. That is accepted, because nothing else about sending and receiving changes before the beta.
 - If the network of a machine answers no ARP or DNS, the result says so. The check doesn't look for another host.
 
 ## Verification
@@ -38,11 +39,11 @@ Until now, every test of the channels ran on loopback or virtual interfaces, and
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 |---|---|---|---|
 | E05-REQ-21 | An ARP request for the address of the router, through `pnet.datalink` | An ARP reply from that address within a few seconds | One run on each of the three systems |
-| E05-REQ-21 | A DNS question as a UDP packet to the DNS server of the computer, through `pnet.transport` or, where the system hides UDP from raw sockets, through `pnet.datalink` | A DNS answer with the same identifier | One run on each of the three systems |
+| E05-REQ-21 | A DNS question as a UDP packet to a DNS server that is reached through the network card, once through `pnet.datalink` and once through `pnet.transport` | A DNS answer with the same identifier to each. On macOS, `pnet.datalink` receives both. | One run on each of the three systems |
 | E05-REQ-26, INV-2 to INV-5 | `tests/channels` as root on Linux arm64, in a network of its own | All tests pass | One run with Python 3.12 and 3.15 |
 | E05-REQ-22 | The log of the run | No address, and at most a few packets sent | Review before the pull request opens |
 
-Verify: Read the log of the run: each system reports an answer from the router and from the DNS server.
+Verify: Read the log of the run: each system reports an answer from the router and from a DNS server.
 
 ## References
 

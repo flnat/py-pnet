@@ -57,12 +57,12 @@ This epic aims for Passable in OKR-2, and must not leave the Good band in OKR-3.
 - **E05-REQ-13 — Newer runs go first:** IF a pull request is closed, or has a newer commit or a newer run, THEN the workflow shall not restart its older run.
 - **E05-REQ-14 — Careful with rights:** The workflow shall never check out or run code, and `actions: write` shall be its only right to change something.
 - **E05-REQ-15 — Right to open channels:** The documentation shall say how a program gets the right to open channels on Linux and on macOS, and what it means for security to give that right to a Python interpreter.
-- **E05-REQ-16 — Refused channels:** IF the system refuses a channel, or the interface does not exist, THEN the error shall say what is wrong and what helps. Its type and `errno` shall stay the same.
+- **E05-REQ-16 — Refused channels:** IF the program lacks the right to open a channel, or the interface does not exist, THEN the error shall say what is wrong and what helps. Its type and `errno` shall stay the same.
 - **E05-REQ-17 — Wrong arguments:** IF an argument has the wrong type or a DNS name is empty, THEN the error shall name what is accepted, and shall not show an internal name.
-- **E05-REQ-18 — Examples with correct types:** Every Python example in the documentation shall pass `mypy --strict`. Functions of an example may leave out their annotations.
-- **E05-REQ-19 — Field names stay:** The reference shall say that the field names are those of pnet and stay, and shall name the pairs that differ between packet types.
+- **E05-REQ-18 — Examples with correct types:** Every Python example in the documentation shall pass `mypy --strict`. Examples may leave out the annotations of their functions, and use a name again.
+- **E05-REQ-19 — Field names stay:** The reference shall say that the field names are those of pnet, with a few exceptions, and that they stay. It shall name the pairs that differ between packet types. `[renamed]` in `parity/status.toml` lists the exceptions. IF a later pnet renames a field, THEN py-pnet shall keep its own name.
 - **E05-REQ-20 — The other project:** The README and the documentation shall say that `pip install pnet` installs a different project.
-- **E05-REQ-21 — Real network:** A program with the package from PyPI shall send an ARP request to the router and a DNS question to the computer's own DNS server, and receive both answers, through `pnet.datalink` and `pnet.transport`, on Linux x86_64, Linux arm64 and macOS arm64.
+- **E05-REQ-21 — Real network:** On Linux x86_64, Linux arm64 and macOS arm64, a program with the package from PyPI shall get an answer to an ARP request from the router, and to a DNS question from a DNS server that is reached through the network card. It shall use `pnet.datalink` for ARP, and both `pnet.datalink` and `pnet.transport` for DNS. macOS never delivers UDP to a raw channel, so there the program shall send through `pnet.transport` and receive through `pnet.datalink`.
 - **E05-REQ-22 — Careful check:** The check shall send no other packets, print no addresses, and not stay in the repository.
 - **E05-REQ-23 — Promise:** The documentation shall say what counts as a breaking change, which Python versions and systems py-pnet supports, and for how long.
 - **E05-REQ-24 — Wheels (OKR-2):** WHEN a release is built, the workflow shall install every wheel into a fresh environment and run the tests against it on every v1 platform. IF one of them fails, THEN it shall upload nothing.
@@ -113,5 +113,8 @@ S1, S3, S4 and S5 can run at the same time.
 - Decision: 2026-12-29 — S1 and S4 both change the documentation. S1 owns everything about bytes after a packet and about a longer payload in a parsed packet, S4 the rest. So neither waits for the other.
 - Decision: 2026-12-29 — The check on a real network uses the network card of GitHub's machines, in a temporary pull request that is closed without a merge.
 - Finding: 2026-12-29 — The README, the package metadata and the install job exist since the first alpha (story 4 of epic-core-packets). This epic only corrects them.
-- Finding: 2026-12-29 — 72 of 115 macOS jobs never started. GitHub had no machine for 58 of them. The others were replaced by a newer push or cancelled by a person, so S3 looks at the reason and not only at the missing steps.
+- Decision: 2026-12-29 — S5 uses 0.2.0a4 and doesn't wait for S4, which changes the errors of the channels afterwards. That is accepted, because nothing else about sending and receiving changes before the beta.
+- Finding: 2026-12-29 — From 2026-12-28 09:43 to 2026-12-29 08:11 (UTC), 72 of 99 macOS jobs never started, counting each attempt. GitHub had no machine for 58 of them. The others were replaced by a newer push or cancelled by a person, so S3 looks at the reason and not only at the missing steps.
 - Parked: The number of the beta, and what has to happen between the beta and 1.0. The maintainer decides both when S6 is ready.
+- Parked: What `replace` does with a payload or options that go beyond the length that the packet states. The maintainer decides it before the beta. If the answer is an error, this epic gets another story.
+- Parked: Which versions get security fixes after 1.0, and whether the root tests on Linux arm64 stay in CI, which would change a workflow. The maintainer decides both together with the beta.

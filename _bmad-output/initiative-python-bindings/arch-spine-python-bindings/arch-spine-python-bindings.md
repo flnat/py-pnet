@@ -339,7 +339,7 @@ The tests in the same file use a real socket pair in place of a channel. `src/ch
 | E02 Datalink | `src/channels/` | AD-1, AD-3, AD-5, AD-6, AD-8, AD-9, AD-11, AD-13 |
 | E03 Transport | `src/channels/` | AD-1, AD-3, AD-5 to AD-9, AD-11 |
 | E04 Remaining packets | `src/packets/` | AD-2 to AD-5, AD-8, AD-9, AD-11, AD-12, AD-14 |
-| E05 Release | CI and packaging, `src/packets/` | AD-10, AD-14 |
+| E05 Release | CI and packaging, `src/packets/`, `src/channels/` | AD-10, AD-14 |
 
 ## Explicitly deferred decisions
 

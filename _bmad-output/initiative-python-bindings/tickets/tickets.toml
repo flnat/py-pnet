@@ -39,7 +39,7 @@ after = [{ epic = 1, needs = "the packet macro and the parity inventory" }]
 id = 5
 slug = "epic-release"
 title = "Release v1 to PyPI"
-description = "A developer runs pip install py-pnet and follows a documented example."
+description = "A developer installs a beta, and later 1.0, from PyPI, follows a documented example, and knows what stays the same after 1.0."
 covers = ["CAP-4", "E05"]
-okrs = ["OKR-2"]
+okrs = ["OKR-2", "OKR-3"]
 after = [{ epic = 2, needs = "the datalink channels and the release pipeline" }, { epic = 3, needs = "the transport channels" }, { epic = 4, needs = "full packet parity" }]
