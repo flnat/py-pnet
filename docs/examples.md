@@ -4,7 +4,7 @@ Complete programs that need only py-pnet and Python. They are in the [`examples`
 
 ## Write a capture file
 
-Builds a DNS query and a TCP SYN, and saves them as a `.pcap` file that Wireshark and tcpdump can open.
+Builds a DNS query and a TCP SYN, and saves them as a [capture file](captures.md) that Wireshark and tcpdump can open.
 
 ```console
 $ python write_pcap.py demo.pcap

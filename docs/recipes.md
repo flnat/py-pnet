@@ -480,7 +480,7 @@ with datalink.open_channel("eth0") as channel:
             print(packet.source, "->", packet.destination)
 ```
 
-The loop runs until you press Ctrl-C or another thread closes the channel. To wait for a single frame, use `channel.receive(timeout=2.0)`, which raises `TimeoutError` if none arrives. `channel.send(frame)` takes bytes or a packet that starts with its Ethernet header.
+The loop runs until you press Ctrl-C or another thread closes the channel. To wait for a single frame, use `channel.receive(timeout=2.0)`, which raises `TimeoutError` if none arrives. `channel.send(frame)` takes bytes or a packet that starts with its Ethernet header. [Capture files](captures.md#save-what-a-channel-receives) shows how to save the frames.
 
 This script sends a frame to your own computer and captures it, on Linux and on macOS:
 

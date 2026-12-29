@@ -5,9 +5,10 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use pyo3::{PyTraverseError, PyVisit};
 
+use super::file::FileInput;
 use super::packet::CapturedPacket;
 use super::pcap::{Failure, Header};
-use super::source::{FileInput, Source};
+use super::source::Source;
 
 /// Reads the packets of a `.pcap` file, one after another.
 ///
@@ -38,7 +39,7 @@ struct State {
 impl PcapReader {
     #[new]
     #[pyo3(signature = (file, /))]
-    fn new(py: Python<'_>, file: FileInput) -> PyResult<Self> {
+    fn new(py: Python<'_>, file: FileInput<false>) -> PyResult<Self> {
         let mut source = Source::open(py, file)?;
         let header = match Header::read(py, &mut source) {
             Ok(header) => header,

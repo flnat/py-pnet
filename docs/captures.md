@@ -1,6 +1,6 @@
 # Capture files
 
-`pnet.pcap` reads the `.pcap` files that tcpdump and Wireshark write. This needs no root.
+`pnet.pcap` reads and writes the `.pcap` files of tcpdump and Wireshark. This needs no root.
 
 ## Read a file
 
@@ -33,6 +33,75 @@ The class of a packet is `CapturedPacket`, a subclass of `bytes`. The numbers be
 - Two packets with the same bytes are equal, even if their times differ. A `set` keeps only one of them.
 
 The reader goes through the file packet by packet, so the file can be larger than your memory. A packet stays valid after the reader is closed.
+
+## Write a file
+
+```python
+from pnet.packet import EtherType
+from pnet.pcap import PcapWriter
+
+frame = Ethernet(
+    source="02:00:00:00:00:01",
+    destination="02:00:00:00:00:02",
+    ethertype=EtherType.IPV4,
+    payload=b"hello",
+)
+with PcapWriter("new.pcap") as file:
+    file.write(frame)
+```
+
+`write` takes bytes or a packet. A file that is already there is overwritten. The file also holds a time and a size for each packet, and one link type for all:
+
+| You pass | Time | Size on the network | Link type of the file |
+|---|---|---|---|
+| a `CapturedPacket` | its own | its own | its own. All others must have the same one. |
+| anything else | now | its size | Ethernet |
+
+`write` has the arguments `time_ns` and `original_length`, and `PcapWriter` has `link_type`, if you need other values. For bytes that start with an IP header, for example, use `PcapWriter("new.pcap", link_type=LinkType.RAW)`.
+
+### Save what a channel receives
+
+This needs [the right to open channels](channels.md#root-and-permissions). Stop it with Ctrl-C:
+
+```py
+from pnet.datalink import open_channel
+from pnet.pcap import PcapWriter
+
+with open_channel("eth0") as channel, PcapWriter("new.pcap") as file:
+    for frame in channel:
+        file.write(frame)
+```
+
+### Copy some packets of a file
+
+The copy has the same times, sizes and link type. So this works for every kind of capture:
+
+```python
+with PcapReader("capture.pcap") as reader, PcapWriter("large.pcap") as file:
+    for packet in reader:
+        if packet.original_length > 90:
+            file.write(packet)
+
+with PcapReader("large.pcap") as reader:
+    print([packet.time_ns for packet in reader])  # [1700000000123456789]
+```
+
+A packet that you parsed or cut is not a `CapturedPacket` any more, and would get the current time. So pass what it should keep:
+
+```python
+with PcapReader("capture.pcap") as reader, PcapWriter("edited.pcap") as file:
+    for packet in reader:
+        edited = Ethernet.parse(packet).replace(source="02:00:00:00:00:09")
+        file.write(edited, time_ns=packet.time_ns)
+```
+
+`time_ns=None` means "now" here. If the capture isn't from Ethernet, also pass `link_type` to `PcapWriter`.
+
+### Write while others read
+
+Call `flush` to let other programs read what you wrote so far. If you write to a pipe, also pass `link_type`. The file then starts with its header at once, and the reader on the other end doesn't have to wait for the first packet.
+
+`close` and `with` close only a file that `PcapWriter` opened from a path. A file that you opened stays open, and it has to be at its start: you can't add packets to a capture.
 
 ## Times
 
@@ -136,4 +205,12 @@ with PcapReader("cut-off.pcap") as reader:
 
 `PacketError` is a `ValueError`, but `EOFError` isn't. After `EOFError` and `PacketError`, the reader has no more packets. An error of the file itself, such as `BlockingIOError` or another `OSError`, reaches you unchanged. You can then call `next(reader)` again, and it goes on where it stopped.
 
-py-pnet can't read `.pcapng` files yet, which Wireshark writes by default. Convert them with `editcap -F pcap in.pcapng out.pcap`, or choose the format when you save the file in Wireshark.
+`PcapWriter` raises a `ValueError` for what the file can't hold: a time before 1970 or after February 2106, or a packet that is too large for libpcap. For most link types, the limit is 262,144 bytes. The file then stays as it was, and you can go on.
+
+An error of the file itself, such as a full disk, reaches you unchanged. The file can then end inside a packet, so `write` and `flush` raise a `ValueError` from then on. `close` still works, and a reader gets every packet before that.
+
+Several threads can use a writer, and wait for each other. If the same thread calls it again while it writes, for example in a signal handler, it gets a `RuntimeError`.
+
+## Limits
+
+py-pnet can't read `.pcapng` files yet, which Wireshark writes by default. Convert them with `editcap -F pcap in.pcapng out.pcap`, or choose the format when you save the file in Wireshark. `PcapWriter` writes only `.pcap`, with times in nanoseconds.

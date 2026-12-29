@@ -1,56 +1,13 @@
-//! Reads from Python's files, so that everything that Python can open works.
-
-use std::path::PathBuf;
-
-use pyo3::exceptions::{
-    PyBlockingIOError, PyMemoryError, PyTypeError, PyUnicodeDecodeError, PyValueError,
-};
-use pyo3::inspect::PyStaticExpr;
+use pyo3::exceptions::{PyBlockingIOError, PyMemoryError, PyUnicodeDecodeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyBytes, PyString};
-use pyo3::{
-    PyTraverseError, PyTypeInfo, PyVisit, intern, type_hint_identifier, type_hint_subscript,
-    type_hint_union,
-};
+use pyo3::{PyTraverseError, PyVisit, intern};
 
+use super::file::{FileInput, text_mode};
 use crate::support::errors::wrong_type;
 
 /// The most bytes that one call reads.
 const CHUNK: usize = 65_536;
-
-/// What a capture is read from.
-pub enum FileInput {
-    Path(Py<PyAny>),
-    Open(Py<PyAny>),
-}
-
-impl<'py> FromPyObject<'_, 'py> for FileInput {
-    type Error = PyErr;
-
-    const INPUT_TYPE: PyStaticExpr = type_hint_union!(
-        &<PathBuf as FromPyObject<'_, '_>>::INPUT_TYPE,
-        &type_hint_subscript!(
-            type_hint_identifier!("_typeshed", "SupportsRead"),
-            PyBytes::TYPE_HINT
-        )
-    );
-
-    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-        if object.is_instance_of::<PyString>() || object.hasattr("__fspath__")? {
-            return Ok(Self::Path(object.to_owned().unbind()));
-        }
-        if object.hasattr("read")? {
-            return Ok(Self::Open(object.to_owned().unbind()));
-        }
-        let expected = "a path or an open binary file";
-        if object.is_instance_of::<PyBytes>() {
-            return Err(PyTypeError::new_err(format!(
-                "expected {expected}, got bytes. Put the contents of a file into io.BytesIO"
-            )));
-        }
-        Err(wrong_type(expected, object))
-    }
-}
 
 /// A file with the bytes that have arrived from it.
 pub struct Source {
@@ -67,7 +24,7 @@ pub struct Source {
 }
 
 impl Source {
-    pub fn open(py: Python<'_>, input: FileInput) -> PyResult<Self> {
+    pub fn open(py: Python<'_>, input: FileInput<false>) -> PyResult<Self> {
         let (file, ours) = match input {
             FileInput::Path(path) => {
                 // The reader has a buffer of its own.
@@ -131,9 +88,7 @@ impl Source {
             if !error.is_instance_of::<PyUnicodeDecodeError>(py) {
                 return error;
             }
-            let clearer = text_mode();
-            clearer.set_cause(py, Some(error));
-            clearer
+            text_mode(py, "rb", Some(error))
         })?;
         // `read1` of a non-blocking file has the same answer for "nothing yet" and
         // for the end. `read` has two.
@@ -152,7 +107,7 @@ impl Source {
             )));
         }
         if chunk.is_instance_of::<PyString>() {
-            return Err(text_mode());
+            return Err(text_mode(py, "rb", None));
         }
         let chunk = chunk
             .cast_into::<PyBytes>()
@@ -178,10 +133,6 @@ impl Source {
         visit.call(&self.file)?;
         visit.call(&self.read)
     }
-}
-
-fn text_mode() -> PyErr {
-    PyTypeError::new_err("the file is open as text. Open it with the mode \"rb\"")
 }
 
 #[cfg(test)]

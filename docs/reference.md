@@ -134,6 +134,8 @@ The fields have the names that they have in pnet, with few exceptions, and they 
 
 ::: pnet.pcap.PcapReader
 
+::: pnet.pcap.PcapWriter
+
 ::: pnet.pcap.CapturedPacket
 
 ## Network interfaces

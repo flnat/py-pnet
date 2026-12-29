@@ -45,6 +45,7 @@ from pnet.packet import (
     MACAddress,
     PacketError,
 )
+from pnet.pcap import PcapReader
 from tests.channels.test_transport import missing_right
 
 LINUX = sys.platform == "linux"
@@ -802,6 +803,27 @@ class TestExamples:
 
             wait_for(arrived, timeout=30)
         assert line in output.read_text()
+
+    def test_a_channel_is_saved_until_ctrl_c(self, pair: Pair, tmp_path: Path) -> None:
+        page = (Path(__file__).parents[2] / "docs/captures.md").read_text()
+        [code] = re.findall(r"```py\n([^`]*open_channel[^`]*)```", page)
+        path = tmp_path / "new.pcap"
+        code = code.replace('"eth0"', repr(pair[0])).replace(
+            '"new.pcap"', f"{str(path)!r}"
+        )
+        start = time.time_ns()
+        with open_channel(pair[1]) as far, running(code, tmp_path / "output"):
+
+            def is_saved() -> bool:
+                # Python's file writes when its buffer is full.
+                for _ in range(100):
+                    far.send(frame())
+                return path.exists() and path.stat().st_size > 0
+
+            wait_for(is_saved, timeout=30)
+        with PcapReader(path) as reader:
+            times = [p.time_ns or 0 for p in reader if p == bytes(frame())]
+        assert times and start < times[0] <= times[-1] < time.time_ns()
 
     def test_a_sent_packet_is_captured(self) -> None:
         command = [sys.executable, "-c", example("send")]
