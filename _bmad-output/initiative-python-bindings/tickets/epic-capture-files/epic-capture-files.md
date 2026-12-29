@@ -61,7 +61,7 @@ For this epic, INV-4 means that a captured packet stays valid after the reader g
 - **E06-REQ-22 — Other programs:** tcpdump and scapy shall read the same bytes, times and sizes from the file that `PcapWriter` got. libpcap shall read a packet above 262,144 bytes whole, if its link type allows this size.
 - **E06-REQ-23 — No mixed files:** IF an open file is not at its start, or a path ends in `.pcapng`, THEN `PcapWriter` shall raise a `ValueError` and write nothing. A file without a position, such as a pipe, counts as being at its start.
 - **E06-REQ-24 — Flush:** WHEN a developer calls `flush`, other programs shall be able to read every packet written so far.
-- **E06-REQ-25 — Threads:** WHILE several threads write to one `PcapWriter` that got a path, the file shall hold each packet in one piece. The thread that has waited longest shall be next, also if it calls `close`, and also if another one writes without a pause.
+- **E06-REQ-25 — Threads:** WHILE several threads write to one `PcapWriter` that got a path, the file shall hold each packet in one piece. The thread that has waited longest shall be next, also if it calls `close`, and also if another one writes without a pause. While a thread runs its signal handlers, others may pass it, and it keeps its place.
 - **E06-REQ-26 — Save a capture:** The documentation shall show how to save what a channel receives, in at most 5 lines after the imports.
 - **E06-REQ-27 — Short example for writing:** `examples/write_pcap.py` shall write its file without code for the file format.
 - **E06-REQ-28 — Read .pcapng:** WHEN a developer opens a `.pcapng` file, `PcapReader` shall yield the packets of its enhanced, simple and old packet blocks, each with the link type of its interface.

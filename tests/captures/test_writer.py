@@ -795,34 +795,41 @@ def test_a_signal_handler_does_not_wait_for_its_own_thread() -> None:
     ], result.stderr
 
 
-# The handler writes while the same thread waits for its turn, and another one too.
+# The handler runs while its own thread waits for its turn, and another one behind it.
+# The first thread sends the signal and then writes for some more time, or not.
 WAITING = """
-import io, signal, threading, time
+import io, signal, sys, threading, time
 from pnet.pcap import PcapWriter
 
-inside, go_on, packets = threading.Event(), threading.Event(), []
-behind = threading.Thread(target=lambda: writer.write(b"behind"))
+inside, packets = threading.Event(), []
 
 class Slow(io.BytesIO):
     def write(self, data):
         if len(data) > 16 and data[:4] != bytes.fromhex("4d3cb2a1"):
             packets.append(bytes(data[16:]).decode())
-            inside.set()
-            go_on.wait()
+            if len(packets) == 1:
+                inside.set()
+                time.sleep(0.4)
+                signal.raise_signal(signal.SIGALRM)
+                time.sleep(float(sys.argv[1]))
         return len(data)
 
-writer = PcapWriter(Slow(), link_type=1)
-
 def handler(*_):
-    behind.start()
-    time.sleep(0.2)
-    go_on.set()
-    writer.write(b"handler")
+    for step in sys.argv[2:]:
+        if step == "write":
+            writer.write(b"handler")
+        else:
+            behind.join()
 
-threading.Thread(target=writer.write, args=(b"first",)).start()
-inside.wait()
+writer = PcapWriter(Slow(), link_type=1)
+first, behind = (
+    threading.Thread(target=writer.write, args=(name,), daemon=True)
+    for name in (b"first", b"behind")
+)
 signal.signal(signal.SIGALRM, handler)
-signal.setitimer(signal.ITIMER_REAL, 0.2)
+first.start()
+inside.wait()
+threading.Timer(0.2, behind.start).start()
 writer.write(b"second")
 behind.join()
 writer.close()
@@ -830,12 +837,25 @@ print(*packets)
 """
 
 
-def test_a_signal_handler_can_write_while_its_thread_waits() -> None:
+@pytest.mark.parametrize("more_time", ["0", "0.3"])
+@pytest.mark.parametrize("steps", ["write", "join", "write join", "join write"])
+def test_a_signal_handler_can_write_and_wait_for_other_threads(
+    steps: str, more_time: str
+) -> None:
     result = subprocess.run(
-        [sys.executable, "-c", WAITING], capture_output=True, text=True, timeout=30
+        [sys.executable, "-c", WAITING, more_time, *steps.split()],
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
-    # The handler has the place of its thread, or both would wait for each other.
-    assert result.stdout == "first handler second behind\n", result.stderr
+    packets = result.stdout.split()
+    handler = ["handler"] if "write" in steps else []
+    expected = sorted(["first", "second", "behind", *handler])
+    assert sorted(packets) == expected, result.stderr
+    # The thread goes on after its handler.
+    assert packets[0] == "first" and packets.index("second") > len(handler)
+    if "join" in steps:
+        assert packets[-1] == "second"
 
 
 def test_a_signal_ends_the_wait_for_a_turn() -> None:

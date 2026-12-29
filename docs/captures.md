@@ -215,6 +215,8 @@ An error of the file itself, such as a full disk, reaches you unchanged, and `St
 
 Several threads can use a writer. They wait for each other, and the one that has waited longest is next. If the same thread calls it again while it writes, for example in a signal handler, it gets a `RuntimeError`.
 
+Don't wait for other writing threads in a signal handler. It can run in the middle of a packet, and then they wait for the rest of that packet forever. Python's own files have the same limit. Let the handler only set a `threading.Event`, and join the threads after your loop.
+
 ## Limits
 
 py-pnet can't read `.pcapng` files yet, which Wireshark writes by default. Convert them with `editcap -F pcap in.pcapng out.pcap`, or choose the format when you save the file in Wireshark. `PcapWriter` writes only `.pcap`, with times in nanoseconds.
