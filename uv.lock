@@ -648,7 +648,7 @@ wheels = [
 
 [[package]]
 name = "py-pnet"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 source = { editable = "." }
 
 [package.dev-dependencies]

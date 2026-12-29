@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0](https://github.com/flnat/py-pnet/compare/v1.0.0-beta.1...v1.0.0) (2026-12-29)
+
+
+### Features
+
+* keep the API stable until 2.0. The page [Versions and support](https://flnat.github.io/py-pnet/versions/) says what this covers. ([9e19c28](https://github.com/flnat/py-pnet/commit/9e19c288c51a5caac7fa6cab8ee84ce39671c34f))
+
+
+### Bug Fixes
+
+* raise a `ValueError` if a channel for ICMP has `version=6`, or one for ICMPv6 has `version=4`, which is the default. Until now such a channel opened, but no ping ever reached it. ([08e5667](https://github.com/flnat/py-pnet/commit/08e5667bcf30db8ca5fc24545a5bbea54b25dbd2))
+
 ## [1.0.0-beta.1](https://github.com/flnat/py-pnet/compare/v0.2.0-alpha.4...v1.0.0-beta.1) (2026-12-29)
 
 
