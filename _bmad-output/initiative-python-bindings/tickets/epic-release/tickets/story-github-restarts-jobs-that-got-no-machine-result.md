@@ -38,7 +38,7 @@ baseline_revision: "aed3388"
 
 - GitHub copies a job that passed into every later attempt, with a new ID. A count of jobs has to leave out these copies.
 - A restart by the workflow starts `workflow_run` again when the attempt ends. The run 52493354067 waited behind the first one and then skipped its job, because attempt 2 had passed.
-- GitHub doesn't start `workflow_run` for runs whose first attempt `github-actions[bot]` caused, also after the maintainer approved them. None of 18 finished attempts of such runs started it, but all 75 of the maintainer's runs did. GitHub's documentation doesn't mention it. It affects only the release pull request, where "Channels on macOS" isn't a required check.
+- GitHub doesn't start `workflow_run` for runs whose first attempt `github-actions[bot]` caused, also after the maintainer approved them. GitHub's documentation says that events of the `GITHUB_TOKEN` start no other workflow, but not that this still holds after the approval. None of 18 finished attempts of such runs started it, 3 of them with jobs, but all 75 attempts of the maintainer's runs did. It affects only the release pull request, where "Channels on macOS" isn't a required check.
 
 ## Not verified
 
