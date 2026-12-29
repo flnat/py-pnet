@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 import weakref
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -511,7 +512,7 @@ def test_a_packet_must_be_bytes(wrong: Any) -> None:
     assert file.getvalue() == b""
 
 
-@pytest.mark.parametrize("answer", [None, "yes", -1, 10**9])
+@pytest.mark.parametrize("answer", [None, "yes", -1, 10**9, True, False])
 def test_objects_with_other_answers_took_everything(answer: Any) -> None:
     class Collector:
         data = b""
@@ -536,6 +537,64 @@ def test_a_file_that_takes_nothing_is_an_error() -> None:
     with pytest.raises(OSError, match="the file takes no more data"):
         writer.write(b"abc")
     writer.close()
+
+
+def test_the_end_of_an_iterator_is_an_error() -> None:
+    class File(io.BytesIO):
+        """Its methods forget that `next` can raise an error."""
+
+        broken = ""
+
+        def end(self, name: str) -> None:
+            if name == self.broken:
+                next(iter(()))
+
+        def tell(self) -> int:
+            self.end("tell")
+            return super().tell()
+
+        def write(self, data: Any, /) -> int:
+            self.end("write")
+            return super().write(data)
+
+        def flush(self) -> None:
+            self.end("flush")
+
+    def check(call: Callable[[], object]) -> None:
+        with pytest.raises(RuntimeError) as caught:
+            call()
+        assert str(caught.value) == "the file raised StopIteration"
+        assert isinstance(caught.value.__cause__, StopIteration)
+
+    file = File()
+    writer = PcapWriter(file)
+    writer.write(b"abc")
+    file.broken = "write"
+    # `map` passes a StopIteration on, and the loop would just end.
+    check(lambda: list(map(writer.write, [b"abc", b"abc"])))
+    with pytest.raises(ValueError) as refused:
+        writer.write(b"abc")
+    assert str(refused.value) == BROKEN
+
+    file.seek(0)
+    for file.broken in ("tell", "write"):
+        check(lambda: PcapWriter(file))
+    file.broken = "flush"
+    check(PcapWriter(file).flush)
+
+
+def test_the_end_of_an_iterator_in_close(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class File(io.BytesIO):
+        def close(self) -> None:
+            next(iter(()))
+
+    monkeypatch.setattr(io, "open", lambda *_: File())
+    writer = PcapWriter(tmp_path / "capture.pcap")
+    with pytest.raises(RuntimeError, match="^the file raised StopIteration$"):
+        writer.close()
+    assert writer.closed
 
 
 @pytest.mark.parametrize("buffering", [0, -1])
@@ -621,6 +680,63 @@ def test_a_thread_waits_for_its_turn() -> None:
     assert file.getvalue() == start() + entry(b"first", 1)
 
 
+def test_a_thread_that_never_pauses_lets_others_in() -> None:
+    writer = PcapWriter("/dev/null")
+    stop = threading.Event()
+
+    def busy() -> None:
+        with contextlib.suppress(ValueError):  # The writer is closed.
+            while not stop.is_set():
+                writer.write(bytes(1514))
+
+    # If one waits forever, only the test fails and Python can still end.
+    threads = [threading.Thread(target=busy, daemon=True) for _ in range(2)]
+    closer = threading.Thread(target=writer.close, daemon=True)
+    try:
+        for thread in threads:
+            thread.start()
+        time.sleep(0.1)
+        closer.start()
+        closer.join(10)
+        assert writer.closed and not closer.is_alive()
+    finally:
+        stop.set()
+        for thread in threads:
+            thread.join(20)
+
+
+def test_the_thread_that_waits_longest_is_next() -> None:
+    def order() -> list[bytes]:
+        inside, go_on = threading.Event(), threading.Event()
+
+        class Slow(io.BytesIO):
+            def write(self, data: Any, /) -> int:
+                if is_packet(data):
+                    inside.set()
+                    assert go_on.wait(20)
+                return super().write(data)
+
+        file = Slow()
+        writer = PcapWriter(file, link_type=1)
+        threads = []
+        for number in range(6):
+            data = bytes([number])
+            thread = threading.Thread(target=partial(writer.write, data, time_ns=1))
+            threads.append(thread)
+            thread.start()
+            assert inside.wait(20)
+            # Nothing shows from outside that a thread waits.
+            time.sleep(0.05)
+        go_on.set()
+        for thread in threads:
+            thread.join(20)
+        return [bytes(packet) for packet in PcapReader(io.BytesIO(file.getvalue()))]
+
+    # A machine that stalls can start two threads in another order.
+    expected = [bytes([number]) for number in range(6)]
+    assert any(order() == expected for _ in range(3))
+
+
 def test_a_file_that_calls_its_writer_gets_an_error() -> None:
     errors: list[str] = []
 
@@ -679,6 +795,49 @@ def test_a_signal_handler_does_not_wait_for_its_own_thread() -> None:
     ], result.stderr
 
 
+# The handler writes while the same thread waits for its turn, and another one too.
+WAITING = """
+import io, signal, threading, time
+from pnet.pcap import PcapWriter
+
+inside, go_on, packets = threading.Event(), threading.Event(), []
+behind = threading.Thread(target=lambda: writer.write(b"behind"))
+
+class Slow(io.BytesIO):
+    def write(self, data):
+        if len(data) > 16 and data[:4] != bytes.fromhex("4d3cb2a1"):
+            packets.append(bytes(data[16:]).decode())
+            inside.set()
+            go_on.wait()
+        return len(data)
+
+writer = PcapWriter(Slow(), link_type=1)
+
+def handler(*_):
+    behind.start()
+    time.sleep(0.2)
+    go_on.set()
+    writer.write(b"handler")
+
+threading.Thread(target=writer.write, args=(b"first",)).start()
+inside.wait()
+signal.signal(signal.SIGALRM, handler)
+signal.setitimer(signal.ITIMER_REAL, 0.2)
+writer.write(b"second")
+behind.join()
+writer.close()
+print(*packets)
+"""
+
+
+def test_a_signal_handler_can_write_while_its_thread_waits() -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", WAITING], capture_output=True, text=True, timeout=30
+    )
+    # The handler has the place of its thread, or both would wait for each other.
+    assert result.stdout == "first handler second behind\n", result.stderr
+
+
 def test_a_signal_ends_the_wait_for_a_turn() -> None:
     inside, go_on = threading.Event(), threading.Event()
 
@@ -705,7 +864,11 @@ def test_a_signal_ends_the_wait_for_a_turn() -> None:
         signal.signal(signal.SIGUSR1, previous)
         go_on.set()
     thread.join(20)
-    writer.write(b"third")
+    # The main thread is not in the queue any more, or this one would wait forever.
+    thread = threading.Thread(target=lambda: writer.write(b"third"), daemon=True)
+    thread.start()
+    thread.join(20)
+    assert not thread.is_alive()
 
 
 def test_a_file_that_keeps_its_writer_is_freed() -> None:
