@@ -70,7 +70,7 @@ This epic aims for Passable in OKR-2, and must not leave the Good band in OKR-3.
 - **E05-REQ-26 — Linux arm64:** The root tests of the channels shall pass on Linux arm64.
 - **E05-REQ-27 — Speed (OKR-3):** WHEN the benchmark runs, parsing shall be at least 5 times as fast as with scapy on the same machine.
 - **E05-REQ-28 — Beyond the length:** IF a developer passes new content to `replace` that goes beyond a length in the header, and that length is neither computed nor named in the call, THEN `replace` shall raise a `PacketError`.
-- **E05-REQ-29 — What to do:** The error shall name the content, how much of it fits, the length, and the fields to pass as `None`. The same call with these fields shall work.
+- **E05-REQ-29 — What to do:** The error shall name the content, how much of it fits, the length, and the fields to pass as `None`. The same call with these fields shall work. Only if a `USBPcap` states an impossible `header_length`, the next error may name `data_length`.
 - **E05-REQ-30 — Nothing else fails:** `replace` shall not raise this error for content that fits, for a length that is computed, named in the call or unknown, or for a call without new content.
 - **E05-REQ-31 — Building stays free:** Building a packet shall accept a wrong length, as before.
 

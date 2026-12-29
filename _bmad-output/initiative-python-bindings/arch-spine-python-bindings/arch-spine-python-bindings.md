@@ -258,7 +258,7 @@ flowchart TD
   - Fields without new content shall never raise this error, even if the length is wrong already. New options that push the payload beyond `total_length` of `IPv4` count as new content.
   - Building shall accept every length (AD-4).
 - **Covered:** the payload of `IPv4`, `IPv6`, `UDP` and `USBPcap`; the options of `IPv4`, `TCP` and `IPv6Extension`, the data of `IPv6Routing` and the `header_payload` of `USBPcap`; the data of `IPv4Option`, `TCPOption`, `NDPOption` and `DNSResponse`; the four sections of `DNS`; the address of `SLL` and `SLL2`.
-- **Not covered:** `ARP` and `DNSQuery` state their end, but have no content that can go beyond it. `Ethernet` and `VLAN` can hold a length up to 1500 in `ethertype`, but pnet treats it as a protocol, nothing computes it, and `parse` keeps all bytes. The payload of `DNS` ends nowhere.
+- **Not covered:** The addresses of `ARP` and the `chaddr` of `DHCP` have a fixed size, and py-pnet reads them at fixed places, whatever `hw_addr_len`, `proto_addr_len` and `hlen` say. The name in `DNSQuery` states its own end. `Ethernet` and `VLAN` can hold a length up to 1500 in `ethertype`, but pnet treats it as a protocol, nothing computes it, and `parse` keeps all bytes. The payload of `DNS` ends nowhere.
 - **Why:** The maintainer chose it on 2026-12-29. Since AD-14, `parse` leaves out what lies beyond the stated length, so the end of a longer payload disappeared without a warning.
 - **Not chosen:** computing the length again without being asked. A parsed packet counts as passed by the caller (AD-4), and a test of other software may need the old length.
 

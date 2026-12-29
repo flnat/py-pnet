@@ -141,12 +141,19 @@ pub struct Excess {
     pub field: &'static str,
     pub length: &'static str,
     pub limit: usize,
+    /// What the limit counts.
+    pub unit: &'static str,
 }
 
 impl Excess {
     /// Also says which fields to compute again.
-    fn problem(&self, unit: &str, names: &[&str]) -> String {
-        let Self { length, limit, .. } = self;
+    fn problem(&self, names: &[&str]) -> String {
+        let Self {
+            length,
+            limit,
+            unit,
+            ..
+        } = self;
         let end = if *limit == 1 { "" } else { "s" };
         let them = if names.len() == 1 { "it" } else { "them" };
         let names = names.join("=None, ");
@@ -242,6 +249,7 @@ pub trait Build {
                     field,
                     length,
                     limit,
+                    unit: "byte",
                 });
             }
         }
@@ -256,6 +264,7 @@ pub trait Build {
                         field: Self::PAYLOAD,
                         length,
                         limit,
+                        unit: "byte",
                     });
                 }
             }
@@ -264,19 +273,22 @@ pub trait Build {
                 // does so because the header grows.
                 let counts = stated >= Self::whole_header(original).min(Self::whole_header(data));
                 let grows = new_variable.is_some() && draft.size() > original.len();
-                if counts && (new_payload || grows) && draft.keeps(length) && draft.size() > stated
-                {
+                if counts && (new_payload || grows) && draft.keeps(length) {
                     let (field, size) = match new_variable {
                         Some(field) if !new_payload || draft.header_len() > stated => {
                             (field, draft.extension_len())
                         }
                         _ => (Self::PAYLOAD, draft.payload_len()),
                     };
-                    excesses.push(Excess {
-                        field,
-                        length,
-                        limit: stated.saturating_sub(draft.size() - size),
-                    });
+                    let limit = stated.saturating_sub(draft.size() - size);
+                    if size > limit {
+                        excesses.push(Excess {
+                            field,
+                            length,
+                            limit,
+                            unit: "byte",
+                        });
+                    }
                 }
             }
         }
@@ -293,13 +305,14 @@ pub trait Build {
     fn has_possible_size(draft: &Draft<Self::Header>, data: &[u8]) -> bool {
         let size = draft.extension_len();
         let announced = Self::extension_size(data);
-        if !draft.cut_off {
-            return size == announced || Self::accepts_extension(size);
+        if size == announced {
+            return !draft.cut_off;
         }
         // The header announced more when it was parsed. It can announce less
         // now, if its length was changed.
         let most = Self::extension_size(&vec![0xFF; Self::header_size()]);
-        size < announced || size > announced && size < most && Self::accepts_extension(most)
+        let was_cut_off = size < announced || size < most && Self::accepts_extension(most);
+        Self::accepts_extension(size) || draft.cut_off && was_cut_off
     }
 
     /// Whether the other pieces of a pickled packet fit this type.
@@ -324,6 +337,8 @@ pub struct Draft<H> {
     passed: Vec<&'static str>,
     /// Why a value cannot be written.
     problem: Option<PyErr>,
+    /// New content that is too large, if its length stays as it is.
+    excesses: Vec<Excess>,
     addresses: Option<(IpAddr, IpAddr)>,
     /// Whether the size limit applies. Parsed packets may already exceed it
     /// and stay editable, until an argument sets their size.
@@ -369,6 +384,7 @@ impl<H: Header> Draft<H> {
             requested: Vec::new(),
             passed: Vec::new(),
             problem: None,
+            excesses: Vec::new(),
             addresses: recipe.addresses,
             check_size: false,
             cut_off,
@@ -405,12 +421,14 @@ impl<H: Header> Draft<H> {
     /// a reader would stop there. `checksum` says whether the packet has one,
     /// and whether it covers the IP addresses.
     pub fn check_lengths<B: Build<Header = H>>(
-        &self,
+        &mut self,
         original: &[u8],
         data: &[u8],
         checksum: Option<bool>,
     ) -> PyResult<()> {
-        let excesses = B::excesses(self, original, data);
+        let noted = std::mem::take(&mut self.excesses);
+        let mut excesses = B::excesses(self, original, data);
+        excesses.extend(noted.into_iter().filter(|excess| self.keeps(excess.length)));
         let Some(first) = excesses.first() else {
             return Ok(());
         };
@@ -421,14 +439,14 @@ impl<H: Header> Draft<H> {
             Some(_) => names.push("checksum"),
             None => {}
         }
-        let problem = first.problem("byte", &names) + and_then;
+        let problem = first.problem(&names) + and_then;
         Err(self.error(first.field, &problem))
     }
 
-    /// Notes that new content goes beyond a length that stays as it is.
-    pub fn limit(&mut self, size: usize, unit: &str, excess: Excess) {
-        if self.keeps(excess.length) && size > excess.limit {
-            self.refuse(excess.field, &excess.problem(unit, &[excess.length]));
+    /// Notes that new content goes beyond a length, for `check_lengths`.
+    pub fn limit(&mut self, size: usize, excess: Excess) {
+        if size > excess.limit {
+            self.excesses.push(excess);
         }
     }
 

@@ -47,8 +47,9 @@ packet! {
                     field: "link_layer_address",
                     length: "link_layer_address_len",
                     limit: p.get_link_layer_address_len().into(),
+                    unit: "byte",
                 };
-                p.limit(v.given, "byte", excess);
+                p.limit(v.given, excess);
             };
         /// Protocol of the payload. Compare with `EtherType`.
         protocol: u16 = |p| p.get_protocol().0,
@@ -119,8 +120,9 @@ packet! {
                     field: "link_layer_address",
                     length: "link_layer_address_length",
                     limit: p.get_link_layer_address_length().into(),
+                    unit: "byte",
                 };
-                p.limit(v.given, "byte", excess);
+                p.limit(v.given, excess);
             };
         /// Everything after the header.
         payload(omitted): Vec<u8> = |p| p.payload().to_vec(),

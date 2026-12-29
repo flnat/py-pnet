@@ -7,7 +7,7 @@ covers: ["E05-REQ-23", "E05-REQ-24", "E05-REQ-25"]
 okrs: ["OKR-2"]
 invariants: ["INV-6"]
 context: ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md"]
-after: [1, 2, 4, 5]
+after: [1, 2, 4, 5, 7]
 refined: true
 hitl: true
 risk: medium

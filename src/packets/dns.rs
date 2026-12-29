@@ -576,8 +576,9 @@ fn put_section(draft: &mut DNSDraft, section: usize, list: List) {
         field: SECTIONS[section],
         length: COUNTS[section],
         limit: number(draft.packet(), 4 + 2 * section).map_or(0, usize::from),
+        unit: "item",
     };
-    draft.limit(list.count, "item", excess);
+    draft.limit(list.count, excess);
 }
 
 fn set_bits(draft: &mut DNSDraft, byte: usize, shift: u32, value: u8) {

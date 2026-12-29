@@ -216,6 +216,33 @@ def test_the_error_names_the_payload_if_the_options_fit() -> None:
         packet.replace(options=[IP_NOP] * 4, payload=b"12345")
 
 
+def test_the_error_names_the_options_if_they_are_too_large_alone() -> None:
+    packet = ipv4(payload=b"1234")
+    message = r"^IPv4.options must have at most 3 bytes to fit total_length: "
+
+    with pytest.raises(PacketError, match=message):
+        packet.replace(options=[IP_NOP] * 8, payload=b"1", header_length=None)
+
+
+def test_the_error_names_the_counts_of_all_sections() -> None:
+    message = DNS.parse(bytes(DNS(responses=[RECORD], authorities=[RECORD])))
+    records = [RECORD, RECORD]
+    changes: dict[str, Any] = {
+        "queries": [QUESTION], "responses": records, "authorities": records,
+        "additional": records,
+    }  # fmt: skip
+
+    with pytest.raises(PacketError) as caught:
+        message.replace(**changes, additional_rr_count=None)
+    assert str(caught.value) == (
+        "DNS.queries must have at most 0 items to fit query_count: "
+        "pass query_count=None, response_count=None, authority_rr_count=None "
+        "to compute them again"
+    )
+    changed = message.replace(**changes, additional_rr_count=None, **hint(caught.value))
+    assert changed == DNS(**changes)
+
+
 def test_a_length_that_says_unknown_is_no_limit() -> None:
     assert ipv4(total_length=0).replace(payload=b"new").payload == b"new"
     ipv6 = IPv6(**BUILD[IPv6], payload_length=0)
@@ -250,6 +277,16 @@ def test_a_length_that_is_already_wrong_allows_other_changes() -> None:
     assert len(changed.replace(options=[], header_length=None)) == 28
     with pytest.raises(PacketError, match="IPv4.payload must have at most 1 byte to"):
         packet.replace(payload=b"123")
+
+
+def test_a_payload_that_takes_no_room_is_no_error() -> None:
+    # The header has 24 bytes, but the packet states 20 on purpose.
+    fields: dict[str, Any] = BUILD[IPv4] | {"header_length": 5, "total_length": 20}
+    packet = IPv4(**fields, options=[IP_NOP])
+
+    assert packet.replace(payload=b"") == packet
+    with pytest.raises(PacketError, match="IPv4.payload must have at most 0 bytes to"):
+        packet.replace(payload=b"1")
 
 
 def test_a_repaired_header_makes_the_length_count() -> None:
