@@ -1,7 +1,7 @@
 ---
 title: "Channels work on a real network and on Linux arm64"
 ticket: 5
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "aed3388"
@@ -33,6 +33,7 @@ Pull request #43 ran the check on GitHub's machines on 2026-12-29 (run 524857184
 
 ## Not verified
 
+- INV-5 for `pnet.transport` on Linux arm64. Its test runs only as a normal user, so it was not among these root tests. The root tests showed the `PermissionError` only for `pnet.datalink`.
 - IPv6 and TCP on a real network, macOS on x86_64, and a network card that is not in a virtual machine.
 
 ## Review
