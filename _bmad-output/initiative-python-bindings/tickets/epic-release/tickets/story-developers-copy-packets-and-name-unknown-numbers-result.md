@@ -1,7 +1,7 @@
 ---
 title: "Developers copy packets and name unknown numbers"
 ticket: 2
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "3079279"
@@ -43,7 +43,7 @@ By hand: a parsed packet went through a `multiprocessing` pool and came back equ
 ## Findings
 
 - On macOS, pnet panics if the name of an interface has more than 16 bytes. The system allows no such name, but a damaged pickle could have one. Loading refuses it.
-- Built DNS messages can hold records with a wrong length. Loading can't check how many records such a section has, only that the number is possible. So a damaged pickle can load with a wrong computed count. The same is true for a cut-off TCP header with a computed checksum but no addresses. Both are harmless, because `replace` still gives valid values or a `PacketError`.
+- Built DNS messages can hold records with a wrong length. Loading can't check how many records such a section has, only that the number is possible. So a damaged pickle can load with a wrong computed count, and `replace` keeps it until the section or its count is replaced. This is harmless, because a caller can pass a wrong count too. A cut-off TCP header with a computed checksum but no addresses also loads. It behaves like a parsed one.
 
 ## Not verified
 
@@ -51,4 +51,4 @@ By hand: a parsed packet went through a `multiprocessing` pool and came back equ
 
 ## Review
 
-Level: low, one inline pass by the author. An independent reviewer then read the pull request and tried 3.2 million damaged pickles, 2.7 million recipes and 1.9 million random packets. There was no crash and no copy that differs. The reviewer planted faults of their own, and the tests missed two. Both are covered now.
+Level: low, one inline pass by the author. An independent reviewer then read the pull request and tried 3.2 million damaged pickles, about 4.5 million recipes and 1.9 million random packets. There was no crash and no copy that differs. The reviewer planted faults of their own, and the tests missed two. Both are covered now.

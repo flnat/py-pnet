@@ -3,7 +3,7 @@
 import copy
 import pickle
 from enum import IntEnum
-from typing import Any, assert_type
+from typing import Any, assert_type, get_type_hints
 
 import pytest
 
@@ -114,6 +114,12 @@ def test_other_values_are_an_error(numbers: type[Number]) -> None:
         assert value not in numbers
         with pytest.raises(ValueError, match=f"is not a valid {numbers.__name__}"):
             numbers(value)
+
+
+@every_type
+def test_programs_can_read_the_annotations(numbers: type[Number]) -> None:
+    get_type_hints(numbers)  # Raises no error.
+    get_type_hints(numbers._missing_)
 
 
 def test_a_number_without_a_name_works_like_any_other() -> None:
