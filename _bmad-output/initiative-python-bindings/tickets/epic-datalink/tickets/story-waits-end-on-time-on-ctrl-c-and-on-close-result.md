@@ -1,7 +1,7 @@
 ---
 title: "Waits end on time, on Ctrl-C and on close"
 ticket: 1
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "d2acd5c"
@@ -11,7 +11,7 @@ baseline_revision: "d2acd5c"
 
 ## Verification & AC Proof
 
-Tests ran on macOS arm64 with Python 3.12 and 3.15 on 2026-12-27, in a debug build and as a normal user: 19 Rust tests passed, 17 of them new. 30 more runs, 6 at a time, passed too. Linux is checked in CI.
+Tests ran on macOS arm64 with Python 3.12 and 3.15 on 2026-12-27, in a debug build and as a normal user: 19 Rust tests passed, 17 of them new. 30 more runs, 6 at a time, passed too. The tests also pass on Linux with both versions (run 52312358011).
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|

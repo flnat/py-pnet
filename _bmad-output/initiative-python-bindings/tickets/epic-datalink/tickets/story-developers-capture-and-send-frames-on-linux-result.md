@@ -1,7 +1,7 @@
 ---
 title: "Developers capture and send frames on Linux"
 ticket: 3
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "57f817b"
@@ -23,7 +23,7 @@ The tests that need root ran on GitHub's Linux machines with Python 3.12 and 3.1
 | E02-REQ-15 | Default of `read_buffer_size` | `test_the_longest_frame_arrives_whole` | Pass |
 | E02-REQ-16 | `Receiver::receive` | `test_an_interface_that_goes_down_is_an_error` | Pass |
 | E02-REQ-19, INV-1 | `DatalinkChannel::send` | `test_a_frame_without_a_whole_header_is_refused` | Pass |
-| E02-REQ-24 | `.github/workflows/ci.yml`, `tests/channels/root.py` | `tests/channels/test_root.py`, CI step "Channel tests as root on Linux" | Pass. The transport work built this step. |
+| E02-REQ-24 | `.github/workflows/ci.yml`, `tests/channels/root.py` | `tests/channels/test_root.py`, CI step "Channel tests as root on Linux" | Pass. The transport work built this step. On `main`, the root tests passed on macOS with Python 3.12 and 3.15 at d438375 (run 52318355742, attempt 2) and at 75dcf5b (run 52323379657, attempt 5). After the merges of #27, #28, #32 and #36, GitHub had no macOS machine. The macOS jobs for #31 (run 52376509134) were still waiting for one when this was written. |
 | INV-2, INV-3 | `src/channels/wait.rs` | `test_ctrl_c_ends_a_wait`, `test_threads_share_a_channel`, `test_a_timeout_ends_on_time` | Pass |
 | INV-4 | `Receiver::receive` | `test_frames_stay_valid` | Pass |
 | Hardware address, label | `src/channels/interface.rs` | `test_a_tunnel_has_no_hardware_address`, `test_a_label_is_not_an_interface`, `reads_only_hardware_addresses_with_6_bytes` | Pass. Without the corrections, both tests failed in CI. |

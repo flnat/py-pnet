@@ -1,7 +1,7 @@
 ---
 title: "Developers list network interfaces"
 ticket: 2
-status: built
+status: done
 interactive: false
 review: "low"
 baseline_revision: "d8ffee2"
@@ -15,8 +15,8 @@ Tests ran on macOS arm64 with Python 3.12 on 2026-12-27, in a debug build and as
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|
-| E02-REQ-07 | `src/channels/interface.rs`, `src/pnet/datalink.py` | `test_agrees_with_the_tool_of_the_system`, `test_has_the_names_and_numbers_of_the_socket_module`, `test_the_loopback_interface`, `an_interface_that_is_gone_is_not_listed` | Pass on macOS. Linux is checked in CI. |
-| E02-REQ-07 | `interfaces` in `src/channels/interface.rs` | `test_a_failed_system_call_is_an_os_error` | Runs only on Linux, in CI |
+| E02-REQ-07 | `src/channels/interface.rs`, `src/pnet/datalink.py` | `test_agrees_with_the_tool_of_the_system`, `test_has_the_names_and_numbers_of_the_socket_module`, `test_the_loopback_interface`, `an_interface_that_is_gone_is_not_listed` | Pass on macOS and Linux |
+| E02-REQ-07 | `interfaces` in `src/channels/interface.rs` | `test_a_failed_system_call_is_an_os_error` | Pass on Linux. Skipped on macOS. |
 | E02-REQ-08 | `NetworkInterface::mac` | `a_missing_or_hidden_hardware_address_is_none` | Pass |
 | INV-6 | `src/pnet/_core.pyi` | `mypy --strict`, stub regenerated | Pass |
 | AD-11 | `parity/extract.py`, `parity/status.toml` | `tests/test_parity.py` | Pass. The inventory now holds pnet's sender and receiver traits and the 5 transport iterators, all pending. |

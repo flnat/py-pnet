@@ -9,6 +9,7 @@ sources: [_bmad-output/initiative-python-bindings/initiative-python-bindings.md,
 companions: [_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md, _bmad-output/initiative-python-bindings/tickets/epic-datalink/channels-plan.md]
 after: []
 refined: true
+status: done
 risk: high
 ---
 
@@ -99,13 +100,10 @@ S1 comes first, because epic-transport needs it too. S2 can run at the same time
 
 ## Notes
 
+- Result: 2026-12-28 — Done, with #20, #22, #25, #32, #34 and #36. Channels on interfaces work on Linux and macOS, and the parity test reports the datalink family as bound. Not verified: WireGuard and `ipsec` interfaces, a fanout group of another program, that `receive` keeps waiting on macOS when an interface goes down, and traffic over a real network. The result files name smaller gaps.
+- Result: 2026-12-28 — The package `0.2.0a4` from PyPI works as root on GitHub's machines: on Linux with Python 3.12 and 3.15 (run 52384847188), and on macOS arm64 with Python 3.12 (run 52384847253, attempt 3). It ran the example from `docs/recipes.md` that sends a frame and captures it, and the IPv4 ping from `docs/channels.md`. The test checked the version, and that the compiled library is the one in the environment where uv had installed the release from PyPI. It was in #37, which was closed without a merge. The packages for Linux on arm64 and for macOS on Intel passed the tests of a normal user before the upload (run 52376509226, attempt 2), the one for Intel through Rosetta on an arm64 machine. No channel was opened on these two platforms.
 - Decision: 2026-12-27 — The wait loop comes first in this epic, because epic-transport waits for it.
 - Decision: 2026-12-27 — The maintainer agreed to [channels-plan.md](channels-plan.md): root tests only on GitHub's machines, an error for Linux-only options on macOS, plain bytes from `receive`, and corrections for pnet's bugs in py-pnet. It holds the Python API, the test plan and 24 findings in pnet.
 - Decision: 2026-12-27 — The maintainer does not want bug reports at libpnet for now.
 - Decision: 2026-12-27 — A finding that was only read needs a test that shows it before py-pnet works around it, where a test is possible. If it turns out to be wrong, the workaround is dropped.
 - Finding: 2026-12-27 — pnet loses the VLAN tag of received frames on Linux. py-pnet therefore receives them itself on the socket that pnet set up (AD-13).
-- The "Done when" script is the example in `docs/recipes.md` that sends a frame and captures it. After the release, it runs with the package from PyPI on GitHub's Linux and macOS machines, together with the IPv4 ping from `docs/channels.md`, because no channel of `pnet.transport` from the released packages has been opened yet either. That needs no new or changed workflow:
-  1. A draft pull request adds one test file in `tests/channels`. That starts the workflows "CI" on Linux and "Channels on macOS".
-  2. A test without root creates the virtual environment `/tmp/published` and installs the release there with `uv pip install --python /tmp/published/bin/python --no-config --only-binary :all: py-pnet==<version>`. Without `--python`, uv would take the environment of the project. The tests as a normal user run before those as root, which have no internet on Linux.
-  3. A test as root runs the example and the ping with the Python of that environment, in an empty folder. It also checks that `pnet` comes from that environment and has the version of the release.
-  4. The pull request is closed without a merge. This epic and epic-transport record both runs.
