@@ -1,7 +1,7 @@
 ---
 title: "Architecture spine: Python bindings for pnet"
 template: arch-spine
-version: 1.6.0
+version: 1.7.0
 status: final
 created: 2026-12-27
 updated: 2026-12-29
@@ -9,8 +9,8 @@ sources:
   - ../prd-python-bindings/prd-python-bindings.md
   - https://github.com/libpnet/libpnet/tree/v0.35.0
   - https://github.com/PyO3/pyo3/blob/main/CHANGELOG.md
-  - https://www.ietf.org/archive/id/draft-ietf-opsawg-pcap-05.txt
-  - https://www.ietf.org/archive/id/draft-ietf-opsawg-pcapng-03.txt
+  - https://www.ietf.org/archive/id/draft-ietf-opsawg-pcap-09.txt
+  - https://www.ietf.org/archive/id/draft-ietf-opsawg-pcapng-06.txt
 ---
 
 # Architecture spine: Python bindings for pnet
@@ -162,8 +162,9 @@ flowchart TD
 | Raw access denied | `PermissionError` (INV-5) |
 | An option or a kind of frame that the operating system doesn't support | `NotImplementedError` that names it |
 | Any other system failure | `OSError` with its `errno` |
-| A capture file ends in the middle of a packet | `EOFError` (AD-19) |
+| A capture file ends inside a packet, a block or its header | `EOFError` (AD-19) |
 | A capture reader or writer is closed | `ValueError`, like Python's own files |
+| A capture reader is in use by another thread | `RuntimeError` (AD-19) |
 
 - **How:** `os_error` in `src/channels/errors.rs` converts system errors, because PyO3's own conversion drops the `errno`. `ChannelClosedError` is defined in Python, because PyO3 0.30 crashes when it frees an object of a Rust class that extends `OSError`.
 
@@ -279,14 +280,16 @@ flowchart TD
 - **Prevents:** a second way to open files, a dependency that decides which files are readable, and a reader that is slower than the parsing.
 - **Rule:**
   - py-pnet shall read and write the formats with its own code in `src/captures/`.
-  - It shall reach every file through a Python file object. It shall open a path with Python's `open`, so names, errors and permissions are those of Python.
-  - The reader shall ask for up to 64 KiB at a time and take what it gets, with `read1` if the object has it. So a packet from a pipe isn't held back.
-  - The writer shall pass each packet to the file in one call, together with its header.
+  - It shall reach every file through a Python file object. It shall open a path with Python's `open`, so names, errors and permissions are those of Python. It shall refuse a path as `bytes`, because that is nearly always the contents of a file, and point to `io.BytesIO`.
+  - The reader shall ask for up to 64 KiB at a time and take what it gets, with `read1` if the object has it. So a packet from a pipe isn't held back. IF `read1` returns nothing, THEN the reader shall ask again with `read(1)`: on a non-blocking file, `read1` returns `b""` for "no data yet" and for the end, and only `read` tells them apart (tested with Python 3.12 to 3.15).
+  - The writer shall pass each packet to the file in one call, together with its header. After an error of the file, only `close` shall work: a part of a packet can be in the file, and everything after it would be unreadable.
   - py-pnet shall close only a file that it opened.
-- **Why Rust:** a spike on macOS arm64 read packets of 514 bytes from a file of 500,000. The version in Rust took 88 ns for each, the same reader in Python 390 ns, and scapy's `RawPcapReader` 457 ns. With Ethernet, IPv4 and TCP parsed, it was 444 against 772 ns.
-- **Why no crate:** `pcap-file` 3.0.0 is the best of them. It allows Rust 1.85, and its MIT licence fits. But a test showed that it can't keep our rules:
-  - It reports a packet or block above its fixed buffer of 8 MB as the end of the file, so a good file looks cut off.
-  - It refuses a packet whose original size is below the captured one, which the format allows, and one above the limit in the file header, which libpcap reads up to that limit.
+- **Why Rust:** a spike on macOS arm64 read packets of 514 bytes from a file of 500,000. The version in Rust took 87 ns for each, the same reader in Python 390 ns, and scapy's `RawPcapReader` 457 ns. With Ethernet, IPv4 and TCP parsed, it was 424 against 772 ns.
+- **Why no crate:** `pcap-file` 3.0.0 is the best of them. It allows Rust 1.85, and its MIT licence fits. A buffer that is large enough and its functions for raw packets can read what its normal ones refuse. But it doesn't fit our rules (tested, or read in its code):
+  - The size of its buffer has to be chosen when opening, and is reserved at once. A reader that takes 128 MiB for one packet would always need them.
+  - A packet above the buffer and a missing end give the same error, so a good file can look cut off.
+  - An unknown block has to fit into the buffer, although we only want to skip it.
+  - It doesn't separate the upper bits of the link type field, so Ethernet with a stated checksum has an unknown link type.
   - It brings 7 more crates into the build, 4 of them only for macros.
   - `pcap-parser` 0.17.0 needs `nom` and leaves the blocks and times to the caller. What py-pnet needs from the formats is small: two headers, and 5 kinds of blocks.
 
@@ -295,15 +298,19 @@ flowchart TD
 - **Binds:** E06
 - **Prevents:** times that lose digits, packets read as the wrong type, scripts that take a damaged file for a complete one, and a second kind of result that channels could never return.
 - **Rule:**
-  - `CapturedPacket` shall be a subclass of `bytes` with `time_ns`, `link_type` and `original_length`. None of them can be set later (AD-3). It works with `copy` and `pickle`.
+  - `CapturedPacket` shall be a subclass of `bytes` with `time_ns`, `link_type` and `original_length`. None of them can be set later (AD-3). Its constructor takes only keywords after the bytes, and has no default for the time and the link type.
+  - `copy` returns the same object, and a pickle refers to a function of pnet (AD-15). The class needs its own methods for both, because Python's own way calls the constructor without keywords.
   - It compares like `bytes`, so two packets with the same bytes are equal even if their times differ. The documentation shall say so.
   - `time_ns` shall be an `int`, like `time.time_ns()`. There shall be no time as a float. A packet without a time in the file has `None`.
+  - Only channels whose bytes start with an Ethernet header may return this class later without being asked. The others, such as transport channels and those with `ethertype`, keep plain `bytes` or get an argument for it. Otherwise a script that writes their bytes as `RAW` would fail when they start to say `IPV4`.
   - The link type shall be on each packet, because a `.pcapng` file can mix them. It is a plain `int`, and `LinkType` has names for it (AD-16).
   - py-pnet shall not choose a packet class for the link type. The documentation names it.
+  - The link type is the lower 16 bits of its field in a `.pcap` file. The upper ones can state that each frame ends with a checksum. The reader keeps these bytes, and refuses a file with one of the 11 reserved bits, as the draft says. libpcap checks 10 of them.
   - The reader shall treat a stated size as a claim: it shall keep only bytes that arrived, and refuse more than 128 MiB, the largest size that libpcap allows for any link type.
-  - WHEN the file ends in the middle, the reader shall first yield every whole packet and then raise `EOFError`. A size or block that can't be right shall raise `PacketError`. After either, the iteration is over.
+  - It shall return a packet above the limit in the file header whole, and add a fraction of one second or more to the seconds. Programs write such files, and nothing is lost this way.
+  - WHEN the file ends inside a packet, a block or its header, the reader shall first yield every whole packet and then raise `EOFError`. A size or block that can't be right shall raise `PacketError`. After either, the iteration is over.
   - An error of the file itself shall pass through. The next step shall then go on where the reader stopped.
-  - Two threads can't use a reader at the same time. The second one shall get a `RuntimeError`.
+  - Two threads can't use a reader at the same time. The second one shall get a `RuntimeError`, also from `close`. A channel wakes the thread that waits, but nothing can wake one that reads from a Python file.
 - **Why a subclass of `bytes`:**
   - `Ethernet.parse(packet)`, slices and comparisons work as with the bytes from a channel, so the same loop reads a file and a channel.
   - A channel can later return the same class, with the time at which the system received the packet. Saving a capture then keeps these times without a change in the script. With a separate record, `receive` could never do this, because its result would stop being `bytes`. The versions page of 1.0.0 allows a result to become a subclass.
@@ -319,13 +326,14 @@ flowchart TD
 - **Prevents:** files that other programs refuse, and options that nobody needs but that stay for years.
 - **Rule:**
   - `PcapWriter` shall write `.pcap` files of version 2.4 with times in nanoseconds, in little-endian order.
-  - It shall write no packet that libpcap would refuse: at most 262,144 bytes, 1 MiB for USBPcap and 128 MiB for D-Bus, with a time from 1970 to 2106.
-  - A writer has one link type. It is `LinkType.ETHERNET` unless the caller passes another one, because channels for frames return Ethernet frames, except with the option `ethertype`. It shall refuse a `CapturedPacket` with another link type.
-  - It shall write the file header at once, so a capture without packets is a valid file.
-  - IF an open file is not at its start, THEN the writer shall refuse it. A second header in the middle would make the file unreadable.
+  - It shall write no packet that libpcap would refuse: at most 262,144 bytes, 1 MiB for USBPcap, 8 MiB for EBHSCR (279) and 128 MiB for D-Bus (231), with a time from 1970 to 2106. The limit for the link type also goes into the file header, because 0 is not allowed there and libpcap can cut what is above it.
+  - It shall refuse an argument `original_length` below the size of the packet, but keep such a value of a `CapturedPacket`. The draft allows it exactly there.
+  - A writer has one link type: its argument, otherwise that of the first `CapturedPacket`, and Ethernet for all other bytes. Channels for frames return Ethernet frames, except with the option `ethertype`. It shall refuse a `CapturedPacket` with another link type. Its property `link_type` is `None` until something decides it.
+  - With a link type as argument, it shall write the file header at once, otherwise with the first packet, `flush` or `close`. So a capture without packets is a valid file. `flush` and `close` then decide for Ethernet.
+  - IF an open file is not at its start, THEN the writer shall refuse it. A second header in the middle would make the file unreadable. A file without a position, such as a pipe, counts as being at its start.
   - IF a path ends in `.pcapng`, THEN the writer shall refuse it. So py-pnet can write this format later under the same name.
 - **Why nanoseconds, and no choice:** nothing is lost, and libpcap, Wireshark and scapy read them. The files are as large as with microseconds.
-- **Why not `.pcapng`:** its extra features are several link types, names and comments in one file. Channels give none of them, and tcpdump, Wireshark and scapy read `.pcap` just as well.
+- **Why not `.pcapng`:** its extra features are several link types, names and comments in one file. Channels give none of them, and tcpdump, Wireshark and scapy read `.pcap` just as well. The draft for `.pcap` now has the status "Historic", so this format won't change any more.
 - **Why not adding to a file:** the writer would have to read the whole file first, to find out whether its last packet is complete. A new file for each run is safer, and `mergecap` joins them.
 
 ## Consistency conventions
@@ -465,4 +473,4 @@ The tests in the same file use a real socket pair in place of a channel. `src/ch
 
 ## Open questions
 
-The names in `pnet.pcap`, and what 1.1 leaves out. [The epic](../tickets/epic-capture-files/epic-capture-files.md) has both questions with a recommendation.
+None.

@@ -1,7 +1,7 @@
 ---
 title: "Python bindings for pnet"
 template: prd
-version: 1.7.0
+version: 1.8.0
 status: final
 created: 2026-12-27
 updated: 2026-12-29
@@ -61,7 +61,7 @@ pnet gives Rust programs packet parsing and building, link-layer capture and sen
 
 **In 1.1**
 
-- Reading `.pcap` and `.pcapng` files, and writing `.pcap` files. pnet has nothing for this, but nearly everyone who works with packets has such files.
+- Reading `.pcap` and `.pcapng` files, and writing `.pcap` files. pnet reads them only through its optional `pcap` backend, without times. But nearly everyone who works with packets has such files.
 
 **Later**
 
@@ -211,7 +211,7 @@ Saved for this epic: what would be expensive to change after 1.0, such as how a 
 
 ### E06: Read and write capture files
 
-Owns CAP-5; moves no OKR, because pnet has no capture files. A developer loops over the packets of a `.pcap` or `.pcapng` file with their exact times, and saves what a channel receives to a `.pcap` file.
+Owns CAP-5; moves no OKR, because it goes beyond pnet, which reads such files only through its optional `pcap` backend and without times. A developer loops over the packets of a `.pcap` or `.pcapng` file with their exact times, and saves what a channel receives to a `.pcap` file.
 **Check:** a loop over files from tcpdump and Wireshark gives the same packets as scapy, and tcpdump reads a file that py-pnet wrote.
 **Needs:** the packet API from E01, the channels from E02 and E03 for saving, and the release of 1.0.0 (E05).
 
