@@ -1,6 +1,6 @@
 [project]
 name = "py-pnet"
-version = "0.2.0-alpha.4"
+version = "1.0.0-beta.1"
 description = "Python bindings for pnet, the Rust low-level networking library"
 readme = "README.md"
 authors = [

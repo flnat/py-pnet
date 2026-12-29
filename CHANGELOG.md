@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.0.0-beta.1](https://github.com/flnat/py-pnet/compare/v0.2.0-alpha.4...v1.0.0-beta.1) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* `replace` raises a `PacketError` if new options, or other new content except for a payload, are shorter than a length that the packet was parsed with or that you passed. Before, the start of the payload was read as options, for example. Pass the length as `None` to compute it again, for example `ip.replace(options=[], header_length=None, total_length=None, checksum=None)`. A payload can still be shorter.
+* `replace` raises a `PacketError` if a new payload, new options or other new content goes beyond a length that the packet was parsed with or that you passed. Before, the end was lost without a warning when somebody parsed the packet. Pass the length as `None` to compute it again, for example `ip.replace(payload=data, total_length=None, checksum=None)`. The error names the fields to pass. To keep a wrong length on purpose, pass it in the same call.
+* `parse` leaves out the bytes after the end that a packet states, such as Ethernet padding. `bytes(packet)` and `len(packet)` no longer count them. The `payload` of the layer before still has them. The `payload` of a parsed `UDP` packet now ends at its `length`. If you need the bytes after a packet, take them from the bytes that you parsed: `data[len(packet):]`. The guide lists the types that this applies to.
+
+### Features
+
+* copy and pickle packets, options, addresses and network interfaces, for example with `multiprocessing` and `dataclasses.asdict` ([3da8b52](https://github.com/flnat/py-pnet/commit/3da8b528122c8e83987efcb989825557dc409b59))
+* leave out bytes after the end of a parsed packet, such as Ethernet padding ([e2f98f5](https://github.com/flnat/py-pnet/commit/e2f98f5b75613401f91d59be9cc62fbc7181303c))
+* look up numbers without a name, such as `ICMPv6Type(143)`. Until now, this raised a `ValueError`. Use `143 in ICMPv6Type` to find out whether a number has a name. ([3da8b52](https://github.com/flnat/py-pnet/commit/3da8b528122c8e83987efcb989825557dc409b59))
+* raise an error if new content for `replace` goes beyond a length in the packet ([ee03e11](https://github.com/flnat/py-pnet/commit/ee03e11b0281ef4ccb8fbfb1b4bdfc6b33b9aedb))
+* raise an error if new content for `replace` is shorter than a length in the packet, except for payloads ([c615852](https://github.com/flnat/py-pnet/commit/c6158528597d6223e15e9f5b66642952bceb5e9a))
+* say in errors how to open a channel ([#42](https://github.com/flnat/py-pnet/issues/42)) ([3079279](https://github.com/flnat/py-pnet/commit/30792792f784012cadc64b31562b486796eaafa2))
+* say what 1.0 promises, on the new page "Versions and support" ([1c468c7](https://github.com/flnat/py-pnet/commit/1c468c718e5c725876de385d6a6e1e8f54880bd1))
+
+
+### Bug Fixes
+
+* fill up new `data` of a parsed `NDPOption` and new `options` of a parsed `IPv6Extension` with zeros. Until now, the option after it could not be read, or the start of the payload was read as options. ([c615852](https://github.com/flnat/py-pnet/commit/c6158528597d6223e15e9f5b66642952bceb5e9a))
+* show the payload of IPv4 and IPv6 packets that have a length of 0 ([e2f98f5](https://github.com/flnat/py-pnet/commit/e2f98f5b75613401f91d59be9cc62fbc7181303c))
+
 ## [0.2.0-alpha.4](https://github.com/flnat/py-pnet/compare/v0.2.0-alpha.3...v0.2.0-alpha.4) (2026-12-28)
 
 
