@@ -3,7 +3,7 @@ id: 2
 type: story
 title: "Developers save packets to a .pcap file"
 parent: epic-capture-files
-covers: ["E06-REQ-11", "E06-REQ-12", "E06-REQ-13", "E06-REQ-17", "E06-REQ-18", "E06-REQ-19", "E06-REQ-20", "E06-REQ-21", "E06-REQ-22", "E06-REQ-23", "E06-REQ-24", "E06-REQ-25", "E06-REQ-26", "E06-REQ-27", "E06-REQ-34"]
+covers: ["E06-REQ-11", "E06-REQ-12", "E06-REQ-13", "E06-REQ-17", "E06-REQ-18", "E06-REQ-19", "E06-REQ-20", "E06-REQ-21", "E06-REQ-22", "E06-REQ-23", "E06-REQ-24", "E06-REQ-25", "E06-REQ-26", "E06-REQ-27", "E06-REQ-34", "E06-REQ-37"]
 okrs: []
 invariants: ["INV-1", "INV-6", "INV-7"]
 context: ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md"]
@@ -29,26 +29,28 @@ A developer saves packets with `PcapWriter` to a file that tcpdump and Wireshark
 
 - **E06-REQ-11 — Closing:** `close` and the end of a `with` block shall close the file only if py-pnet opened it.
 - **E06-REQ-12 — Closed:** IF a developer reads from a closed reader or writes to a closed writer, THEN it shall raise a `ValueError`.
-- **E06-REQ-13 — Errors of the file:** IF the file raises an error, THEN `PcapReader` and `PcapWriter` shall pass it on unchanged. The reader can go on after it. The writer shall refuse everything but `close`, because the file can end in the middle of a packet.
+- **E06-REQ-13 — Errors of the file:** IF the file raises an error, THEN `PcapReader` and `PcapWriter` shall pass it on unchanged. The reader can go on after it. The writer shall then raise a `ValueError` from `write` and `flush`, and `close` shall write nothing more, because the file can end in the middle of a packet.
 - **E06-REQ-17 — Write:** WHEN a developer passes bytes or a packet to `write`, `PcapWriter` shall add it to the file with the current time.
 - **E06-REQ-18 — Given values:** WHEN a developer passes `time_ns` or `original_length`, the file shall hold exactly this value.
 - **E06-REQ-19 — Copy from a file:** WHEN a developer passes a `CapturedPacket` to `write`, the file shall hold its time and its original length, also one below the captured size.
 - **E06-REQ-20 — Link type of a file:** `PcapWriter` shall take the link type from its argument. Without one, the first `CapturedPacket` decides, and anything else means Ethernet. IF a later `CapturedPacket` has another link type, THEN `write` shall raise a `ValueError`.
-- **E06-REQ-21 — Impossible values:** IF the format or libpcap can't hold a time or a size, or the caller passes an `original_length` below the size of the packet, THEN `write` shall raise a `ValueError` and leave the file as it is.
-- **E06-REQ-22 — Other programs:** tcpdump and scapy shall read the same bytes, times and sizes from the file that `PcapWriter` got, for Ethernet and for a link type with a larger limit.
+- **E06-REQ-21 — Impossible values:** IF the format or libpcap can't hold a time, a size or a link type, or the caller passes an `original_length` below the size of the packet, THEN `write`, `PcapWriter` and `CapturedPacket` shall raise a `ValueError` and leave the file as it is.
+- **E06-REQ-22 — Other programs:** tcpdump and scapy shall read the same bytes, times and sizes from the file that `PcapWriter` got. libpcap shall read a packet above 262,144 bytes whole, if its link type allows this size.
 - **E06-REQ-23 — No mixed files:** IF an open file is not at its start, or a path ends in `.pcapng`, THEN `PcapWriter` shall raise a `ValueError` and write nothing. A file without a position, such as a pipe, counts as being at its start.
 - **E06-REQ-24 — Flush:** WHEN a developer calls `flush`, other programs shall be able to read every packet written so far.
 - **E06-REQ-25 — Threads:** WHILE several threads write to one `PcapWriter` that got a path, the file shall hold each packet in one piece.
 - **E06-REQ-26 — Save a capture:** The documentation shall show how to save what a channel receives, in at most 5 lines after the imports.
 - **E06-REQ-27 — Short example for writing:** `examples/write_pcap.py` shall write its file without code for the file format.
 - **E06-REQ-34 — Empty captures:** WHEN a developer passes a link type, `PcapWriter` shall write the file header at once, otherwise with the first packet, `flush` or `close`. So a capture without packets is a valid file.
+- **E06-REQ-37 — Calls from inside:** IF the same thread calls a writer again while it writes, for example in a signal handler, THEN the writer shall raise a `RuntimeError`, as Python's own files do.
 
 ## Invariants & Boundaries
 
 - Binding invariants: `INV-1` (no panics), `INV-6` (typed api), `INV-7` (unprivileged packets)
 - Must not change: what `receive` returns.
 - The writer keeps no packets back except in the buffer of Python's own file.
-- It checks all arguments before it opens a path, because opening empties an existing file.
+- It checks all arguments before it opens a path, because opening empties an existing file. If the header can't be written, it closes the path again.
+- The documentation recommends `link_type` to everybody who writes to a pipe or calls `flush` early. Without it, a reader on the other end waits for the header until the first packet.
 
 ## Verification
 
@@ -61,13 +63,17 @@ A developer saves packets with `PcapWriter` to a file that tcpdump and Wireshark
 | E06-REQ-34 | Close, `flush` and leave a `with` block without a packet, with and without a link type | A file that tcpdump and `PcapReader` read as empty | Automated test |
 | E06-REQ-21 | Times before 1970 and after the largest one, a packet above the limit of libpcap for its link type, an argument `original_length` below the size of the packet, a captured packet without a time | `ValueError`, and the file is unchanged | Automated test |
 | E06-REQ-19 | A captured packet whose original size is below the captured one | The file holds both sizes as they were | Automated test |
-| E06-REQ-22 | A file with Ethernet packets, and one with a USBPcap packet above 262,144 bytes | tcpdump prints them with their time, and scapy reads the same bytes, times and sizes, up to the 65,535 bytes where it cuts | Automated test; the one with tcpdump runs where it is installed |
+| E06-REQ-22 | A file with Ethernet packets of at least 1 byte | tcpdump prints them with their time in microseconds, and scapy reads the same bytes, times and sizes | Automated test; the one with tcpdump runs where it is installed |
+| E06-REQ-22 | A USBPcap packet above 262,144 bytes, copied with `tcpdump -r file -w copy` | The copy holds all of its bytes. tcpdump doesn't print a packet of this size | Automated test; runs where tcpdump is installed |
+| E06-REQ-21, E06-REQ-20 | A link type outside of 16 bits, and a first `write` that is refused | `ValueError`. After the refused `write`, `link_type` is still `None` | Automated test |
 | E06-REQ-23 | A file opened for appending, a path that ends in `.pcapng`, and wrong arguments with the path of an existing file | An error, and the existing file is unchanged | Automated test |
 | E06-REQ-23 | A pipe | The reader on the other end gets every packet | Automated test |
 | E06-REQ-24 | Read the file from another process after `flush` | All packets so far | Automated test |
 | E06-REQ-11, E06-REQ-12 | Close, `with` and writing afterwards | Only the file from the path is closed. Writing raises `ValueError` | Automated test |
 | E06-REQ-13 | A file object that raises, and one that takes only a part of the bytes at a time | The error of the file, and a complete file for the second one | Automated test |
-| E06-REQ-13 | A disk that is full in the middle of a packet, for a buffered and an unbuffered file | The error of the file. After it, `write` and `flush` raise an error, and `close` works | Automated test |
+| E06-REQ-13 | A disk that is full in the middle of a packet, for a path, a buffered and an unbuffered file, and in the header | The error of the file. After it, `write` and `flush` raise a `ValueError`. `close` adds nothing. If the file raises an error in `close` too, it is passed on, both are closed, and another `close` does nothing | Automated test |
+| E06-REQ-13 | A file in text mode, and one that is open only for reading | A `TypeError` and the error of the file from the constructor, also without a link type | Automated test |
+| E06-REQ-37 | A signal handler and a file object that call the writer while it writes | `RuntimeError`, and no thread waits forever | Automated test with a time limit |
 | E06-REQ-25 | 8 threads that write to one writer | Every packet is in the file once and in one piece | Automated test |
 | E06-REQ-26 | The example that saves a channel | The file holds the frame that the script sent | Test as root in CI |
 | E06-REQ-27 | The example script | The reader gives its two packets back | Automated test |

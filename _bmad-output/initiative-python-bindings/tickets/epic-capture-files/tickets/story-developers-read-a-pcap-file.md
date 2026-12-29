@@ -34,15 +34,15 @@ A developer opens a capture file with `PcapReader` and loops over its packets. E
 - **E06-REQ-06 — Little memory:** WHILE it reads a file of any size, `PcapReader` shall keep at most its read buffer, one packet and the interfaces of one section in memory.
 - **E06-REQ-07 — Huge length:** IF the file states more than 128 MiB for one packet, THEN `PcapReader` shall raise a `PacketError` without reserving memory for it.
 - **E06-REQ-08 — Cut off:** IF the file ends inside a packet, a block or its header, THEN `PcapReader` shall yield every packet before that and raise `EOFError`.
-- **E06-REQ-09 — Not a capture:** IF the bytes are not a capture file of a supported version, THEN opening it shall raise a `PacketError` that says what was found.
+- **E06-REQ-09 — Not a capture:** IF the bytes are neither a `.pcap` file of version 2.4 nor a `.pcapng` file, THEN opening it shall raise a `PacketError` that says what was found.
 - **E06-REQ-10 — Streams:** WHEN the bytes of a packet have arrived through a pipe, `PcapReader` shall yield the packet without waiting for more.
 - **E06-REQ-11 — Closing:** `close` and the end of a `with` block shall close the file only if py-pnet opened it.
 - **E06-REQ-12 — Closed:** IF a developer reads from a closed reader or writes to a closed writer, THEN it shall raise a `ValueError`.
-- **E06-REQ-13 — Errors of the file:** IF the file raises an error, THEN `PcapReader` and `PcapWriter` shall pass it on unchanged. The reader can go on after it. The writer shall refuse everything but `close`, because the file can end in the middle of a packet.
+- **E06-REQ-13 — Errors of the file:** IF the file raises an error, THEN `PcapReader` and `PcapWriter` shall pass it on unchanged. The reader can go on after it. The writer shall then raise a `ValueError` from `write` and `flush`, and `close` shall write nothing more, because the file can end in the middle of a packet.
 - **E06-REQ-14 — Which class:** The documentation shall name the packet class for each link type that has one, and show what to do for the others.
 - **E06-REQ-15 — Speed:** The benchmark shall read a `.pcap` file at least 1.5× as fast as scapy's `RawPcapReader` on the same machine.
 - **E06-REQ-16 — Short example for reading:** `examples/read_pcap.py` shall read Ethernet, cooked and raw IP captures without code for the file format.
-- **E06-REQ-36 — Reserved bits:** `PcapReader` shall take the link type from the lower 16 bits of its field. IF one of the reserved bits above them is set, THEN it shall raise a `PacketError`.
+- **E06-REQ-36 — Reserved bits:** `PcapReader` shall take the link type of a `.pcap` file from the lower 16 bits of its field. IF one of the reserved bits above them is set, THEN it shall raise a `PacketError`.
 
 ## Invariants & Boundaries
 
@@ -62,6 +62,7 @@ A developer opens a capture file with `PcapReader` and loops over its packets. E
 | E06-REQ-36 | A link type field with the size of a checksum, and one with a reserved bit | Only the lower 16 bits, and a `PacketError` | Automated test |
 | E06-REQ-03 | The largest time that the format holds, to the nanosecond | Exactly this number | Automated test |
 | E06-REQ-05 | A captured packet, its copy and its pickle | The copy is the same object. The pickle gives the same bytes and numbers | Automated test |
+| INV-1 | A link type or an original size outside of its limits, a number instead of the bytes | `ValueError` with the limits, and `TypeError` | Automated test |
 | E06-REQ-02 | `Ethernet.parse(packet)`, `packet == data` and `packet[14:]` | The same as with plain bytes. None of the three numbers can be set | Automated test |
 | E06-REQ-06 | A stream of 2 GiB that the test creates while reading | The process stays below a fixed limit for its memory | Automated test in a process of its own with a memory limit |
 | E06-REQ-07 | Stated lengths of 128 MiB, 128 MiB + 1 and 4 GiB in a small file | `EOFError` for the first, `PacketError` for the others, and no large allocation | Automated test in a process of its own with a memory limit |

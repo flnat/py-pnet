@@ -34,8 +34,8 @@ A developer reads the `.pcapng` files that Wireshark writes by default. The loop
 - **E06-REQ-30 — No time:** IF a packet has no time in the file, THEN `time_ns` shall be `None`.
 - **E06-REQ-31 — Sections:** WHEN a new section starts, `PcapReader` shall use its byte order and only its interfaces.
 - **E06-REQ-32 — Other blocks:** `PcapReader` shall skip every other block, also one of an unknown type, without keeping it in memory.
-- **E06-REQ-33 — Broken blocks:** IF the lengths of a block can't be right, or a packet names an interface that the section doesn't have, THEN `PcapReader` shall raise a `PacketError`.
-- **E06-REQ-35 — Other versions:** `PcapReader` shall read sections of version 1.0 and 1.2, and skip a section of another version up to the next one. IF it could read no section, THEN it shall raise a `PacketError` at the end of the file.
+- **E06-REQ-33 — Broken blocks:** IF the lengths of a block or of an option about time can't be right, or a packet names an interface that the section doesn't have, THEN `PcapReader` shall raise a `PacketError`.
+- **E06-REQ-35 — Other versions:** `PcapReader` shall read sections of version 1.0 and 1.2, and skip a section of another version up to the next one. IF it could read no section, THEN it shall raise a `PacketError` at the end of the file. IF a skipped section is cut off, THEN it shall raise `EOFError`.
 
 ## Invariants & Boundaries
 
@@ -43,6 +43,7 @@ A developer reads the `.pcapng` files that Wireshark writes by default. The loop
 - Must not change: how `.pcap` files are read.
 - The reader looks at the bytes, not at the name of the file.
 - Of a block with a packet it keeps only the packet, and of an interface only the link type, the limit and the two options about time. It skips the rest, which can be as large as the block.
+- The 16 bits next to the link type of an interface are reserved, and the reader ignores them, as the draft says.
 - A simple packet belongs to the first interface of its section, also if there are several. Its size is the smaller one of the original size and the limit of the interface. A limit of 0 means that there is none.
 - A resolution can go down to 10^-127 or 2^-127 seconds, and a time can be negative or need 95 bits. `time_ns` is exact, rounded down.
 
@@ -54,10 +55,10 @@ A developer reads the `.pcapng` files that Wireshark writes by default. The loop
 | E06-REQ-28 | A file that a tool of Wireshark wrote, without personal data and with one section and no time offset | The same bytes, times and sizes as scapy reads. scapy ignores the offset, and uses the interfaces of the first section in later ones | Automated test |
 | E06-REQ-29 | Every resolution from 0 to 127 in powers of 10 and of 2, the largest time, and offsets over all of their 64 bits | The time that exact arithmetic gives, rounded down | Property test |
 | E06-REQ-30 | A simple packet block, whole, cut to the limit of its interface, with a limit of 0, and in a section with two interfaces | `None`, and only the captured bytes. The link type is that of the first interface | Automated test |
-| E06-REQ-35 | A section of version 1.2, one of 1.1 or 2.0 between two of 1.0, and a file with only a section of 2.0 | The packets of 1.0 and 1.2, and a `PacketError` for the last file | Automated test |
+| E06-REQ-35 | A section of version 1.2, one of 1.1 or 2.0 between two of 1.0, a file with only a section of 2.0, and the same cut off | The packets of 1.0 and 1.2, then a `PacketError` for the file with only 2.0, and `EOFError` for the one that is cut off | Automated test |
 | E06-REQ-06, E06-REQ-07 | A packet and an interface with 1 GiB of options, which the test creates while reading, and a stated size above 128 MiB | The packet, below the memory limit, and a `PacketError` | Automated test in a process of its own with a memory limit |
 | E06-REQ-32 | Each known block type, an unknown one, and an unknown one of 1 GiB that the test creates while reading | Only the packets, and the process stays below its memory limit | Automated test in a process of its own with a memory limit |
-| E06-REQ-33 | Block lengths that are too small, not a multiple of 4 or different at the end, a captured size beyond the block, an unknown interface | `PacketError` with the exact text | Automated test |
+| E06-REQ-33 | Block lengths that are too small, not a multiple of 4 or different at the end, a captured size beyond the block, an option beyond the block, options about time with a wrong length, an unknown interface | `PacketError` with the exact text | Automated test |
 | E06-REQ-08, E06-REQ-10 | A file, cut off after each of its bytes, and a pipe that stays open | The same as for `.pcap` | Automated test |
 | INV-1 | Random bytes, and valid files with random changes | A packet or a documented error | Property test |
 | INV-6 | The examples in the docs | `mypy --strict` accepts them | Type check |
