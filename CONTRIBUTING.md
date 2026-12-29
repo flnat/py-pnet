@@ -36,9 +36,10 @@ To stop an upload, cancel the Release run if it is running, and every run of "Re
 Once 1.1 is published, the last two minor versions get security fixes. An older version gets a branch only when it needs a fix. For 1.0, this works as follows:
 
 1. Create the branch `1.0.x` from the last tag of 1.0, such as `v1.0.3`.
-2. Change two repository settings: let the environment `pypi` deploy from `1.0.x`, and protect the branch with the same rules as `main`.
-3. Set `"versioning": "always-bump-patch"` and `"make-latest": false` in `release-please-config.json` on that branch. Otherwise a `feat` leads to 1.1.0, and GitHub marks the old version as the latest one.
-4. Open the pull request with the fix against `1.0.x`. release-please then opens a release pull request for that branch too.
+2. Change two repository settings: let the environment `pypi` deploy from `1.0.x`, and protect the branch with the same rules as `main`. Take the names of the required checks from the `ci.yml` of that branch, because a check that doesn't exist there blocks every pull request.
+3. Open a pull request titled `chore: ...` against `1.0.x` that sets `"versioning": "always-bump-patch"` and `"make-latest": false` in `release-please-config.json`. Otherwise a `feat` leads to 1.1.0, and GitHub marks the old version as the latest one.
+4. Open the pull request with the fix against `1.0.x`. If `main` has the same problem, fix it there too.
+5. release-please then opens a release pull request for `1.0.x`. Approve its checks and merge it as described above.
 
 Dependabot's security updates look only at `main`. The packages contain Rust crates, so check the older version by hand if one of them has a security problem.
 

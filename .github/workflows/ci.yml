@@ -10,9 +10,10 @@ permissions:
   contents: read
 
 concurrency:
-  # A push cancels the older run of the same pull request. Every pushed commit
-  # has a group of its own, because GitHub keeps only one waiting run in each group.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # A push cancels the older run of the same pull request. On main and the branches of
+  # older versions, every commit has a group of its own, because GitHub keeps only one
+  # waiting run in each group.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: true
 
 jobs:
