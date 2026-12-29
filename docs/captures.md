@@ -190,6 +190,12 @@ Start it with `sudo tcpdump -U -w - | python watch.py`. Without `-U`, tcpdump ho
 - `close` and `with` close only a file that `PcapReader` opened from a path. A file that you opened stays open.
 - On a non-blocking file, open the reader only when the first 24 bytes are there. Otherwise you get a `BlockingIOError`, and the bytes that had arrived are lost.
 
+## Several threads
+
+Several threads can use a writer. They wait for each other, and the one that has waited longest is next. If the same thread calls it again while it writes, for example in a signal handler, it gets a `RuntimeError`.
+
+Don't wait for other writing threads in a signal handler. It can run in the middle of a packet, and then they wait for the rest of that packet forever. Python's own files have the same limit. Let the handler only set a `threading.Event`, and join the threads after your loop.
+
 ## Errors
 
 If a program was stopped while it wrote the file, the last packet is often cut off. The reader then gives you every whole packet, and after that an `EOFError`:
@@ -216,10 +222,6 @@ with PcapReader("cut-off.pcap") as reader:
 `PcapWriter` raises a `ValueError` for what the file can't hold: a time before 1970 or after February 2106, or a packet that is too large for libpcap. For most link types, the limit is 262,144 bytes. The file then stays as it was, and you can go on.
 
 An error of the file itself, such as a full disk, reaches you unchanged, and `StopIteration` becomes a `RuntimeError` here too. The file can then end inside a packet, so `write` and `flush` raise a `ValueError` from then on. `close` still works, and a reader gets every packet before that.
-
-Several threads can use a writer. They wait for each other, and the one that has waited longest is next. If the same thread calls it again while it writes, for example in a signal handler, it gets a `RuntimeError`.
-
-Don't wait for other writing threads in a signal handler. It can run in the middle of a packet, and then they wait for the rest of that packet forever. Python's own files have the same limit. Let the handler only set a `threading.Event`, and join the threads after your loop.
 
 ## Limits
 
