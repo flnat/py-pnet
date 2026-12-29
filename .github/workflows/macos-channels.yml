@@ -21,6 +21,9 @@ concurrency:
 
 jobs:
   channels:
+    # The release pull request changes only the version and the changelog, and CI on
+    # main has already run these tests on macOS.
+    if: github.event.pull_request.user.login != 'github-actions[bot]'
     runs-on: macos-latest
     env:
       UV_PYTHON: "3.12"
