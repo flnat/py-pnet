@@ -1,10 +1,10 @@
 # Versions and support
 
-py-pnet is in beta, and the features for 1.0 are complete. What this page says about changes applies from version 1.0 on. Until then, a new beta can still change something. The supported versions of Python and the systems apply today. The [changelog](https://github.com/flnat/py-pnet/blob/main/CHANGELOG.md) names every breaking change.
+This page says what a new version of py-pnet can change, and which versions of Python and which systems are supported. It applies to version 1.0 and later. The [changelog](https://github.com/flnat/py-pnet/blob/main/CHANGELOG.md) names every breaking change.
 
 ## What only a new major version changes
 
-From 1.0 on, version numbers follow [Semantic Versioning](https://semver.org). Code that uses only what the [API reference](reference.md) lists, and the members of its enums, keeps working until 2.0. This covers:
+Version numbers follow [Semantic Versioning](https://semver.org). Code that uses only what the [API reference](reference.md) lists, and the members of its enums, keeps working until 2.0. This covers:
 
 - the names of modules, classes, functions, constants, fields and arguments, also if a newer pnet uses other names
 - which types an argument accepts, and which type a field or a result has
@@ -15,7 +15,7 @@ From 1.0 on, version numbers follow [Semantic Versioning](https://semver.org). C
 
 ## What every new version can change
 
-- **Additions:** new packet types, fields, constants, methods and optional arguments. Something that raises an error today can work later, as `ICMPv6Type(143)` does since the beta. A number like this can also get a real name, and is then no longer called `UNKNOWN_143`.
+- **Additions:** new packet types, fields, constants, methods and optional arguments. Something that raises an error today can work later. A number without a name, such as `ICMPv6Type(143)`, can get one, and is then no longer called `UNKNOWN_143`.
 - **Corrections:** if py-pnet does something else than its documentation or the standard of a protocol says, that is a bug. Its correction can change a result. The changelog names it.
 - **Texts:** the text of an error and the output of `repr`. Look at the type and the `errno` of an error instead.
 - **Internals:** everything whose name starts with an underscore, such as `pnet._core`, and everything that the reference doesn't list.
@@ -49,8 +49,8 @@ There are no packages for Windows, for Linux with musl, such as Alpine, and for 
 
 ## Security fixes
 
-From 1.0 on, the last two minor versions get security fixes, each as a new patch version. If 1.3 is the newest, these are 1.3 and 1.2. If 2.0 is the newest, these are 2.0 and the last 1.x, and once 2.1 is out, 1.x gets no more fixes. Until 1.1 comes out, it is only 1.0. All other fixes come only in the newest version.
+The last two minor versions get security fixes, each as a new patch version. If 1.3 is the newest, these are 1.3 and 1.2. If 2.0 is the newest, these are 2.0 and the last 1.x, and once 2.1 is out, 1.x gets no more fixes. Until 1.1 comes out, it is only 1.0. All other fixes come only in the newest version.
 
-Betas don't count, and an older beta gets no fixes. During the beta, a security fix comes in a new beta.
+Pre-releases, such as 1.0.0b1, don't count and get no fixes.
 
 [Report a vulnerability privately](https://github.com/flnat/py-pnet/security/advisories/new).
