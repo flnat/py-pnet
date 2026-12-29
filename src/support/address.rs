@@ -2,7 +2,11 @@ use std::hash::Hash;
 
 use pnet::util::MacAddr;
 use pyo3::exceptions::PyValueError;
+use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
+use pyo3::type_hint_union;
+
+use super::errors::wrong_type;
 
 /// A 48-bit link-layer address.
 #[pyclass(frozen, eq, ord, hash, module = "pnet.packet")]
@@ -27,12 +31,28 @@ impl MACAddress {
     }
 }
 
-#[derive(FromPyObject)]
 pub enum MACAddressInput {
-    #[pyo3(transparent)]
     Text(String),
-    #[pyo3(transparent)]
     Octets(Vec<u8>),
+}
+
+impl<'py> FromPyObject<'_, 'py> for MACAddressInput {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = type_hint_union!(
+        &<String as FromPyObject<'_, '_>>::INPUT_TYPE,
+        &<Vec<u8> as FromPyObject<'_, '_>>::INPUT_TYPE
+    );
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        if let Ok(text) = object.extract() {
+            return Ok(Self::Text(text));
+        }
+        object
+            .extract()
+            .map(Self::Octets)
+            .map_err(|_| wrong_type("text like 02:00:00:00:00:01 or 6 bytes", object))
+    }
 }
 
 #[pymethods]

@@ -3,10 +3,13 @@
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
+import pnet
 from tests.test_docs import ROOT, check_page, run
 
 pytestmark = pytest.mark.privileged
@@ -16,6 +19,69 @@ def test_code_in_the_channel_guide_prints_what_it_says(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     check_page("docs/channels.md", capsys)
+
+
+def command(start: str) -> str:
+    """The command in the channel guide that starts this way, for root."""
+    page = (ROOT / "docs/channels.md").read_text()
+    lines: list[str] = re.findall(r"```sh\nsudo (.*)\n```", page)
+    (found,) = [line for line in lines if line.startswith(start)]
+    return found
+
+
+OPENS_CHANNELS = """
+import os
+import re
+
+from pnet import datalink, transport
+
+with datalink.open_channel("lo"), transport.open_channel(1):
+    with open("/proc/self/status") as status:
+        print(os.getuid(), re.search("CapEff:\\s*(.*)", status.read())[1])
+"""
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="macOS has no capabilities")
+def test_the_commands_in_the_guide_give_only_the_right_to_open_channels() -> None:
+    owner = ROOT.stat()
+    user, group = owner.st_uid, owner.st_gid
+    only_net_raw = f"{user} {1 << 13:016x}\n"
+    # A normal user can't enter the folders of pytest.
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder).chmod(0o755)
+        environment = [sys.executable, "-m", "venv", "--copies", "--without-pip"]
+        subprocess.run([*environment, ".venv"], cwd=folder, check=True)
+        (packages,) = Path(folder).glob(".venv/lib/python3*/site-packages")
+        (packages / "pnet.pth").write_text(str(Path(pnet.__file__).parents[1]))
+        (Path(folder) / "script.py").write_text(OPENS_CHANNELS)
+
+        once = command("setpriv")
+        for number, name in ((user, "-u"), (group, "-g")):
+            once = once.replace(f"$(id {name})", str(number))
+        started = subprocess.run(
+            once, shell=True, cwd=folder, capture_output=True, text=True
+        )
+        assert started.stdout == only_net_raw, started.stderr
+
+        def start() -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [".venv/bin/python", "script.py"],
+                user=user,
+                group=group,
+                extra_groups=[],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+            )
+
+        always = command("setcap")
+        subprocess.run(always, shell=True, cwd=folder, check=True)
+        started = start()
+        assert started.stdout == only_net_raw, started.stderr
+
+        undo = always.replace("cap_net_raw+ep", "-r")
+        subprocess.run(undo, shell=True, cwd=folder, check=True)
+        assert "needs the capability CAP_NET_RAW" in start().stderr
 
 
 def test_traceroute_reaches_this_computer_at_once() -> None:

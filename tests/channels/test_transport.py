@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from ipaddress import IPv4Address, IPv6Address, ip_address
+from pathlib import Path
 from queue import SimpleQueue
 from types import FrameType
 from typing import Any
@@ -55,9 +56,16 @@ def channel() -> Iterator[transport.TransportChannel]:
 @pytest.mark.skipif(os.geteuid() == 0, reason="root may open channels")
 @both_versions
 def test_opening_without_the_right_is_a_permission_error(version: int) -> None:
-    with pytest.raises(PermissionError) as error:
+    with pytest.raises(
+        PermissionError, match="/channels/#root-and-permissions$"
+    ) as error:
         transport.open_channel(IPProtocol.ICMP, version=version)
     assert error.value.errno == errno.EPERM
+
+
+def test_the_help_in_the_error_exists() -> None:
+    page = (Path(__file__).parents[2] / "docs/channels.md").read_text()
+    assert "\n## Root and permissions\n" in page
 
 
 @pytest.mark.parametrize("version", [-1, 0, 5, 260, 2**70])

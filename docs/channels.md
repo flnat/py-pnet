@@ -2,7 +2,7 @@
 
 `pnet.transport` sends and receives the packets of one IP protocol, such as ICMP. The system adds the IP header, and you build the rest with the classes from `pnet.packet`.
 
-You usually need root. On Linux, the capability `CAP_NET_RAW` is enough. Without the right, `open_channel` raises `PermissionError`.
+You need root, or less than that on Linux. [Root and permissions](#root-and-permissions) shows how to get the right. Without it, `open_channel` raises `PermissionError`.
 
 ## Ping a host
 
@@ -54,6 +54,36 @@ print(source, reply.sequence_number)  # ::1 2
 ```
 
 For TCP and UDP, fill in the checksum yourself with [`with_checksum`](guide.md#checksums).
+
+## Root and permissions
+
+This section also applies to [channels for Ethernet frames](recipes.md#capture-and-send-frames). A program that may open channels can read the traffic of the whole computer, and send packets in the name of other computers. So give this right only to programs that need it.
+
+**On macOS**, start your script as root. Name the Python of your environment, because `sudo python` starts another one:
+
+```sh
+sudo .venv/bin/python script.py
+```
+
+**On Linux**, this works too, but the capability `CAP_NET_RAW` is enough. This starts one script with it, as your own user and without any other right of root:
+
+```sh
+sudo setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups --inh-caps +net_raw --ambient-caps +net_raw .venv/bin/python script.py
+```
+
+For a service of systemd, add `AmbientCapabilities=CAP_NET_RAW` next to `User=` in its unit file. In a container, root needs the capability too. Docker grants it by default, and Podman with `--cap-add NET_RAW`.
+
+You can also give the capability to the interpreter, so that you don't need `sudo` each time:
+
+```sh
+sudo setcap cap_net_raw+ep "$(readlink -f .venv/bin/python)"
+```
+
+!!! warning "The interpreter runs every script"
+
+    Everyone who may start this interpreter can then open channels, with any script. The right also goes to every package that a script imports. And an environment usually only links to the Python of the system, so all other environments get the right too.
+
+    Do this only for an interpreter of its own, on a computer that you don't share. `python3 -m venv --copies .venv` creates an environment with one. `sudo setcap -r` with the same path takes the right away again.
 
 ## Wait for packets
 

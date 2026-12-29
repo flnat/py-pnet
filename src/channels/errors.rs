@@ -7,6 +7,9 @@ use pyo3::prelude::*;
 // `#[pyclass]` that extends `OSError`.
 pyo3::import_exception!(pnet._errors, ChannelClosedError);
 
+/// Shows how to get the right to open channels.
+const HELP: &str = "https://flnat.github.io/py-pnet/channels/#root-and-permissions";
+
 pub fn channel_closed() -> PyErr {
     ChannelClosedError::new_err("the channel is closed")
 }
@@ -22,13 +25,36 @@ pub fn os_error(py: Python<'_>, error: &io::Error) -> PyErr {
             _ => PyOSError::new_err(error.to_string()),
         };
     };
-    let message = py
-        .import("os")
-        .and_then(|os| os.call_method1("strerror", (errno,)));
-    match message {
-        Ok(message) => PyOSError::new_err((errno, message.unbind())),
+    match strerror(py, errno) {
+        Ok(message) => PyOSError::new_err((errno, message)),
         Err(failure) => failure,
     }
+}
+
+/// Like `os_error`, for a channel that does not open. If the program has no right
+/// to open one, the error says how to get it.
+pub fn open_error(py: Python<'_>, error: &io::Error) -> PyErr {
+    let Some(errno @ (libc::EPERM | libc::EACCES)) = error.raw_os_error() else {
+        return os_error(py, error);
+    };
+    let right = if cfg!(target_os = "linux") {
+        "the capability CAP_NET_RAW, which root usually has"
+    } else {
+        "root"
+    };
+    match strerror(py, errno) {
+        Ok(message) => PyOSError::new_err((
+            errno,
+            format!("{message}: a channel needs {right}. See {HELP}"),
+        )),
+        Err(failure) => failure,
+    }
+}
+
+fn strerror(py: Python<'_>, errno: i32) -> PyResult<String> {
+    py.import("os")?
+        .call_method1("strerror", (errno,))?
+        .extract()
 }
 
 #[cfg(test)]
@@ -46,6 +72,22 @@ mod tests {
             let value = error.value(py);
             assert_eq!(value.getattr("errno").unwrap().extract::<i32>().unwrap(), 1);
             assert_eq!(value.to_string(), "[Errno 1] Operation not permitted");
+        });
+    }
+
+    #[test]
+    fn only_a_missing_right_gets_advice() {
+        attach(|py| {
+            for errno in [libc::EPERM, libc::EACCES] {
+                let error = open_error(py, &io::Error::from_raw_os_error(errno));
+                assert!(error.is_instance_of::<PyPermissionError>(py));
+                let value = error.value(py);
+                let kept: i32 = value.getattr("errno").unwrap().extract().unwrap();
+                assert_eq!(kept, errno);
+                assert!(value.to_string().contains(HELP));
+            }
+            let error = open_error(py, &io::Error::from_raw_os_error(libc::EMFILE));
+            assert!(!error.value(py).to_string().contains(HELP));
         });
     }
 

@@ -151,7 +151,8 @@ from pnet.packet import (
     IPv6Routing,
 )
 
-EXTENSIONS = {
+Extension = IPv6HopByHop | IPv6Routing | IPv6Fragment | IPv6Destination
+EXTENSIONS: dict[int, type[Extension]] = {
     IPProtocol.HOPOPT: IPv6HopByHop,
     IPProtocol.IPV6_ROUTE: IPv6Routing,
     IPProtocol.IPV6_FRAG: IPv6Fragment,
@@ -425,7 +426,7 @@ for interface in datalink.interfaces():
 
 ## Capture and send frames
 
-This needs root. On Linux, the capability `CAP_NET_RAW` is enough. A channel handles bytes, and you parse the layers that you need.
+This needs root, or less than that on Linux: see [Root and permissions](channels.md#root-and-permissions). A channel handles bytes, and you parse the layers that you need.
 
 ```py
 from pnet import datalink

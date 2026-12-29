@@ -10,6 +10,22 @@ Every packet class works the same way:
 - `bytes(packet)` and `len(packet)` give its bytes and their number.
 - Packets of the same class with the same bytes are equal. They work in sets and as dictionary keys.
 
+## Field names
+
+The fields have the names that they have in pnet, with few exceptions, and they stay that way. So some packet types have different names for the same thing:
+
+| Meaning | Names |
+|---|---|
+| Protocol of the payload | `IPv4.next_level_protocol`, `IPv6.next_header`, `Ethernet.ethertype`, `SLL.protocol`, `SLL2.protocol_type`, `GRE.protocol_type` |
+| Number of routers that a packet may pass | `IPv4.ttl`, `IPv6.hop_limit` |
+| Size | `IPv4.total_length` with the header, `IPv6.payload_length` without it, `UDP.length` with the header |
+| Priority and congestion | `IPv4.dscp` and `IPv4.ecn`, both together in `IPv6.traffic_class` |
+| Number of a packet that was split | `IPv4.identification`, `IPv6Fragment.id` |
+| Type and code of a message | `ICMP.icmp_type` and `ICMP.icmp_code`, `ICMPv6.icmpv6_type` and `ICMPv6.icmpv6_code` |
+| Sequence number | `TCP.sequence`, `GRE.sequence`, `ICMPEchoRequest.sequence_number` |
+| Type of an option | `IPv4Option.number`, `TCPOption.number`, `NDPOption.option_type` |
+| Size of a hardware address | `ARP.hw_addr_len`, `SLL.link_layer_address_len`, `SLL2.link_layer_address_length` |
+
 ## Link layer
 
 ::: pnet.packet.Ethernet

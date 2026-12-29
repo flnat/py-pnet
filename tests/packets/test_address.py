@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from pnet.packet import MACAddress
@@ -34,6 +36,9 @@ def test_rejects_malformed_addresses(value: str | bytes) -> None:
         MACAddress(value)
 
 
-def test_rejects_other_types() -> None:
-    with pytest.raises(TypeError):
-        MACAddress(7)  # type: ignore[arg-type]
+@pytest.mark.parametrize("value", [7, None, [0, 0, 0, 0, 0, 256]])
+def test_rejects_other_types(value: Any) -> None:
+    with pytest.raises(
+        TypeError, match="^expected text like 02:00:00:00:00:01 or 6 bytes"
+    ):
+        MACAddress(value)
