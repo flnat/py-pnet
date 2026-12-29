@@ -209,13 +209,6 @@ def test_ipv6_defaults_match_scapy() -> None:
     assert packet.replace(payload=b"longer one").payload_length == 10
 
 
-def test_ipv6_payload_ends_at_its_length() -> None:
-    data = bytes(IPv6(**BUILD[IPv6], payload=b"hello")) + b"padding"
-
-    assert IPv6.parse(data).payload == b"hello"
-    assert bytes(IPv6.parse(data).replace(hop_limit=1)).endswith(b"hellopadding")
-
-
 @pytest.mark.parametrize("payload", [b"", b"odd", b"even"])
 @pytest.mark.parametrize(
     ("cls", "fields", "scapy"),
@@ -280,10 +273,9 @@ def test_udp_checksum_leaves_out_bytes_beyond_the_length(
     datagram = UDP(source=50000, destination=53, payload=payload)
     expected = datagram.with_checksum(*addresses)
 
-    padded = UDP.parse(bytes(datagram) + b"padding").with_checksum(*addresses)
+    longer = datagram.replace(length=len(datagram), payload=payload + b"more")
 
-    assert padded.checksum == expected.checksum
-    assert bytes(padded) == bytes(expected) + b"padding"
+    assert longer.with_checksum(*addresses).checksum == expected.checksum
 
 
 @pytest.mark.parametrize("length", [0, 7, 14, 0xFFFF])

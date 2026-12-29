@@ -77,6 +77,13 @@ impl Build for USBPcap {
         })
     }
 
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        let packet = UsbPcapPacket::new(data)?;
+        let header = usize::from(packet.get_header_length());
+        let whole = header.saturating_add(packet.get_data_length() as usize);
+        (header >= Self::header_size()).then_some(whole)
+    }
+
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         if draft.computes("header_length") {
             let length = u16::try_from(draft.header_len())

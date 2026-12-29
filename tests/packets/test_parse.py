@@ -193,13 +193,6 @@ def test_agrees_with_scapy() -> None:
     assert segment.window == expected[ScapyTCP].window
 
 
-def test_ipv4_payload_excludes_ethernet_padding() -> None:
-    padded = PACKET + bytes(18)
-
-    assert IPv4.parse(padded).payload == SEGMENT
-    assert bytes(IPv4.parse(padded)) == padded
-
-
 @pytest.mark.parametrize("words", range(5))
 def test_ipv4_payload_ends_at_total_length_if_the_header_length_is_too_small(
     words: int,
@@ -208,7 +201,7 @@ def test_ipv4_payload_ends_at_total_length_if_the_header_length_is_too_small(
     packet = IPv4.parse(data)
 
     assert packet.payload == b"data"
-    assert bytes(packet.replace(payload=b"new")) == data.replace(b"data", b"new")
+    assert bytes(packet.replace(payload=b"new")) == data[:20] + b"new"
     assert IPv4.parse(data[:22]).payload == b"da"
 
 
@@ -287,7 +280,9 @@ def test_hostile_bytes_give_a_value_or_packet_error(
     except PacketError:
         return
 
-    assert bytes(packet) == data
+    # The packet may end before the data, and then ends there for good.
+    assert data.startswith(bytes(packet))
+    assert parse(bytes(packet)) == packet
     repr(packet)
     for field in FIELDS[type(packet).__name__]:
         try:

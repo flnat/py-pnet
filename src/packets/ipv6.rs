@@ -1,7 +1,7 @@
 use std::net::Ipv6Addr;
 
 use pnet::packet::Packet;
-use pnet::packet::ip::IpNextHeaderProtocol;
+use pnet::packet::ip::{IpNextHeaderProtocol, IpNextHeaderProtocols};
 use pnet::packet::ipv6::{Ipv6Packet, MutableIpv6Packet};
 use pyo3::PyResult;
 
@@ -34,8 +34,9 @@ packet! {
         /// Address of the receiver.
         destination: Ipv6Addr = |p| p.get_destination(),
             AddressInput<Ipv6Addr> => |p, v| p.set_destination(v);
-        /// The bytes after the header, up to `payload_length`.
-        payload(omitted): Vec<u8> = |p| p.payload().to_vec(),
+        /// The bytes after the header, up to `payload_length`. If that is 0,
+        /// all of them, unless `next_header` says that nothing follows.
+        payload(omitted): Vec<u8> = |p| IPv6::body(p.packet()).to_vec(),
             PayloadInput => |p, v| p.put_payload(v);
     }
 }
@@ -47,6 +48,18 @@ impl Build for IPv6 {
         draft.set_version(6);
         draft.set_hop_limit(64);
         draft.compute("payload_length");
+    }
+
+    /// A length of 0 stands for a size that does not fit the field (RFC 2675),
+    /// also in captures of a computer's own large packets. Every other packet
+    /// has at least one more header, unless it says that there is none.
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        let packet = Ipv6Packet::new(data)?;
+        let nothing_follows = packet.get_next_header() == IpNextHeaderProtocols::Ipv6NoNxt;
+        match packet.get_payload_length() {
+            0 if !nothing_follows => None,
+            length => Some(Self::header_size() + usize::from(length)),
+        }
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {

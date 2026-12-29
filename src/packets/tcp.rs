@@ -7,6 +7,7 @@ use pyo3::PyResult;
 
 use crate::packets::build::{
     Build, Draft, Item, ItemsInput, PayloadInput, UInt, WORD, WORDS_LIMIT, finish_option,
+    option_size,
 };
 use crate::packets::declare::Items;
 
@@ -106,7 +107,7 @@ packet! {
         length(omitted): Option<u8> = |p| p.get_length().first().copied(),
             Option<UInt<u8, 8>> => |p, v| p.put_extension(vec![v]);
         /// The bytes after the length.
-        data(omitted): Vec<u8> = |p| p.payload().to_vec(),
+        data(omitted): Vec<u8> = |p| TCPOption::body(p.packet()).to_vec(),
             PayloadInput => |p, v| p.put_payload(v);
     }
 }
@@ -138,6 +139,10 @@ impl Build for TCPOption {
 
     fn extension_size(data: &[u8]) -> usize {
         TcpOptionPacket::new(data).map_or(0, |p| (!one_byte(p.get_number())).into())
+    }
+
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        option_size(Self::whole_header(data), data)
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
