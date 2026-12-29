@@ -2,7 +2,7 @@ use pnet::packet::Packet;
 use pnet::packet::usbpcap::{MutableUsbPcapPacket, UsbPcapFunction, UsbPcapPacket, UsbPcapStatus};
 use pyo3::PyResult;
 
-use crate::packets::build::{Build, Draft, PayloadInput, UInt};
+use crate::packets::build::{Build, Draft, Length, PayloadInput, UInt};
 
 packet! {
     /// A USB transfer captured with USBPcap on Windows (link type 249 in a pcap
@@ -65,6 +65,10 @@ packet! {
 
 impl Build for USBPcap {
     type Header = MutableUsbPcapPacket<'static>;
+
+    const LENGTH: Option<Length> = Some(Length::OfPayload("data_length"));
+    const HEADER_LENGTH: Option<(&'static str, &'static str)> =
+        Some(("header_payload", "header_length"));
 
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.compute("header_length");

@@ -52,6 +52,8 @@ packet! {
 impl Build for IPv6Extension {
     type Header = MutableExtensionPacket<'static>;
 
+    const HEADER_LENGTH: Option<(&'static str, &'static str)> = Some(("options", "hdr_ext_len"));
+
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.compute("hdr_ext_len");
     }
@@ -101,6 +103,8 @@ packet! {
 
 impl Build for IPv6Routing {
     type Header = MutableRoutingPacket<'static>;
+
+    const HEADER_LENGTH: Option<(&'static str, &'static str)> = Some(("data", "hdr_ext_len"));
 
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.put_extension(vec![0; 4]);

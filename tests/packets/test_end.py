@@ -187,9 +187,8 @@ def test_building_keeps_bytes_after_a_wrong_length() -> None:
 
     assert bytes(datagram)[8:] == b"hello"
     assert UDP.parse(bytes(datagram)).payload == b"h"
-    assert bytes(UDP.parse(bytes(datagram)).replace(payload=b"hello")) == bytes(
-        datagram
-    )
+    parsed = UDP.parse(bytes(datagram))
+    assert parsed.replace(payload=b"hello", length=9) == datagram
 
 
 @pytest.mark.parametrize("cls", CLASSES)

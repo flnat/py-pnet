@@ -47,6 +47,8 @@ impl Item for NDPOption {
 impl Build for NDPOption {
     type Header = MutableNdpOptionPacket<'static>;
 
+    const HEADER_LENGTH: Option<(&'static str, &'static str)> = Some(("data", "length"));
+
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.compute("length");
     }

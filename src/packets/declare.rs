@@ -196,6 +196,13 @@ macro_rules! packet {
                     change(&mut draft)?;
                     let data = Self::finish(&mut draft)?.into_boxed_slice();
                     draft.check_header(Self::PAYLOAD, || Self::extension_size(&data))?;
+                    if let Some(original) = original {
+                        let covers_addresses = false $(|| !stringify!($with_checksum).is_empty())?;
+                        let checksum = [$(stringify!($field)),+]
+                            .contains(&"checksum")
+                            .then_some(covers_addresses);
+                        draft.check_lengths::<Self>(&original.data, &data, checksum)?;
+                    }
                     Ok(Self { data, recipe: Some(draft.recipe()) })
                 })
                 .unwrap_or_else(|_| {
@@ -224,7 +231,8 @@ macro_rules! packet {
             /// Return a copy with the named fields changed.
             ///
             /// Lengths and checksums that you never passed are computed again.
-            /// Pass None to compute one that you passed or parsed.
+            /// Pass None to compute one that you passed or parsed. New content that
+            /// goes beyond a length that you don't name raises `PacketError`.
             $(#[doc = concat!(
                 "For a checksum that covers the IP addresses, call `",
                 stringify!($with_checksum),

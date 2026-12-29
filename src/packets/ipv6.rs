@@ -5,7 +5,7 @@ use pnet::packet::ip::{IpNextHeaderProtocol, IpNextHeaderProtocols};
 use pnet::packet::ipv6::{Ipv6Packet, MutableIpv6Packet};
 use pyo3::PyResult;
 
-use crate::packets::build::{AddressInput, Build, Draft, PayloadInput, UInt};
+use crate::packets::build::{AddressInput, Build, Draft, Length, PayloadInput, UInt};
 
 packet! {
     /// An IPv6 packet. Extension headers are part of the payload.
@@ -43,6 +43,8 @@ packet! {
 
 impl Build for IPv6 {
     type Header = MutableIpv6Packet<'static>;
+
+    const LENGTH: Option<Length> = Some(Length::OfPayload("payload_length"));
 
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.set_version(6);

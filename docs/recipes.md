@@ -379,14 +379,18 @@ longer = ip.replace(
 print(longer.total_length, UDP.parse(longer.payload).payload)  # 39 b'hello world'
 ```
 
-Without `total_length=None`, the packet still states its old length. Whoever reads it then stops there and misses the end of the new payload, without an error:
+Without `total_length=None`, the packet would still state its old length, and whoever reads it would miss the end of the new payload. So `replace` raises a `PacketError`:
 
 ```python
-wrong = ip.replace(payload=udp)
-print(wrong.total_length, UDP.parse(wrong.payload).payload)  # 33 b'hello'
+from pnet.packet import PacketError
+
+try:
+    ip.replace(payload=udp)
+except PacketError as error:
+    print(str(error).partition(":")[0])  # IPv4.payload must have at most 13 bytes to fit total_length
 ```
 
-`IPv6` has `payload_length` instead of `total_length`, and no checksum.
+`IPv6` has `payload_length` instead of `total_length`, and no checksum. To send a wrong length on purpose, pass it: `ip.replace(payload=udp, total_length=33)`.
 
 ## Verify a checksum
 
