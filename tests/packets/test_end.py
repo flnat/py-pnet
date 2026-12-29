@@ -127,6 +127,17 @@ def test_a_length_that_cannot_be_right_does_not_count(cls: Any, data: bytes) -> 
     assert bytes(cls.parse(data)) == data
 
 
+@pytest.mark.parametrize("cls", [IPv4Option, TCPOption])
+def test_an_option_without_a_length_has_one_byte(cls: Any) -> None:
+    for number in (0, 1):
+        option = cls.parse(bytes([number]) + b"\2\4\5\xb4")
+        assert (bytes(option), option.length, option.data) == (
+            bytes([number]),
+            None,
+            b"",
+        )
+
+
 def test_an_arp_packet_ends_after_larger_addresses() -> None:
     data = bytes(ARP(**BUILD[ARP], hw_addr_len=8)) + b"4 more, padding"
 

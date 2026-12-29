@@ -203,17 +203,20 @@ flowchart TD
 - **Binds:** E01, E04, E05
 - **Prevents:** packets that look the same but differ in bytes that no field shows, such as Ethernet padding.
 - **Rule:**
-  - `parse` shall leave out the bytes after the end that the packet itself states. The layer around it still has them.
-  - A stated size shall count only if it ends after the header and not after the data. Otherwise `parse` shall keep every byte, and `payload` shall show them.
+  - `parse` shall leave out the bytes after the end that the packet itself states. They are still in the bytes that the caller parsed.
+  - A stated size shall count only if it ends after the header and not after the data. Otherwise `parse` shall keep every byte, and `payload` or `data` shall show them. `ARP` is the exception, because it has no such field: if its lengths can't be right, only `bytes(packet)` has the bytes after the addresses.
   - A type states its end through a length for the whole packet, or because all of its parts have a known size. These are `ARP`, `IPv4`, `IPv4Option`, `IPv6`, `TCPOption`, `UDP`, `NDPOption`, `DNSQuery`, `DNSResponse` and `USBPcap`.
   - Every other type shall keep all bytes and show them in a field.
   - Building and `replace` shall keep every byte that the caller passes, also with a wrong length (AD-4).
 - **Why:** The maintainer chose it on 2026-12-29. It replaces E01-REQ-06, "Same bytes back". Before, an acknowledgement from a frame of 60 bytes was not equal to the same packet without padding, although both had the same `repr`.
+- **Changed with it:** `data` of an option with an impossible length, such as 0, was empty. Now it has all bytes. So has `payload` of an `IPv4` or `IPv6` packet with a length of 0.
+- **`USBPcap`:** no layer around it has the bytes that it leaves out. Its `payload` always ended at `data_length`, so they were in no field before.
 - **Lengths of 0:**
   - `IPv4` and `UDP`: 0 is smaller than the header, so it can't be right. Computers write it into packets that are too large for the field or that the network card still splits (for `UDP`, RFC 2675 says so). All bytes stay.
   - `IPv6`: 0 has the same use, but it is also right for a packet without a payload. A packet without a payload has the next header 59, "no next header" (RFC 8200, section 4.7), so only then 0 counts. The size in a jumbo payload option isn't read: such a packet has more than 65535 bytes, and Ethernet fills up only small frames.
 - **Types that look as if they state their end, but don't:**
-  - `Ethernet` and `VLAN`: in the old IEEE 802.3 format, a small number in place of the EtherType is the size of the payload. No layer around the frame would still have the bytes, and `payload` is documented to include padding.
+  - `Ethernet` and `VLAN`: in the old IEEE 802.3 format, a small number in place of the EtherType is the size of the payload. But `payload` is documented to include padding.
+  - `FlowControl`: a pause request has a fixed size. Requests with other opcodes have more fields, and `payload` shows them.
   - `DNS`: its counts say where the last record ends, and `payload` is the field for the bytes after it. They are inside the UDP datagram, so they aren't padding.
   - `DHCP`: option 255 ends the options, but py-pnet doesn't decode them.
   - `IPv6Extension`, `IPv6Routing`, `GRE` and `TCP`: they state the size of their header only.

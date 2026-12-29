@@ -234,7 +234,7 @@ macro_rules! packet {
 
             /// Parse a packet from bytes. The packet keeps its own copy.
             ///
-            /// Bytes after the end that the packet itself states are left out.
+            /// Some types leave out bytes after their own end. The guide lists them.
             #[staticmethod]
             #[pyo3(signature = (data, /))]
             fn parse(data: $crate::packets::declare::ByteInput) -> pyo3::PyResult<Self> {

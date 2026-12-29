@@ -48,7 +48,7 @@ class ARP:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def proto_addr_len(self, /) -> int:
@@ -166,7 +166,7 @@ class DHCP:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     def replace(self, /, *, op: SupportsIndex = ..., htype: SupportsIndex = ..., hlen: SupportsIndex | None = ..., hops: SupportsIndex = ..., xid: SupportsIndex = ..., secs: SupportsIndex = ..., flags: SupportsIndex = ..., ciaddr: IPv4Address | str = ..., yiaddr: IPv4Address | str = ..., siaddr: IPv4Address | str = ..., giaddr: IPv4Address | str = ..., chaddr: MACAddress | str = ..., chaddr_pad: Buffer | SupportsBytes = ..., sname: Buffer | SupportsBytes = ..., file: Buffer | SupportsBytes = ..., options: Buffer | SupportsBytes = ...) -> DHCP:
         """
@@ -300,7 +300,7 @@ class DNS:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -366,7 +366,7 @@ class DNSQuery:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def qclass(self, /) -> int:
@@ -444,7 +444,7 @@ class DNSResponse:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def rclass(self, /) -> int:
@@ -545,7 +545,7 @@ class Ethernet:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -636,7 +636,7 @@ class FlowControl:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -713,7 +713,7 @@ class GRE:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -804,7 +804,7 @@ class ICMP:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -861,7 +861,7 @@ class ICMPDestinationUnreachable:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -922,7 +922,7 @@ class ICMPEchoReply:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -983,7 +983,7 @@ class ICMPEchoRequest:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -1039,7 +1039,7 @@ class ICMPTimeExceeded:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -1098,7 +1098,7 @@ class ICMPv6:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -1164,7 +1164,7 @@ class ICMPv6EchoReply:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -1235,7 +1235,7 @@ class ICMPv6EchoRequest:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -1311,7 +1311,7 @@ class ICMPv6NeighborAdvert:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., flags: SupportsIndex = ..., reserved: SupportsIndex = ..., target_addr: IPv6Address | str = ..., options: Sequence[NDPOption] = ...) -> ICMPv6NeighborAdvert:
         """
@@ -1382,7 +1382,7 @@ class ICMPv6NeighborSolicit:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., reserved: SupportsIndex = ..., target_addr: IPv6Address | str = ..., options: Sequence[NDPOption] = ...) -> ICMPv6NeighborSolicit:
         """
@@ -1458,7 +1458,7 @@ class ICMPv6Redirect:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., reserved: SupportsIndex = ..., target_addr: IPv6Address | str = ..., dest_addr: IPv6Address | str = ..., options: Sequence[NDPOption] = ...) -> ICMPv6Redirect:
         """
@@ -1545,7 +1545,7 @@ class ICMPv6RouterAdvert:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def reachable_time(self, /) -> int:
@@ -1618,7 +1618,7 @@ class ICMPv6RouterSolicit:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     def replace(self, /, *, icmpv6_type: SupportsIndex = ..., icmpv6_code: SupportsIndex = ..., checksum: SupportsIndex | None = ..., reserved: SupportsIndex = ..., options: Sequence[NDPOption] = ...) -> ICMPv6RouterSolicit:
         """
@@ -1711,7 +1711,7 @@ class IPv4:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -1793,7 +1793,7 @@ class IPv4Option:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     def replace(self, /, *, copied: bool = ..., class_: SupportsIndex = ..., number: SupportsIndex = ..., length: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> IPv4Option:
         """
@@ -1844,7 +1844,7 @@ class IPv6:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -1921,7 +1921,7 @@ class IPv6Extension:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -1977,7 +1977,7 @@ class IPv6Fragment:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -2040,7 +2040,7 @@ class IPv6Routing:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -2122,7 +2122,7 @@ class NDPOption:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     def replace(self, /, *, option_type: SupportsIndex = ..., length: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> NDPOption:
         """
@@ -2263,7 +2263,7 @@ class SLL:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -2333,7 +2333,7 @@ class SLL2:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -2412,7 +2412,7 @@ class TCP:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -2495,7 +2495,7 @@ class TCPOption:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     def replace(self, /, *, number: SupportsIndex = ..., length: SupportsIndex | None = ..., data: Buffer | SupportsBytes = ...) -> TCPOption:
         """
@@ -2605,13 +2605,14 @@ class UDP:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
         """
-        The bytes after the header. The checksum covers only those that
-        `length` counts.
+        The bytes after the header. In a parsed datagram, they end at
+        `length`. If that is 0 or otherwise too small, these are all bytes.
+        The checksum covers only those that `length` counts.
         """
     def replace(self, /, *, source: SupportsIndex = ..., destination: SupportsIndex = ..., length: SupportsIndex | None = ..., checksum: SupportsIndex | None = ..., payload: Buffer | SupportsBytes = ...) -> UDP:
         """
@@ -2700,7 +2701,7 @@ class USBPcap:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -2773,7 +2774,7 @@ class VLAN:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:
@@ -2825,7 +2826,7 @@ class VXLAN:
         """
         Parse a packet from bytes. The packet keeps its own copy.
 
-        Bytes after the end that the packet itself states are left out.
+        Some types leave out bytes after their own end. The guide lists them.
         """
     @property
     def payload(self, /) -> bytes:

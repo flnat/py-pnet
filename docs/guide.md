@@ -70,7 +70,14 @@ print(len(small.payload), len(IPv4.parse(small.payload)))  # 46 40
 print(IPv4.parse(small.payload) == answer)  # True
 ```
 
-The bytes that are left out are still in the `payload` of the layer before.
+The bytes that are left out are still in the `payload` of the layer before. They aren't always padding: UDP options, for example, follow the datagram (RFC 9868). To see such bytes, start where the packet ends:
+
+```python
+packet = IPv4.parse(small.payload)
+print(small.payload[len(packet):])  # b'\x00\x00\x00\x00\x00\x00'
+```
+
+For a datagram, that is `ip.payload[len(udp):]`.
 
 | Type | Ends after |
 |---|---|
@@ -90,7 +97,7 @@ All other types keep every byte. What follows the packet is then part of `payloa
 `parse` also keeps every byte if the length can't be right:
 
 - It is larger than the data, because the packet was cut off.
-- It is 0 or ends inside the header. Large packets can have a length of 0 in a capture from the computer that sent them, because the network card splits them later. `payload` then has everything after the header. For `IPv6`, 0 is right if `next_header` is `IPV6_NO_NXT`.
+- It is 0 or ends inside the header. Large packets can have a length of 0 in a capture from the computer that sent them, because the network card splits them later. `payload` then has everything after the header. Other computers don't treat these bytes as payload: Linux, for example, drops an `IPv4` packet with a `total_length` of 0. For `IPv6`, 0 is right if `next_header` is `IPV6_NO_NXT`.
 
 ## Build
 

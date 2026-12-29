@@ -11,7 +11,7 @@ baseline_revision: "aed3388"
 
 ## Verification & AC Proof
 
-Tests ran on macOS arm64 with Python 3.12 on the maintainer's computer on 2026-12-29, in a release build: 1070 Python tests and 43 Rust tests passed. 3 Python tests only run elsewhere. CI runs them on Linux with Python 3.12 and 3.15.
+Tests ran on macOS arm64 with Python 3.12 on the maintainer's computer on 2026-12-29, in a release build: 1072 Python tests and 43 Rust tests passed. 3 Python tests only run elsewhere. CI runs them on Linux with Python 3.12 and 3.15.
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|

@@ -22,8 +22,9 @@ packet! {
         /// Checksum as it is in the datagram.
         checksum(omitted): u16 = |p| p.get_checksum(),
             Option<UInt<u16, 16>> => |p, v| p.set_checksum(v);
-        /// The bytes after the header. The checksum covers only those that
-        /// `length` counts.
+        /// The bytes after the header. In a parsed datagram, they end at
+        /// `length`. If that is 0 or otherwise too small, these are all bytes.
+        /// The checksum covers only those that `length` counts.
         payload(omitted): Vec<u8> = |p| p.payload().to_vec(),
             PayloadInput => |p, v| p.put_payload(v);
     }
