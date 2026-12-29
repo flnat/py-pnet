@@ -1,7 +1,7 @@
 ---
 title: "Architecture spine: Python bindings for pnet"
 template: arch-spine
-version: 1.2.0
+version: 1.2.1
 status: final
 created: 2026-12-27
 updated: 2026-12-29
@@ -288,11 +288,11 @@ benchmarks/           scapy comparison
 
 | Contract | Status | Owning epic | Canonical path |
 |---|---|---|---|
-| Packet macro and packet API | To build | E01 | `src/packets/` |
-| Guard and exceptions | To build | E01 | `src/support/` |
-| Parity inventory | To build | E01 | `parity/` |
+| Packet macro and packet API | Built | E01 | `src/packets/` |
+| Guard and exceptions | Built | E01 | `src/support/` |
+| Parity inventory | Built | E01 | `parity/` |
 | Wait loop | Built | E02 | `src/channels/wait.rs` |
-| Channel API | To build | E02 | `src/channels/` |
+| Channel API | Built | E02 | `src/channels/` |
 
 **E03 needs E02's wait loop.** It is the first story of E02, so both can run in parallel after it.
 
@@ -339,7 +339,7 @@ The tests in the same file use a real socket pair in place of a channel. `src/ch
 | E02 Datalink | `src/channels/` | AD-1, AD-3, AD-5, AD-6, AD-8, AD-9, AD-11, AD-13 |
 | E03 Transport | `src/channels/` | AD-1, AD-3, AD-5 to AD-9, AD-11 |
 | E04 Remaining packets | `src/packets/` | AD-2 to AD-5, AD-8, AD-9, AD-11, AD-12, AD-14 |
-| E05 Release | CI and packaging, `src/packets/` | AD-10, AD-14 |
+| E05 Release | CI and packaging, `src/packets/`, `src/channels/` | AD-10, AD-14 |
 
 ## Explicitly deferred decisions
 

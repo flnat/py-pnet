@@ -1,10 +1,10 @@
 ---
 title: "Python bindings for pnet"
 template: prd
-version: 1.5.0
+version: 1.6.0
 status: final
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-29
 sources:
   - https://github.com/libpnet/libpnet/tree/v0.35.0
   - Cargo.toml
@@ -43,7 +43,7 @@ pnet gives Rust programs packet parsing and building, link-layer capture and sen
 |---|---|---|---|---|---|---|---|
 | **OKR-1 — Parity** | Share of the 36 pnet packet types and 2 channel families usable from Python | 0 | 100% of both, every field readable and settable | Passable, plus every constant and checksum helper | Parity with a new pnet release within 30 days | Coverage test comparing the Python API with an inventory of pnet's source; every CI run | E01–E04 |
 | **OKR-2 — Install without Rust** | Supported platform and Python pairs where `pip install` uses a wheel and the import works | 1 published wheel (Linux x86_64) | 100% of the v1 matrix | Passable, plus musl Linux | Good, plus Windows | Clean-machine install job; every release | E05 |
-| **OKR-3 — Speed** | Parse Ethernet, IPv4 and TCP headers and read 5 fields, compared with scapy on the same machine | Unknown | 5× | 20× | 50× | Benchmark in the repository; every release | E01 |
+| **OKR-3 — Speed** | Parse Ethernet, IPv4 and TCP headers and read 5 fields, compared with scapy on the same machine | Unknown | 5× | 20× | 50× | Benchmark in the repository; every release | E01, E05 |
 
 **Counter-metric:** the number of parity types without a round-trip test (build, serialise, parse, compare) stays at 0. It keeps Parity (OKR-1) honest.
 
@@ -63,8 +63,9 @@ pnet gives Rust programs packet parsing and building, link-layer capture and sen
 
 | Item | What would bring it in |
 |---|---|
-| Windows wheels | v1 has shipped and a user asks. The build needs `Packet.lib` and each user needs Npcap. |
-| `asyncio` channels | v1 blocking channels are stable. |
+| Reading and writing capture files, and wheels for musl Linux | Agreed for later on 2026-12-29, without a date. |
+| Windows wheels | A user asks. The build needs `Packet.lib` and each user needs Npcap. |
+| `asyncio` channels | A user asks. |
 | Free-threaded Python wheels | A user asks. |
 | pnet's optional `pcap` and `netmap` backends | A user needs one. Each adds a system dependency. [ASSUMPTION: "all the channels" means the default backends.] |
 
@@ -192,11 +193,11 @@ Saved for this epic: ICMPv6 echo and neighbour discovery (8 types), IPv6 extensi
 
 ### E05: Release v1 to PyPI
 
-Owns CAP-4; moves OKR-2. A developer runs `pip install py-pnet` and follows a documented example.
-**Check:** the install job passes on a clean machine for every v1 platform.
+Owns CAP-4; moves OKR-2, and keeps OKR-3 at 20× or more. A developer installs a beta, and later 1.0, from PyPI, follows a documented example, and knows what stays the same after 1.0. The maintainer decides when each of them is published.
+**Check:** the install job passes on a clean machine for every v1 platform, and the channels of the published package work on a real network.
 **Needs:** E02, E03 and E04.
 
-Saved for this epic: README, package metadata and permission setup guidance for each platform.
+Saved for this epic: what would be expensive to change after 1.0, such as how a parsed packet ends; permission setup guidance for each platform; helpful errors; and the promise about later versions.
 
 **Start with E01.** Its API pattern is repeated 36 times, so a mistake there costs the most. E04 can then run in parallel with E02. E03 can join once E02 has built the shared wait loop (AD-6).
 
