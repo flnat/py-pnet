@@ -293,21 +293,46 @@ def test_refuses_what_cannot_be_made(cls: Any, data: bytes, recipe: Any) -> None
         load(cls, data, recipe)
 
 
+DAMAGE = "IPv4 cannot be loaded, because the pickle is damaged"
+
+
 @pytest.mark.parametrize(
-    ("cls", "data", "recipe"),
+    "recipe",
     [
-        (IPv4, "text", None),
-        (IPv4, IPV4, 5),
-        (IPv4, IPV4, (0, [], [], None)),
-        (IPv4, IPV4, (0, [], [], ("text", "text"), False)),
-        (IPv4, IPV4, (-1, [], [], None, False)),
-        (int, IPV4, None),
-        (5, IPV4, None),
+        5, "text", (0, [], [], None), (-1, [], [], None, False),
+        (1 << 70, [], [], None, False), ("1", [], [], None, False),
+        (0, 5, [], None, False), (0, [-1], [], None, False),
+        (0, "text", [], None, False), (0, [], 5, None, False),
+        (0, [], "text", None, False), (0, [], [5], None, False),
+        (0, [], ["\ud800"], None, False), (0, [], [], 5, False),
+        (0, [], [], (5, 5), False), (0, [], [], ("text", "text"), False),
+        (0, [], [], None, 5),
     ],
-)
-def test_refuses_other_types(cls: Any, data: Any, recipe: Any) -> None:
-    with pytest.raises((TypeError, ValueError, OverflowError, AttributeError)):
-        load(cls, data, recipe)
+)  # fmt: skip
+def test_a_recipe_of_the_wrong_form_is_damaged(recipe: Any) -> None:
+    with pytest.raises(PacketError, match=f"^{DAMAGE}$") as caught:
+        load(IPv4, IPV4, recipe)
+    assert caught.value.__cause__ is None  # it would name a type from Rust
+
+
+def test_other_wrong_types_are_type_errors() -> None:
+    with pytest.raises(TypeError, match="^a bytes-like object is required, not 'str'"):
+        load(IPv4, "text", None)
+    with pytest.raises(TypeError, match="^'int' object is not an instance of 'type'"):
+        load(5, IPV4, None)
+    with pytest.raises(AttributeError, match="^type object 'int' has no attribute"):
+        load(int, IPV4, None)
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt(), MemoryError()])
+def test_passes_on_an_error_of_the_recipe_itself(error: BaseException) -> None:
+    class Size:
+        def __index__(self) -> int:
+            raise error
+
+    with pytest.raises(type(error)) as caught:
+        load(IPv4, IPV4, (Size(), [], [], None, False))
+    assert caught.value is error
 
 
 # The classes that accept a wrong length for the variable part of the header:

@@ -10,12 +10,13 @@ use pnet::util::MacAddr;
 use pyo3::exceptions::PyValueError;
 use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
-use pyo3::types::PyBytes;
+use pyo3::types::{PyBytes, PyTuple};
 use pyo3::{type_hint_identifier, type_hint_union};
 
 use super::errors::os_error;
 use crate::packets::declare::{Items, reduce};
 use crate::support::address::MACAddress;
+use crate::support::errors::read_state;
 
 /// What macOS reports instead of a hardware address.
 const HIDDEN_BY_MACOS: MacAddr = MacAddr(2, 0, 0, 0, 0, 0);
@@ -162,25 +163,30 @@ impl NetworkInterface {
     }
 }
 
+/// Name, index, hardware address, IP addresses and flags of an interface.
+type State = (Vec<u8>, u32, Option<[u8; 6]>, Vec<String>, u32);
+
 /// Load a pickled network interface. For `pickle` only.
 #[pyfunction]
-#[pyo3(signature = (name, index, mac, ips, flags, /))]
-pub fn _load_interface(
-    name: Vec<u8>,
-    index: u32,
-    mac: Option<[u8; 6]>,
-    ips: Vec<String>,
-    flags: u32,
-) -> PyResult<NetworkInterface> {
-    let ips = ips.iter().map(|ip| ip.parse()).collect::<Result<_, _>>();
+#[pyo3(signature = (*state: "object"))]
+pub fn _load_interface(state: &Bound<'_, PyTuple>) -> PyResult<NetworkInterface> {
+    let state = read_state(state.as_any().as_borrowed())?;
+    state.and_then(load).map(NetworkInterface).ok_or_else(|| {
+        PyValueError::new_err(
+            "the network interface cannot be loaded, because the pickle is damaged",
+        )
+    })
+}
+
+/// None if there can be no such interface.
+fn load((name, index, mac, ips, flags): State) -> Option<datalink::NetworkInterface> {
+    let ips = ips
+        .iter()
+        .map(|ip| ip.parse().ok())
+        .collect::<Option<_>>()?;
     // pnet panics on macOS if the name is longer than the system allows.
     let valid = (1..libc::IFNAMSIZ).contains(&name.len()) && !name.contains(&0) && index != 0;
-    let (true, Ok(ips)) = (valid, ips) else {
-        return Err(PyValueError::new_err(
-            "the network interface cannot be loaded, because the pickle is damaged",
-        ));
-    };
-    Ok(NetworkInterface(datalink::NetworkInterface {
+    valid.then(|| datalink::NetworkInterface {
         // SAFETY: pnet does the same with every name that it finds, and nothing
         // reads the name as text.
         name: unsafe { String::from_utf8_unchecked(name) },
@@ -189,7 +195,7 @@ pub fn _load_interface(
         mac: mac.map(MacAddr::from),
         ips,
         flags,
-    }))
+    })
 }
 
 /// An IP address with the size of its network.

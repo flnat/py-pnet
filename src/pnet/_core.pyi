@@ -4,7 +4,7 @@ The compiled core of py-pnet. Import from `pnet.packet`, `pnet.datalink` or
 `pnet.transport` instead.
 """
 
-from _typeshed import SupportsGetItem, SupportsLenAndGetItem
+from _typeshed import SupportsGetItem
 from collections.abc import Buffer, Sequence
 from ipaddress import IPv4Address, IPv4Interface, IPv6Address, IPv6Interface
 from typing import Any, SupportsBytes, SupportsFloat, SupportsIndex, final
@@ -3261,7 +3261,7 @@ class VXLAN:
         Number of the virtual network.
         """
 
-def _load_interface(name: SupportsGetItem[int, SupportsIndex], index: SupportsIndex, mac: SupportsLenAndGetItem[SupportsIndex] | None, ips: SupportsGetItem[int, str], flags: SupportsIndex, /) -> NetworkInterface:
+def _load_interface(*state: "object") -> NetworkInterface:
     """
     Load a pickled network interface. For `pickle` only.
     """

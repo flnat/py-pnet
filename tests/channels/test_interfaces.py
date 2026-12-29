@@ -153,11 +153,16 @@ def test_every_possible_interface_can_be_copied(name: bytes) -> None:
         (b"eth0", 7, MAC, [], 1 << 32),
         ("eth0", 7, MAC, [], 0),
         (b"eth0", 7),
+        (b"eth0", 7, MAC, "text", 0),
+        (b"eth0", 7, 5, [], 0),
+        (5, 7, MAC, [], 0),
     ],
 )
 def test_a_damaged_interface_is_refused(state: Any) -> None:
-    with pytest.raises((TypeError, ValueError, OverflowError)):
+    text = "^the network interface cannot be loaded, because the pickle is damaged$"
+    with pytest.raises(ValueError, match=text) as caught:
         _load_interface(*state)
+    assert caught.value.__cause__ is None  # it would name a type from Rust
 
 
 @pytest.mark.skipif(not LINUX, reason="macOS lists interfaces without a file")

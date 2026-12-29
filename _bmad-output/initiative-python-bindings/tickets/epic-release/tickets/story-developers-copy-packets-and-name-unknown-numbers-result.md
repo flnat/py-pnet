@@ -4,14 +4,14 @@ ticket: 2
 status: built
 interactive: false
 review: "low"
-baseline_revision: "3d40b3e"
+baseline_revision: "3079279"
 ---
 
 # Developers copy packets and name unknown numbers: result
 
 ## Verification & AC Proof
 
-Tests ran on macOS arm64 with Python 3.12 on the maintainer's computer on 2026-12-29, in a release build: 1316 Python tests and 43 Rust tests passed. 3 Python tests only run elsewhere. CI runs them on Linux with Python 3.12 and 3.15.
+Tests ran on macOS arm64 with Python 3.12 on the maintainer's computer on 2026-12-29, in a release build: 1390 Python tests and 44 Rust tests passed. 3 Python tests only run elsewhere. CI runs them on Linux with Python 3.12 and 3.15.
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|
@@ -19,7 +19,7 @@ Tests ran on macOS arm64 with Python 3.12 on the maintainer's computer on 2026-1
 | E05-REQ-05 | The same in `src/support/address.rs`, `src/channels/interface.rs` and `src/channels/datalink/options.rs` | `test_addresses_can_be_copied`, `test_an_interface_can_be_copied`, `test_every_possible_interface_can_be_copied`, `test_a_fanout_can_be_copied` | Pass |
 | E05-REQ-05 | The same | `test_works_in_a_dataclass`, `test_packets_go_to_another_process_and_back` | Pass, with a new process that shares no memory |
 | E05-REQ-06 | `Recipe::save` and `load` in `src/packets/build.rs` | `test_a_copy_is_like_the_original`, `test_messages_with_compressed_names_are_like_the_original` | Pass: the same packet or the same error after the same change |
-| E05-REQ-07 | `load`, `has_possible_size` and `has_possible_parts` | `test_refuses_what_cannot_be_made`, `test_refuses_other_types`, `test_a_damaged_interface_is_refused` | Pass for 42 damaged packets, 7 wrong types and 11 damaged interfaces |
+| E05-REQ-07 | `load`, `has_possible_size` and `has_possible_parts` | `test_refuses_what_cannot_be_made`, `test_a_recipe_of_the_wrong_form_is_damaged`, `test_a_damaged_interface_is_refused` | Pass for 42 damaged packets, 17 recipes of the wrong form and 14 damaged interfaces. No error names a type from Rust. |
 | E05-REQ-07 | `accepts_extension` | `test_loads_exactly_the_sizes_that_can_be_made` | Pass: for the 6 types that accept a wrong header length, loading accepts a size only if the public API can produce it |
 | E05-REQ-07, INV-1 | `_load` in `src/packets/declare.rs` | `test_a_random_change_is_refused_or_harmless` | Pass for all 36 types |
 | E05-REQ-08, E05-REQ-09 | `Number` in `src/pnet/_constants.py` | `test_every_number_of_the_field_is_a_member`, `test_other_values_are_an_error` | Pass for every number of all 24 types. The widths come from the ranges that the fields accept. |
