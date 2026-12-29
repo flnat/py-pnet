@@ -5,7 +5,10 @@
 lo 127.0.0.1/8 ::1/128
 eth0 192.0.2.7/24
 
-A channel needs root. It handles bytes, which you parse yourself.
+A channel needs root, or less than that on Linux. This page shows how to get the
+right: https://flnat.github.io/py-pnet/channels/#root-and-permissions
+
+It handles bytes, which you parse yourself.
 
 >>> with open_channel("eth0") as channel:
 ...     channel.send(frame)

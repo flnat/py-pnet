@@ -9,9 +9,11 @@ import socket
 import subprocess
 import sys
 import time
+import tomllib
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from ipaddress import IPv4Address, IPv6Address, ip_address
+from pathlib import Path
 from queue import SimpleQueue
 from types import FrameType
 from typing import Any
@@ -52,12 +54,24 @@ def channel() -> Iterator[transport.TransportChannel]:
         yield channel
 
 
+def missing_right() -> str:
+    """What an error says to a program that may not open channels."""
+    root = Path(__file__).parents[2]
+    site = tomllib.loads((root / "zensical.toml").read_text())["project"]["site_url"]
+    assert "\n## Root and permissions\n" in (root / "docs/channels.md").read_text()
+    right = "root"
+    if sys.platform == "linux":
+        right = "the capability CAP_NET_RAW, which root usually has"
+    return f"a channel needs {right}. See {site}channels/#root-and-permissions"
+
+
 @pytest.mark.skipif(os.geteuid() == 0, reason="root may open channels")
 @both_versions
 def test_opening_without_the_right_is_a_permission_error(version: int) -> None:
     with pytest.raises(PermissionError) as error:
         transport.open_channel(IPProtocol.ICMP, version=version)
     assert error.value.errno == errno.EPERM
+    assert error.value.strerror == f"{os.strerror(errno.EPERM)}: {missing_right()}"
 
 
 @pytest.mark.parametrize("version", [-1, 0, 5, 260, 2**70])

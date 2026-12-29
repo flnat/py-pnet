@@ -120,6 +120,9 @@ fn escape(text: &mut String, bytes: &[u8]) {
 }
 
 fn name_from_text(text: &str) -> Result<Vec<u8>, String> {
+    if text.is_empty() {
+        return Err("must not be empty: the root is \".\"".into());
+    }
     let mut name = Vec::new();
     let mut label = Vec::new();
     let mut end_label = |label: &mut Vec<u8>| {
@@ -144,7 +147,7 @@ fn name_from_text(text: &str) -> Result<Vec<u8>, String> {
         }
     }
     // A dot at the end changes nothing.
-    if !label.is_empty() || text.is_empty() {
+    if !label.is_empty() {
         end_label(&mut label)?;
     }
     name.push(0);

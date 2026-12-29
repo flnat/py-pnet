@@ -1,11 +1,13 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::fd::RawFd;
 use std::os::unix::ffi::OsStrExt;
 
 use pnet::packet::ethernet::{EtherType, EtherTypes};
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyOSError, PyValueError};
+use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
+use pyo3::type_hint_union;
 use pyo3::types::PyBytes;
 
 #[cfg(target_os = "linux")]
@@ -21,11 +23,11 @@ mod options;
 pub use options::Fanout;
 use options::LinuxOptions;
 
-use super::errors::{ChannelClosedError, os_error};
+use super::errors::{ChannelClosedError, open_error, os_error};
 use super::interface::NetworkInterface;
 use super::wait::Direction;
 use crate::packets::build::{Input, PayloadInput, UInt};
-use crate::support::errors::packet_error;
+use crate::support::errors::{explain, packet_error, wrong_type};
 
 /// Size of an Ethernet header, and of the two hardware addresses at its start.
 const HEADER: usize = 14;
@@ -122,24 +124,50 @@ impl DatalinkChannel {
     }
 }
 
-#[derive(FromPyObject)]
 pub enum InterfaceInput {
-    #[pyo3(transparent)]
     Listed(Py<NetworkInterface>),
-    #[pyo3(transparent)]
     Name(OsString),
 }
 
+impl<'py> FromPyObject<'_, 'py> for InterfaceInput {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = type_hint_union!(
+        &<Py<NetworkInterface> as FromPyObject<'_, '_>>::INPUT_TYPE,
+        &<OsString as FromPyObject<'_, '_>>::INPUT_TYPE
+    );
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        if let Ok(interface) = object.extract() {
+            return Ok(Self::Listed(interface));
+        }
+        object.extract().map(Self::Name).map_err(|error| {
+            explain(object.py(), error, || {
+                wrong_type("a network interface or its name", object)
+            })
+        })
+    }
+}
+
 impl InterfaceInput {
-    fn find(self) -> io::Result<NetworkInterface> {
+    fn find(self, py: Python<'_>) -> PyResult<NetworkInterface> {
         match self {
             Self::Listed(interface) => Ok(interface.get().clone()),
-            Self::Name(name) => super::interface::list()?
+            Self::Name(name) => py
+                .detach(super::interface::list)
+                .map_err(|error| os_error(py, &error))?
                 .into_iter()
                 .find(|interface| interface.name().as_bytes() == name.as_bytes())
-                .ok_or_else(|| io::Error::from_raw_os_error(libc::ENODEV)),
+                .ok_or_else(|| no_interface(&name)),
         }
     }
+}
+
+/// The text of the system for this number is about devices, and on macOS about
+/// operations that they don't support.
+fn no_interface(name: &OsStr) -> PyErr {
+    let message = format!("there is no network interface {name:?}. interfaces() lists them");
+    PyOSError::new_err((libc::ENODEV, message))
 }
 
 /// Open a channel on a network interface, which `interfaces` lists. Its name is
@@ -186,16 +214,15 @@ pub fn open_datalink_channel(
         )));
     }
     let options = LinuxOptions::new(promiscuous, ethertype, fanout, socket_fd)?;
-    py.detach(|| {
-        let interface = interface.find()?;
-        let (sender, receiver) = system::open(interface.pnet(), read_buffer_size, options)?;
-        Ok(DatalinkChannel {
-            interface,
-            sender: Direction::new(sender),
-            receiver: Direction::new(receiver),
-        })
+    let interface = interface.find(py)?;
+    let (sender, receiver) = py
+        .detach(|| system::open(interface.pnet(), read_buffer_size, options))
+        .map_err(|error| open_error(py, &error))?;
+    Ok(DatalinkChannel {
+        interface,
+        sender: Direction::new(sender),
+        receiver: Direction::new(receiver),
     })
-    .map_err(|error| os_error(py, &error))
 }
 
 /// Puts an Ethernet header in front of an IP packet that has no link header. The

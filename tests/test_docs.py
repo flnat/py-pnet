@@ -48,6 +48,40 @@ def check_page(page: str, capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().out.splitlines() == expected
 
 
+def test_the_types_of_all_code_are_right(tmp_path: Path) -> None:
+    pytest.importorskip("mypy")
+    for page in (*PAGES, "docs/channels.md"):
+        code = re.findall(
+            r"```(python|py)\n(.*?)```", (ROOT / page).read_text(), re.DOTALL
+        )
+        name = page.removesuffix(".md").replace("/", "_")
+        # The examples of one page build on each other, except for those marked `py`.
+        together = "\n".join(block for kind, block in code if kind == "python")
+        alone = [block for kind, block in code if kind == "py"]
+        for number, block in enumerate([together, *alone]):
+            (tmp_path / f"{name}_{number}.py").write_text(block)
+    # Examples may leave out the types of their own functions, and use a name again.
+    # Some work only on Linux.
+    options = ["--strict", "--allow-untyped-defs", "--allow-untyped-calls"]
+    options += ["--allow-redefinition", "--platform=linux", "--cache-dir=.cache"]
+    result = subprocess.run(
+        [sys.executable, "-m", "mypy", *options, "."],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_field_names_in_the_reference_exist() -> None:
+    page = (ROOT / "docs/reference.md").read_text()
+    table = page.partition("## Field names")[2].partition("## Link layer")[0]
+    names = re.findall(r"`(\w+)\.(\w+)`", table)
+    assert names
+    for kind, field in names:
+        assert hasattr(getattr(packet, kind), field), f"{kind}.{field}"
+
+
 def test_reference_lists_every_public_name() -> None:
     page = (ROOT / "docs/reference.md").read_text()
     for module in (packet, datalink, transport):

@@ -306,6 +306,12 @@ def test_impossible_names_are_errors(name: str) -> None:
         DNSQuery(qname=name, qtype=1)
 
 
+def test_an_empty_name_is_not_the_root() -> None:
+    with pytest.raises(PacketError, match='empty: the root is "."$'):
+        DNSQuery(qname="", qtype=1)
+    assert bytes(DNSQuery(qname=".", qtype=1))[:1] == b"\0"
+
+
 def test_a_compressed_name_needs_its_message() -> None:
     for cls in (DNSQuery, DNSResponse):
         with pytest.raises(PacketError, match="only makes sense in its message"):

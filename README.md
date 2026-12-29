@@ -14,7 +14,7 @@ pip install py-pnet
 
 There are wheels for Linux (glibc) and macOS, on x86_64 and arm64, for Python 3.12 and later. You don't need Rust.
 
-The package is called `py-pnet`, and you import it as `pnet`.
+The package is called `py-pnet`, and you import it as `pnet`. `pip install pnet` installs a different project.
 
 ## Build a packet
 

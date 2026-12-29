@@ -18,7 +18,7 @@ use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyTuple};
 
-use super::errors::{ChannelClosedError, os_error};
+use super::errors::{ChannelClosedError, open_error};
 use super::wait::{Direction, ready};
 use crate::packets::build::{AddressInput, Input, PayloadInput, UInt};
 use crate::support::errors::packet_error;
@@ -98,7 +98,7 @@ pub fn open_channel(
             }
             Ok((sender, receiver))
         })
-        .map_err(|error| os_error(py, &error))?;
+        .map_err(|error| open_error(py, &error))?;
     Ok(TransportChannel {
         file: sender.socket.fd,
         sender: Direction::new(sender),

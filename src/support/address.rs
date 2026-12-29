@@ -1,8 +1,13 @@
 use std::hash::Hash;
 
 use pnet::util::MacAddr;
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
+use pyo3::type_hint_union;
+use pyo3::types::{PySequence, PyString};
+
+use super::errors::{explain, wrong_type};
 
 /// A 48-bit link-layer address.
 #[pyclass(frozen, eq, ord, hash, module = "pnet.packet")]
@@ -27,12 +32,34 @@ impl MACAddress {
     }
 }
 
-#[derive(FromPyObject)]
 pub enum MACAddressInput {
-    #[pyo3(transparent)]
     Text(String),
-    #[pyo3(transparent)]
     Octets(Vec<u8>),
+}
+
+impl<'py> FromPyObject<'_, 'py> for MACAddressInput {
+    type Error = PyErr;
+
+    const INPUT_TYPE: PyStaticExpr = type_hint_union!(
+        &<String as FromPyObject<'_, '_>>::INPUT_TYPE,
+        &<Vec<u8> as FromPyObject<'_, '_>>::INPUT_TYPE
+    );
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        const EXPECTED: &str = "text like 02:00:00:00:00:01 or 6 bytes";
+        if let Ok(text) = object.cast::<PyString>() {
+            return Ok(Self::Text(text.to_cow()?.into_owned()));
+        }
+        object.extract().map(Self::Octets).map_err(|error| {
+            explain(object.py(), error, || match object.cast::<PySequence>() {
+                // A list is fine, so the problem is in it.
+                Ok(_) => PyTypeError::new_err(format!(
+                    "expected {EXPECTED}, but an item is not a number from 0 to 255"
+                )),
+                Err(_) => wrong_type(EXPECTED, object),
+            })
+        })
+    }
 }
 
 #[pymethods]

@@ -43,6 +43,7 @@ from pnet.packet import (
     MACAddress,
     PacketError,
 )
+from tests.channels.test_transport import missing_right
 
 LINUX = sys.platform == "linux"
 # Seconds that a wait may take too long.
@@ -279,7 +280,7 @@ def running(code: str, output: Path) -> Iterator[None]:
 
 
 def test_an_unknown_interface_is_an_os_error() -> None:
-    with pytest.raises(OSError) as caught:
+    with pytest.raises(OSError, match='no network interface "missing0"') as caught:
         open_channel("missing0")
     assert caught.value.errno == errno.ENODEV
 
@@ -288,7 +289,9 @@ def test_wrong_arguments_are_refused() -> None:
     for size in (0, 63, 524_289):
         with pytest.raises(ValueError, match="read_buffer_size must be from 64 to"):
             open_channel("lo", read_buffer_size=size)
-    with pytest.raises(TypeError):
+    with pytest.raises(
+        TypeError, match="^expected a network interface or its name, got int"
+    ):
         open_channel(1)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         DatalinkChannel()
@@ -361,7 +364,9 @@ def test_a_normal_user_gets_a_permission_error() -> None:
     for interface in (loopback.name, loopback):
         with pytest.raises(PermissionError) as caught:
             open_channel(interface)
-        assert caught.value.errno == (errno.EPERM if LINUX else errno.EACCES)
+        number = errno.EPERM if LINUX else errno.EACCES
+        assert caught.value.errno == number
+        assert caught.value.strerror == f"{os.strerror(number)}: {missing_right()}"
 
 
 @pytest.mark.privileged

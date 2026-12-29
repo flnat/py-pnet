@@ -1,4 +1,5 @@
 import random
+import re
 from collections.abc import Callable
 from ipaddress import IPv4Address, IPv6Address
 from typing import Any
@@ -459,6 +460,49 @@ def test_wrong_types_and_names_are_type_errors(cls: Any) -> None:
         packet.replace(misspelled=1)
     with pytest.raises(TypeError):
         cls(1)
+
+
+ODD: list[Any] = [
+    None, 7, -1, 2**70, 1.5, "example.com", "\ud800", b"ab", bytearray(b"a"), {},
+    [1], ["a"], [None], (b"x",), [MACAddress(bytes(6))], object(), object,
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+def test_errors_show_no_names_from_rust(cls: Any) -> None:
+    packet = cls(**BUILD[cls])
+    for field in FIELDS[cls.__name__]:
+        for value in ODD:
+            error: BaseException | None = None
+            try:
+                packet.replace(**{field: value})
+            except (TypeError, ValueError) as caught:
+                error = caught
+            while error:
+                rust = r"`|extract|Input|\b(Vec|String|Option|[iu]\d+)\b"
+                assert not re.search(rust, str(error)), f"{field}={value!r}"
+                error = error.__cause__
+
+
+@pytest.mark.parametrize(
+    ("cls", "field", "item"),
+    [
+        (IPv4, "options", "IPv4Option"),
+        (TCP, "options", "TCPOption"),
+        (ICMPv6RouterSolicit, "options", "NDPOption"),
+        (DNS, "queries", "DNSQuery"),
+        (DNS, "additional", "DNSResponse"),
+    ],
+)
+def test_errors_name_the_items_of_a_sequence(cls: Any, field: str, item: str) -> None:
+    for value, problem in [
+        ("example.com", "got str"),
+        (7, "got int"),
+        ([7], "but an item is of type int"),
+    ]:
+        text = f"^expected a sequence of {item}, {problem}"
+        with pytest.raises(TypeError, match=text):
+            cls(**(BUILD[cls] | {field: value}))
 
 
 def test_options_and_addresses_of_another_protocol_are_type_errors() -> None:
