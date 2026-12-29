@@ -26,6 +26,7 @@ classifiers = [
 Documentation = "https://flnat.github.io/py-pnet/"
 Repository = "https://github.com/flnat/py-pnet"
 Issues = "https://github.com/flnat/py-pnet/issues"
+Changelog = "https://github.com/flnat/py-pnet/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
