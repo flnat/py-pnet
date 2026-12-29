@@ -1,12 +1,13 @@
 name: Release
 
-# On main, release-please keeps a release pull request up to date. Merging that pull
-# request creates the tag and the GitHub release, and uploads the packages to PyPI.
+# On main, and on branches such as 1.0.x for fixes of an older version, release-please
+# keeps a release pull request up to date. Merging that pull request creates the tag
+# and the GitHub release, and uploads the packages to PyPI.
 # GitHub holds the checks of that pull request until a person approves them.
 # A manual run or a pull request that touches packaging builds and tests, without an upload.
 on:
   push:
-    branches: [main]
+    branches: [main, '[0-9]+.[0-9]+.x']
   workflow_dispatch:
   pull_request:
     paths:
@@ -24,7 +25,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     concurrency:
-      group: release-please
+      group: release-please-${{ github.ref_name }}
     permissions:
       contents: write
       issues: write
@@ -34,10 +35,12 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
+        with:
+          target-branch: ${{ github.ref_name }}
 
   sdist:
     needs: release-please
-    # Runs on pull requests and manual runs, and on main only for a new release.
+    # Runs on pull requests and manual runs, and after a push only for a new release.
     if: >-
       !cancelled() && needs.release-please.result != 'failure' &&
       (github.event_name != 'push' || needs.release-please.outputs.tag != '')
@@ -67,7 +70,7 @@ jobs:
 
   linux:
     needs: release-please
-    # Runs on pull requests and manual runs, and on main only for a new release.
+    # Runs on pull requests and manual runs, and after a push only for a new release.
     if: >-
       !cancelled() && needs.release-please.result != 'failure' &&
       (github.event_name != 'push' || needs.release-please.outputs.tag != '')

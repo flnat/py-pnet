@@ -31,6 +31,19 @@ If a job fails after the merge, rerun the failed jobs of the Release workflow.
 
 To stop an upload, cancel the Release run if it is running, and every run of "Restart jobs without a machine" for it.
 
+### Fix an older version
+
+Once 1.1 is published, the last two minor versions get security fixes. An older version gets a branch only when it needs a fix. For 1.0, this works as follows:
+
+1. Create the branch `1.0.x` from the last tag of 1.0, such as `v1.0.3`.
+2. Change two repository settings: let the environment `pypi` deploy from `1.0.x`, and protect the branch with the same rules as `main`.
+3. Set `"versioning": "always-bump-patch"` and `"make-latest": false` in `release-please-config.json` on that branch. Otherwise a `feat` leads to 1.1.0, and GitHub marks the old version as the latest one.
+4. Open the pull request with the fix against `1.0.x`. release-please then opens a release pull request for that branch too.
+
+Dependabot's security updates look only at `main`. The packages contain Rust crates, so check the older version by hand if one of them has a security problem.
+
+The changelog on `main` doesn't get the entry for the older version. The [releases page](https://github.com/flnat/py-pnet/releases) lists all versions.
+
 ## macOS jobs without a machine
 
 GitHub often has no free macOS machine and cancels the job after about 15 minutes, before its first step. The workflow "Restart jobs without a machine" restarts such a job 10 minutes later, until it got a machine or the run had 10 attempts. After that, rerun it by hand. To stop the restarts, cancel every run of that workflow for it.
