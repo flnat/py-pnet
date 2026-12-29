@@ -265,7 +265,7 @@ def test_usbpcap_lengths_follow_the_parts() -> None:
 
     parsed = USBPcap.parse(bytes(packet) + b"rest")
     assert parsed.payload == b"data"
-    assert bytes(parsed.replace(payload=b"new")).endswith(b"\0newrest")
+    assert bytes(parsed.replace(payload=b"new")).endswith(b"\0new")
 
 
 @pytest.mark.parametrize("length", [0, 26])

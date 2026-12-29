@@ -351,6 +351,42 @@ print(redirected.destination, redirected.checksum != ip.checksum)  # 192.0.2.99 
 
 `checksum=None` is needed because a parsed packet [keeps the checksum it came with](guide.md#edit).
 
+## Give a parsed packet a longer payload
+
+A parsed packet keeps its lengths and checksums, so ask for new ones with `None`:
+
+```python
+from pnet.packet import UDP, IPProtocol, IPv4
+
+captured = bytes(
+    IPv4(
+        source="192.0.2.1",
+        destination="192.0.2.2",
+        next_level_protocol=IPProtocol.UDP,
+        payload=UDP(source=5000, destination=53, payload=b"hello"),
+    )
+)
+
+ip = IPv4.parse(captured)
+udp = UDP.parse(ip.payload).replace(payload=b"hello world", length=None)
+longer = ip.replace(
+    payload=udp.with_checksum(ip.source, ip.destination),
+    total_length=None,
+    checksum=None,
+)
+
+print(longer.total_length, UDP.parse(longer.payload).payload)  # 39 b'hello world'
+```
+
+Without `total_length=None`, the packet still states its old length. Whoever reads it then stops there and misses the end of the new payload, without an error:
+
+```python
+wrong = ip.replace(payload=udp)
+print(wrong.total_length, UDP.parse(wrong.payload).payload)  # 33 b'hello'
+```
+
+`IPv6` has `payload_length` instead of `total_length`, and no checksum.
+
 ## Verify a checksum
 
 Compute it again and compare:

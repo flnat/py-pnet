@@ -5,7 +5,7 @@ Import packets, addresses and constants from `pnet.packet`, network interfaces a
 Every packet class works the same way:
 
 - **Build** a packet with its fields as keyword arguments. The signature under `__new__` shows them, and `= ...` marks the ones that you can leave out.
-- `parse(data)` reads a packet from bytes. The packet keeps its own copy. It checks only that there are [enough bytes for the header](guide.md#what-parse-checks).
+- `parse(data)` reads a packet from bytes. The packet keeps its own copy. It checks only that there are [enough bytes for the header](guide.md#what-parse-checks), and leaves out bytes after [the end of the packet](guide.md#where-a-packet-ends).
 - `replace(...)` returns a copy with some fields changed. It takes the same arguments as building. Lengths and checksums that you passed or parsed stay as they are, unless you pass `None` to compute them again. For the checksum of `TCP`, `UDP` and the ICMPv6 classes, call `with_checksum` instead: `None` raises a `PacketError` unless the packet came from `with_checksum`.
 - `bytes(packet)` and `len(packet)` give its bytes and their number.
 - Packets of the same class with the same bytes are equal. They work in sets and as dictionary keys.

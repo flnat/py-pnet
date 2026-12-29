@@ -43,8 +43,8 @@ A developer parses and builds the 15 everyday packet types without root.
 - **E01-REQ-02 — Read fields:** WHEN a developer reads a field, the packet shall return its value in the Python type that the architecture conventions name.
 - **E01-REQ-03 — Truncated input:** IF the bytes are shorter than the minimum header, THEN `parse` shall raise `PacketError`.
 - **E01-REQ-04 — Malformed field:** IF pnet cannot decode a field, THEN the getter shall raise `PacketError` without writing to stderr.
-- **E01-REQ-05 — Payload bounds:** WHEN a developer reads the payload of an IPv4 packet, the packet shall leave out bytes beyond its total length.
-- **E01-REQ-06 — Same bytes back:** WHEN a developer calls `bytes` on a parsed packet, the packet shall return the bytes that were parsed.
+- **E01-REQ-05 — Payload bounds:** WHEN a developer reads the payload of an IPv4 packet, the packet shall leave out bytes beyond its total length. IF the total length ends inside the header, THEN the payload shall be all bytes after the header.
+- **E01-REQ-06 — Own bytes back:** WHEN a developer calls `bytes` on a parsed packet, the packet shall return the bytes that were parsed, up to the end that the packet itself states.
 - **E01-REQ-07 — Named constants:** `pnet.packet` shall provide a named Python constant for every pnet constant that belongs to an included packet type.
 - **E01-REQ-08 — Speed (OKR-3):** WHEN the benchmark runs, the benchmark shall report the parse speed as a multiple of scapy's speed on the same machine.
 - **E01-REQ-09 — Speed floor (OKR-3):** IF the benchmark result is below 5×, THEN the benchmark shall fail.
@@ -104,6 +104,7 @@ A developer parses and builds the 15 everyday packet types without root.
 
 ## Notes
 
+- Decision: 2026-12-29 — The maintainer changed E01-REQ-06 after the epic was done. Before, a parsed packet returned every byte that was passed, also Ethernet padding after its own end. Two packets with the same fields were then not equal. E01-REQ-05 now also says what the payload is if the total length is 0 or otherwise too small, which was empty before. The stories of this epic keep the old wording. AD-14 in the architecture spine has the rule for all types.
 - Result: 2026-12-28 — Done. The parity check reports 36 of 36 packet types, because epic-remaining-packets is done as well. CI passed on Linux and macOS as a normal user on `1d2b273`, where py-pnet was 42 to 64 times as fast as scapy. Fixes after the last story: checksums and payload sizes (#11), and headers that are cut off (#23). Random `replace` calls are now tested for every type (`tests/packets/test_replace.py`).
 - Decision: 2026-12-27 — No separate epic PRD. The PRD and the architecture spine settle the behaviour.
 - Decision: 2026-12-27 — No separate epic architecture. The spine leaves only the macro's syntax and its storage of caller-set fields, and the first two stories settle those in code.

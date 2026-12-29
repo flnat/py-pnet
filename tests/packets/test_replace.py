@@ -150,8 +150,7 @@ def test_a_changed_packet_equals_a_new_one(cls: Any, data: st.DataObject) -> Non
     built = cls(**fields)
     parsed = cls.parse(bytes(built) + padding)
     for packet, passed in ((built, fields), (parsed, known(parsed))):
-        trailer = bytes(packet)[len(cls(**passed)) :]
-        assert bytes(packet) == bytes(cls(**passed)) + trailer
+        assert packet == cls(**passed)
         if covers_addresses:
             packet = packet.with_checksum(SOURCE6, DESTINATION6)
             passed = passed | {"checksum": None}
@@ -164,7 +163,7 @@ def test_a_changed_packet_equals_a_new_one(cls: Any, data: st.DataObject) -> Non
                     packet.replace(**changes)
                 continue
             packet, passed = packet.replace(**changes), changed
-            assert bytes(packet) == bytes(expected) + trailer
+            assert packet == expected
 
 
 @pytest.mark.parametrize("cls", CLASSES)

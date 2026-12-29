@@ -53,6 +53,52 @@ print(cut_off.total_length, len(cut_off))  # 40 30
 
 - Check the checksum if it matters to you. See [Verify a checksum](recipes.md#verify-a-checksum).
 
+### Where a packet ends
+
+Other bytes can follow a packet. Ethernet, for example, fills up a small frame until it has 60 bytes. If a packet states where it ends, `parse` leaves out what comes after that:
+
+```python
+answer = IPv4(
+    source="192.0.2.2",
+    destination="192.0.2.1",
+    next_level_protocol=IPProtocol.TCP,
+    payload=TCP(source=443, destination=50000, flags=TCPFlags.ACK),
+)
+small = frame.replace(payload=bytes(answer) + bytes(6))
+
+print(len(small.payload), len(IPv4.parse(small.payload)))  # 46 40
+print(IPv4.parse(small.payload) == answer)  # True
+```
+
+The bytes that are left out are still in the `payload` of the layer before. They aren't always padding: UDP options, for example, follow the datagram (RFC 9868). To see such bytes, start where the packet ends:
+
+```python
+packet = IPv4.parse(small.payload)
+print(small.payload[len(packet):])  # b'\x00\x00\x00\x00\x00\x00'
+```
+
+For a datagram, that is `ip.payload[len(udp):]`.
+
+| Type | Ends after |
+|---|---|
+| `ARP` | its addresses, by `hw_addr_len` and `proto_addr_len` |
+| `IPv4` | `total_length` |
+| `IPv6` | `payload_length`, which doesn't count the header |
+| `UDP` | `length` |
+| `IPv4Option` | `length`, or 1 byte if it has none |
+| `TCPOption` | `length`, or 1 byte if it has none |
+| `NDPOption` | `length`, in units of 8 bytes |
+| `DNSQuery` | `qclass` |
+| `DNSResponse` | `data_len`, which counts only `data` |
+| `USBPcap` | `header_length` and `data_length` |
+
+All other types keep every byte. What follows the packet is then part of `payload`, or of the last field with a variable size, such as `options` in `DHCP`.
+
+`parse` also keeps every byte if the length can't be right:
+
+- It is larger than the data, because the packet was cut off.
+- It is 0 or ends inside the header. Large packets can have a length of 0 in a capture from the computer that sent them, because the network card splits them later. `payload` then has everything after the header. Other computers don't treat these bytes as payload: Linux, for example, drops an `IPv4` packet with a `total_length` of 0. For `IPv6`, 0 is right if `next_header` is `IPV6_NO_NXT`.
+
 ## Build
 
 Call the class with keyword arguments. Only fields without a sensible default are required, and addresses can be text.

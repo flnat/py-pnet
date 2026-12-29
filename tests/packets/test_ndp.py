@@ -239,8 +239,8 @@ def test_an_option_is_filled_up_to_whole_units() -> None:
 
     assert bytes(option) == b"\x1f\x021234567" + bytes(7)
     assert bytes(NDPOption(option_type=31, length=9, data=b"12")) == b"\x1f\x0912"
-    parsed = NDPOption.parse(bytes(option) + b"rest")
-    assert bytes(parsed.replace(data=b"ab", length=None)) == b"\x1f\1ab\0\0\0\0rest"
+    parsed = NDPOption.parse(bytes(option))
+    assert bytes(parsed.replace(data=b"ab", length=None)) == b"\x1f\1ab\0\0\0\0"
 
 
 @pytest.mark.parametrize("cls", MESSAGES)

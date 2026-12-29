@@ -51,15 +51,15 @@ impl Build for NDPOption {
         draft.compute("length");
     }
 
-    /// pnet computes this in 8 bits, which is too few for 256 bytes or more.
+    /// pnet computes this in 8 bits, which is too few for 256 bytes or more. A
+    /// length of 0 is not valid, so the data goes on to the end.
     fn extension_size(data: &[u8]) -> usize {
-        NdpOptionPacket::new(data).map_or(0, |p| {
-            (usize::from(p.get_length()) * UNIT).saturating_sub(Self::header_size())
-        })
+        let size = Self::stated_size(data).filter(|size| *size > 0);
+        size.unwrap_or(data.len()) - Self::header_size()
     }
 
-    fn payload_size(_data: &[u8], _found: impl FnOnce() -> usize) -> usize {
-        0
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        NdpOptionPacket::new(data).map(|p| usize::from(p.get_length()) * UNIT)
     }
 
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
