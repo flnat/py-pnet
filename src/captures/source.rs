@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use pyo3::exceptions::{
-    PyBlockingIOError, PyMemoryError, PyTypeError, PyUnicodeDecodeError, PyValueError,
+    PyBlockingIOError, PyMemoryError, PyRuntimeError, PyStopIteration, PyTypeError,
+    PyUnicodeDecodeError, PyValueError,
 };
 use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
@@ -49,6 +50,28 @@ impl<'py> FromPyObject<'_, 'py> for FileInput {
             )));
         }
         Err(wrong_type(expected, object))
+    }
+}
+
+/// Why there is no next packet.
+pub enum Failure {
+    /// The file raised an error. Reading can go on after it.
+    File(PyErr),
+    /// The contents are cut off or damaged, or the file gave a wrong answer. So nothing after it can be read.
+    Contents(PyErr),
+}
+
+impl From<PyErr> for Failure {
+    fn from(error: PyErr) -> Self {
+        Self::File(error)
+    }
+}
+
+impl From<Failure> for PyErr {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::File(error) | Failure::Contents(error) => error,
+        }
     }
 }
 
@@ -101,7 +124,7 @@ impl Source {
     }
 
     /// Waits until `size` bytes are there. False if the file ends before.
-    pub fn fill(&mut self, py: Python<'_>, size: usize) -> PyResult<bool> {
+    pub fn fill(&mut self, py: Python<'_>, size: usize) -> Result<bool, Failure> {
         if self.bytes().len() >= size {
             return Ok(true);
         }
@@ -126,15 +149,9 @@ impl Source {
     }
 
     /// Reads what is there, at most `CHUNK` bytes. Empty at the end of the file.
-    fn read<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        let mut chunk = self.read.bind(py).call1((CHUNK,)).map_err(|error| {
-            if !error.is_instance_of::<PyUnicodeDecodeError>(py) {
-                return error;
-            }
-            let clearer = text_mode();
-            clearer.set_cause(py, Some(error));
-            clearer
-        })?;
+    fn read<'py>(&self, py: Python<'py>) -> Result<Bound<'py, PyBytes>, Failure> {
+        let answer = self.read.bind(py).call1((CHUNK,));
+        let mut chunk = answer.map_err(|error| clearer(py, error))?;
         // `read1` of a non-blocking file has the same answer for "nothing yet" and
         // for the end. `read` has two.
         if self.read1
@@ -143,25 +160,26 @@ impl Source {
                 .is_ok_and(|chunk| chunk.as_bytes().is_empty())
         {
             let read = intern!(py, "read");
-            chunk = self.file.bind(py).call_method1(read, (1,))?;
+            let answer = self.file.bind(py).call_method1(read, (1,));
+            chunk = answer.map_err(|error| clearer(py, error))?;
         }
         if chunk.is_none() {
-            return Err(PyBlockingIOError::new_err((
-                libc::EAGAIN,
-                "the file has no data yet",
-            )));
+            let message = "the file has no data yet";
+            return Err(PyBlockingIOError::new_err((libc::EAGAIN, message)).into());
         }
+        // After a wrong answer, some bytes of the file are missing.
         if chunk.is_instance_of::<PyString>() {
-            return Err(text_mode());
+            return Err(Failure::Contents(text_mode()));
         }
-        let chunk = chunk
-            .cast_into::<PyBytes>()
-            .map_err(|error| wrong_type("bytes from the file", error.into_inner().as_borrowed()))?;
+        let chunk = chunk.cast_into::<PyBytes>().map_err(|error| {
+            let answer = error.into_inner();
+            Failure::Contents(wrong_type("bytes from the file", answer.as_borrowed()))
+        })?;
         match chunk.as_bytes().len() {
             0..=CHUNK => Ok(chunk),
-            size => Err(PyValueError::new_err(format!(
+            size => Err(Failure::Contents(PyValueError::new_err(format!(
                 "the file returned {size} bytes, but at most {CHUNK} were asked for"
-            ))),
+            )))),
         }
     }
 
@@ -178,6 +196,20 @@ impl Source {
         visit.call(&self.file)?;
         visit.call(&self.read)
     }
+}
+
+/// The same error, or a new one if the file's own would mislead.
+fn clearer(py: Python<'_>, error: PyErr) -> PyErr {
+    let clearer = if error.is_instance_of::<PyUnicodeDecodeError>(py) {
+        text_mode()
+    } else if error.is_instance_of::<PyStopIteration>(py) {
+        // A loop over the reader would take it for the end of the file.
+        PyRuntimeError::new_err("the file raised StopIteration")
+    } else {
+        return error;
+    };
+    clearer.set_cause(py, Some(error));
+    clearer
 }
 
 fn text_mode() -> PyErr {
@@ -197,7 +229,7 @@ mod tests {
                 let file = py.import("io").unwrap().call_method1("BytesIO", (data,));
                 let input = FileInput::Open(file.unwrap().unbind());
                 let mut source = Source::open(py, input).unwrap();
-                assert!(!source.fill(py, 128 << 20).unwrap());
+                assert!(matches!(source.fill(py, 128 << 20), Ok(false)));
                 assert_eq!(source.bytes().len(), arrive);
                 assert!(source.buffer.capacity() <= 2 * arrive + CHUNK);
             }

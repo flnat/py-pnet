@@ -59,7 +59,8 @@ What a packet starts with depends on where it was captured. py-pnet doesn't choo
 | `LINUX_SLL2` | 276 | `tcpdump -i any` on Linux | `SLL2` |
 | `RAW` | 101 | VPN and other tunnels | `IPv4` or `IPv6` |
 | `IPV4`, `IPV6` | 228, 229 | the same, with only one IP version | `IPv4`, `IPv6` |
-| `NULL`, `LOOP` | 0, 108 | `lo0` and VPN tunnels on macOS | none: skip 4 bytes, then `IPv4` or `IPv6` |
+| `NULL` | 0 | `lo0` and VPN tunnels on macOS | none: skip 4 bytes, then `IPv4` or `IPv6` |
+| `LOOP` | 108 | `lo0` on OpenBSD | the same as for `NULL` |
 | `USBPCAP` | 249 | USBPcap on Windows | `USBPcap` |
 | `IEEE802_11`, `IEEE802_11_RADIOTAP` | 105, 127 | Wi-Fi in monitor mode | none |
 
@@ -112,6 +113,7 @@ Start it with `sudo tcpdump -U -w - | python watch.py`. Without `-U`, tcpdump ho
 
 - The reader starts where the file is, and reads ahead. So don't read from the file yourself while you use the reader.
 - `close` and `with` close only a file that `PcapReader` opened from a path. A file that you opened stays open.
+- On a non-blocking file, open the reader only when the first 24 bytes are there. Otherwise you get a `BlockingIOError`, and the bytes that had arrived are lost.
 
 ## Errors
 
@@ -131,9 +133,9 @@ with PcapReader("cut-off.pcap") as reader:
 | `EOFError` | The file ends inside a packet or its header. All packets before that are good. |
 | `PacketError` | This is not a `.pcap` file of version 2.4, or it is damaged. |
 | `ValueError` | The reader is closed. A loop over a closed [channel](channels.md) just ends, but a closed reader raises this error. |
-| `RuntimeError` | Another thread is using the reader. |
+| `RuntimeError` | Another thread is using the reader, or the file raised `StopIteration`, which a loop would take for the end. |
 | `BlockingIOError` | A non-blocking file has no data yet. |
 
-`PacketError` is a `ValueError`, but `EOFError` isn't. After `EOFError` and `PacketError`, the reader has no more packets. An error of the file itself, such as `BlockingIOError` or another `OSError`, reaches you unchanged. You can then call `next(reader)` again, and it goes on where it stopped.
+`PacketError` is a `ValueError`, but `EOFError` isn't. After `EOFError` and `PacketError`, the reader has no more packets. An error of the file itself, such as `BlockingIOError` or another `OSError`, reaches you unchanged. You can then call `next(reader)` again, and it goes on where it stopped. If your own file object returns something other than bytes, or more than it was asked for, you get a `TypeError` or `ValueError`, and the reader has no more packets.
 
 py-pnet can't read `.pcapng` files yet, which Wireshark writes by default. Convert them with `editcap -F pcap in.pcapng out.pcap`, or choose the format when you save the file in Wireshark.

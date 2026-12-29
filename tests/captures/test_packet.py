@@ -126,3 +126,15 @@ def test_repr_shows_everything() -> None:
     )
     assert repr(made()) == text
     assert numbers(eval(text)) == numbers(made())
+
+
+def test_nothing_can_inherit_from_it() -> None:
+    with pytest.raises(TypeError) as ours:
+        type("Own", (CapturedPacket,), {})
+    with pytest.raises(TypeError) as theirs:
+        type("Own", (Ethernet,), {})
+    message = "type 'pnet.pcap.CapturedPacket' is not an acceptable base type"
+    assert str(ours.value) == message
+    assert str(theirs.value) == message.replace(
+        "pcap.CapturedPacket", "packet.Ethernet"
+    )

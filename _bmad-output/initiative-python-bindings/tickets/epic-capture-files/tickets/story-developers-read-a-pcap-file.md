@@ -38,7 +38,7 @@ A developer opens a capture file with `PcapReader` and loops over its packets. E
 - **E06-REQ-10 — Streams:** WHEN the bytes of a packet have arrived through a pipe, `PcapReader` shall yield the packet without waiting for more.
 - **E06-REQ-11 — Closing:** `close` and the end of a `with` block shall close the file only if py-pnet opened it.
 - **E06-REQ-12 — Closed:** IF a developer reads from a closed reader or writes to a closed writer, THEN it shall raise a `ValueError`.
-- **E06-REQ-13 — Errors of the file:** IF the file raises an error, THEN `PcapReader` and `PcapWriter` shall pass it on unchanged. The reader can go on after it. The writer shall then raise a `ValueError` from `write` and `flush`, and `close` shall write nothing more, because the file can end in the middle of a packet.
+- **E06-REQ-13 — Errors of the file:** IF the file raises an error, THEN `PcapReader` and `PcapWriter` shall pass it on unchanged. Only a `StopIteration` shall become a `RuntimeError` with the original as its cause, because a loop would take it for the end. The reader can go on after an error. IF the file returns something other than bytes, or more than the reader asked for, THEN the reader shall raise an error and be at its end, because bytes are missing. The writer shall then raise a `ValueError` from `write` and `flush`, and `close` shall write nothing more, because the file can end in the middle of a packet.
 - **E06-REQ-14 — Which class:** The documentation shall name the packet class for each link type that has one, and show what to do for the others.
 - **E06-REQ-15 — Speed:** The benchmark shall read a `.pcap` file at least 1.5× as fast as scapy's `RawPcapReader` on the same machine.
 - **E06-REQ-16 — Short example for reading:** `examples/read_pcap.py` shall read Ethernet, cooked and raw IP captures without code for the file format.
@@ -71,6 +71,7 @@ A developer opens a capture file with `PcapReader` and loops over its packets. E
 | E06-REQ-10 | A pipe that gets one packet and stays open | The packet arrives while the pipe is open | Automated test with a time limit |
 | E06-REQ-11, E06-REQ-12 | Close, `with` and reading afterwards, for a path and for an open file | Only the file from the path is closed. Reading raises `ValueError` | Automated test |
 | E06-REQ-13 | A path that doesn't exist, a file object that raises, one in text mode, and a non-blocking pipe without data, raw and buffered | The error of the file, a `TypeError` for text mode and a `BlockingIOError` for no data. Reading goes on after an error of the file | Automated test |
+| E06-REQ-13 | A file object that raises `StopIteration` inside a packet, and one that gives a wrong answer | A `RuntimeError` with its cause, and a `TypeError` or `ValueError` with nothing after it | Automated test |
 | INV-1 | The contents of a file instead of its path | A `TypeError` that points to `io.BytesIO` | Automated test |
 | E06-REQ-14, E06-REQ-16 | The new page and the example, with files for Ethernet, SLL, SLL2, raw IP and an unknown link type | The code prints what the page says | Automated test |
 | E06-REQ-15 | The benchmark with packets of 514 bytes | At least 1.5× | Benchmark in CI |

@@ -6,8 +6,8 @@ use pyo3::types::PyTuple;
 use pyo3::{PyTraverseError, PyVisit};
 
 use super::packet::CapturedPacket;
-use super::pcap::{Failure, Header};
-use super::source::{FileInput, Source};
+use super::pcap::Header;
+use super::source::{Failure, FileInput, Source};
 
 /// Reads the packets of a `.pcap` file, one after another.
 ///

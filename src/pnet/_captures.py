@@ -37,6 +37,12 @@ class CapturedPacket(bytes):
 
     _info: tuple[int | None, int, int]
 
+    def __init_subclass__(cls, **_options: object) -> None:
+        # Like the classes from Rust, which Python refuses with the same words.
+        raise TypeError(
+            "type 'pnet.pcap.CapturedPacket' is not an acceptable base type"
+        )
+
     def __new__(
         cls,
         data: Buffer | SupportsBytes,

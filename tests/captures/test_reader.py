@@ -450,6 +450,65 @@ def test_a_file_must_return_at_most_what_was_asked_for() -> None:
         PcapReader(Wrong(bytes(65_537)))
 
 
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [(bytearray(9), TypeError), ("a", TypeError), (bytes(65_537), ValueError)],
+    ids=["bytearray", "text", "too much"],
+)
+def test_a_wrong_answer_ends_the_file(answer: Any, error: type[Exception]) -> None:
+    first = len(header()) + len(record(ITEMS[0]))
+
+    class Wrong(io.BytesIO):
+        answers = [FILE[:first], answer, FILE[first:]]
+
+        def read1(self, size: int | None = -1, /) -> Any:
+            return self.answers.pop(0)
+
+    reader = PcapReader(Wrong())
+    assert facts(next(reader)) == expected(ITEMS)[0]
+    with pytest.raises(error):
+        next(reader)
+    # The bytes of the wrong answer are missing, so nothing after it is right.
+    assert list(reader) == []
+
+
+class Chunks:
+    """A file that forgets that `next` can raise an error."""
+
+    def __init__(self, *chunks: bytes) -> None:
+        self.chunks = iter(chunks)
+
+    def read(self, size: int = -1, /) -> bytes:
+        return next(self.chunks)
+
+
+class Chunks1(Chunks):
+    read1 = Chunks.read
+
+
+@pytest.mark.parametrize("kind", [Chunks, Chunks1])
+def test_the_end_of_an_iterator_is_not_the_end_of_the_file(kind: type[Chunks]) -> None:
+    reader = PcapReader(kind(FILE[:200], FILE[200:-1]))
+    assert [facts(next(reader)) for _ in range(2)] == expected(ITEMS[:2])
+    for _ in range(2):
+        with pytest.raises(RuntimeError) as caught:
+            next(reader)
+        assert str(caught.value) == "the file raised StopIteration"
+        assert isinstance(caught.value.__cause__, StopIteration)
+    with pytest.raises(RuntimeError):
+        PcapReader(kind())
+
+
+def test_the_second_question_can_also_end_an_iterator() -> None:
+    class File(io.BytesIO):
+        def read(self, size: int | None = -1, /) -> bytes:
+            return next(iter(()))
+
+    # `read1` returns nothing at the end, so the reader asks `read`.
+    with pytest.raises(RuntimeError, match="^the file raised StopIteration$"):
+        list(PcapReader(File(FILE)))
+
+
 def test_a_second_thread_gets_an_error_and_no_packet_is_lost() -> None:
     waiting, go_on = threading.Event(), threading.Event()
 
