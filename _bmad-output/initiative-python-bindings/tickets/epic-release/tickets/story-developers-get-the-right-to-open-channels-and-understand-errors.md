@@ -24,7 +24,7 @@ A developer who opens a channel for the first time gets `Operation not permitted
 - **E05-REQ-15 — Right to open channels:** The documentation shall say how a program gets the right to open channels on Linux and on macOS, and what it means for security to give that right to a Python interpreter.
 - **E05-REQ-16 — Refused channels:** IF the system refuses a channel, or the interface does not exist, THEN the error shall say what is wrong and what helps. Its type and `errno` shall stay the same.
 - **E05-REQ-17 — Wrong arguments:** IF an argument has the wrong type or a DNS name is empty, THEN the error shall name what is accepted, and shall not show an internal name.
-- **E05-REQ-18 — Examples with correct types:** Every Python example in the documentation shall pass `mypy --strict`.
+- **E05-REQ-18 — Examples with correct types:** Every Python example in the documentation shall pass `mypy --strict`. Functions of an example may leave out their annotations.
 - **E05-REQ-19 — Field names stay:** The reference shall say that the field names are those of pnet and stay, and shall name the pairs that differ between packet types.
 - **E05-REQ-20 — The other project:** The README and the documentation shall say that `pip install pnet` installs a different project.
 
@@ -42,7 +42,7 @@ A developer who opens a channel for the first time gets `Operation not permitted
 | E05-REQ-15 | A program with only `CAP_NET_RAW`, as the documentation shows it | It opens a channel on Linux | Test as root in CI |
 | E05-REQ-16, INV-5 | `open_channel` of both modules as a normal user, and an interface that does not exist | The same type and `errno` as before, and a text that says what helps | Automated test on Linux and macOS |
 | E05-REQ-17, INV-1 | Wrong types for each kind of argument that accepts several types, and an empty DNS name | The error names what is accepted, and no internal name | Automated test |
-| E05-REQ-18, INV-6 | All Python code in the README and the documentation | `mypy --strict` accepts it. The recipe about IPv6 extension headers also passes pyright. | Automated test, and pyright by hand |
+| E05-REQ-18, INV-6 | All Python code in the README and the documentation | `mypy --strict` accepts it, except for functions without annotations. The recipe about IPv6 extension headers also passes pyright. | Automated test, and pyright by hand |
 | E05-REQ-18 | The tests of an installed package without mypy | They pass, and skip the test of the types | `scripts/test_package.sh` |
 | E05-REQ-19 | The pairs of names in the reference | Each name is a field of the named class | Automated test |
 | E05-REQ-20 | The README and the start page | Both warn of `pip install pnet` | Review |

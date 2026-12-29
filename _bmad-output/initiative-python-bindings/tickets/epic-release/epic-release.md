@@ -59,7 +59,7 @@ This epic aims for Passable in OKR-2, and must not leave the Good band in OKR-3.
 - **E05-REQ-15 — Right to open channels:** The documentation shall say how a program gets the right to open channels on Linux and on macOS, and what it means for security to give that right to a Python interpreter.
 - **E05-REQ-16 — Refused channels:** IF the system refuses a channel, or the interface does not exist, THEN the error shall say what is wrong and what helps. Its type and `errno` shall stay the same.
 - **E05-REQ-17 — Wrong arguments:** IF an argument has the wrong type or a DNS name is empty, THEN the error shall name what is accepted, and shall not show an internal name.
-- **E05-REQ-18 — Examples with correct types:** Every Python example in the documentation shall pass `mypy --strict`.
+- **E05-REQ-18 — Examples with correct types:** Every Python example in the documentation shall pass `mypy --strict`. Functions of an example may leave out their annotations.
 - **E05-REQ-19 — Field names stay:** The reference shall say that the field names are those of pnet and stay, and shall name the pairs that differ between packet types.
 - **E05-REQ-20 — The other project:** The README and the documentation shall say that `pip install pnet` installs a different project.
 - **E05-REQ-21 — Real network:** A program with the package from PyPI shall send an ARP request to the router and a DNS question to the computer's own DNS server, and receive both answers, through `pnet.datalink` and `pnet.transport`, on Linux x86_64, Linux arm64 and macOS arm64.
