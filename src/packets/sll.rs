@@ -4,7 +4,7 @@ use pnet::packet::sll::{MutableSLLPacket, SLLPacket};
 use pnet::packet::sll2::{MutableSLL2Packet, SLL2Packet};
 use pyo3::PyResult;
 
-use crate::packets::build::{Build, Draft, FixedInput, PayloadInput, UInt};
+use crate::packets::build::{Build, Draft, FixedInput, PayloadInput, Room, UInt};
 
 /// Both headers have room for this many bytes of the address.
 const ADDRESS_SIZE: usize = 8;
@@ -16,6 +16,16 @@ const ETHERNET: u16 = 1;
 fn address(mut field: Vec<u8>, size: usize) -> Vec<u8> {
     field.truncate(size);
     field
+}
+
+fn address_room(length: &'static str, size: usize) -> Room {
+    Room {
+        field: "link_layer_address",
+        length,
+        least: size,
+        most: size,
+        unit: "byte",
+    }
 }
 
 packet! {
@@ -39,9 +49,16 @@ packet! {
                 address(p.get_link_layer_address(), p.get_link_layer_address_len().into())
             },
             FixedInput<ADDRESS_SIZE> => |p, v| {
+                let same = p.get_link_layer_address() == v.bytes;
                 p.set_link_layer_address(&v.bytes);
                 if p.computes("link_layer_address_len") {
                     p.set_link_layer_address_len(v.given as u16);
+                }
+                let size = ADDRESS_SIZE.min(p.get_link_layer_address_len().into());
+                // The header can hold more than its length says, on purpose.
+                let longer = v.bytes[size..].iter().any(|byte| *byte != 0);
+                if !(same && longer) {
+                    p.limit(v.given, address_room("link_layer_address_len", size));
                 }
             };
         /// Protocol of the payload. Compare with `EtherType`.
@@ -105,9 +122,16 @@ packet! {
                 address(p.get_link_layer_address(), p.get_link_layer_address_length().into())
             },
             FixedInput<ADDRESS_SIZE> => |p, v| {
+                let same = p.get_link_layer_address() == v.bytes;
                 p.set_link_layer_address(&v.bytes);
                 if p.computes("link_layer_address_length") {
                     p.set_link_layer_address_length(v.given as u8);
+                }
+                let size = ADDRESS_SIZE.min(p.get_link_layer_address_length().into());
+                // The header can hold more than its length says, on purpose.
+                let longer = v.bytes[size..].iter().any(|byte| *byte != 0);
+                if !(same && longer) {
+                    p.limit(v.given, address_room("link_layer_address_length", size));
                 }
             };
         /// Everything after the header.

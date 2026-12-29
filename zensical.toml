@@ -12,6 +12,7 @@ nav = [
   { "Recipes" = "recipes.md" },
   { "Example scripts" = "examples.md" },
   { "API reference" = "reference.md" },
+  { "Versions and support" = "versions.md" },
 ]
 
 [project.theme]

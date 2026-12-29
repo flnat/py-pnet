@@ -2,7 +2,7 @@ use pnet::packet::Packet;
 use pnet::packet::udp::{MutableUdpPacket, UdpPacket, ipv4_checksum, ipv6_checksum};
 use pyo3::PyResult;
 
-use crate::packets::build::{Build, Draft, PayloadInput, UInt};
+use crate::packets::build::{Build, Draft, Length, PayloadInput, UInt};
 
 packet! {
     /// A UDP datagram.
@@ -32,6 +32,8 @@ packet! {
 
 impl Build for UDP {
     type Header = MutableUdpPacket<'static>;
+
+    const LENGTH: Option<Length> = Some(Length::WithHeader("length"));
 
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.compute("length");

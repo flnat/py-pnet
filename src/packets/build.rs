@@ -128,12 +128,74 @@ pub trait Header: Sized {
     fn bytes(&self) -> &[u8];
 }
 
+/// A field that says where the content of another field ends.
+pub enum Length {
+    /// Counts the header too, like the length of IPv4.
+    WithHeader(&'static str),
+    /// Counts only the payload, like the length of IPv6.
+    OfPayload(&'static str),
+}
+
+/// How much new content fits a length that stays as it is.
+pub struct Room {
+    pub field: &'static str,
+    pub length: &'static str,
+    /// Less would make a reader take what follows for the rest.
+    pub least: usize,
+    pub most: usize,
+    /// What the numbers count.
+    pub unit: &'static str,
+}
+
+impl Room {
+    fn fits(&self, size: usize) -> bool {
+        (self.least..=self.most).contains(&size)
+    }
+
+    /// Also says which fields to compute again.
+    fn problem(&self, names: &[&str]) -> String {
+        let Self {
+            length,
+            least,
+            most,
+            unit,
+            ..
+        } = self;
+        let size = match least {
+            0 => format!("at most {most}"),
+            _ if least == most => format!("exactly {most}"),
+            _ => format!("{least} to {most}"),
+        };
+        let end = if *most == 1 { "" } else { "s" };
+        let them = if names.len() == 1 { "it" } else { "them" };
+        let names = names.join("=None, ");
+        format!(
+            "must have {size} {unit}{end} to fit {length}: \
+             pass {names}=None to compute {them} again"
+        )
+    }
+}
+
 /// What the `packet!` macro cannot derive from the fields.
 pub trait Build {
     type Header: Header;
 
     /// The field that holds the bytes after the header.
     const PAYLOAD: &'static str = "payload";
+
+    /// The field that says where the payload ends.
+    const LENGTH: Option<Length> = None;
+
+    /// The field that holds the variable part of the header, and the field that
+    /// says where it ends.
+    const HEADER_LENGTH: Option<(&'static str, &'static str)> = None;
+
+    /// Building fills up the header to a multiple of this many bytes.
+    const UNIT: usize = 1;
+
+    /// Whether packets of this type stand in a list, so that the next one
+    /// starts where the length says.
+    const IN_LIST: bool = false;
 
     /// A note among the computed fields that is not a field.
     const MARK: Option<&'static str> = None;
@@ -193,6 +255,81 @@ pub trait Build {
         Ok(draft.join())
     }
 
+    /// How much of the variable part fits the length of the header in `data`.
+    fn header_room(data: &[u8]) -> Option<Room> {
+        let (field, length) = Self::HEADER_LENGTH?;
+        let most = Self::extension_size(data);
+        Some(Room {
+            field,
+            length,
+            least: (most + 1).saturating_sub(Self::UNIT),
+            most,
+            unit: "byte",
+        })
+    }
+
+    /// The lengths that the caller did not name and that new content does not
+    /// fit.
+    fn misfits(draft: &Draft<Self::Header>, original: &[u8], data: &[u8]) -> Vec<Room> {
+        let mut misfits = Vec::new();
+        if !draft.new_extension && !draft.new_payload {
+            return misfits;
+        }
+        let header = Self::header_room(data).filter(|_| draft.new_extension);
+        let new_variable = header.as_ref().map(|room| room.field);
+        misfits.extend(
+            header.filter(|room| draft.keeps(room.length) && !room.fits(draft.extension_len())),
+        );
+        let (Some(length), Some(stated)) = (Self::LENGTH, Self::stated_size(data)) else {
+            return misfits;
+        };
+        let room = |field, length, most| Room {
+            field,
+            length,
+            least: if Self::IN_LIST { most } else { 0 },
+            most,
+            unit: "byte",
+        };
+        match length {
+            Length::OfPayload(length) => {
+                let most = stated.saturating_sub(Self::whole_header(data));
+                let room = room(Self::PAYLOAD, length, most);
+                if draft.new_payload && draft.keeps(length) && !room.fits(draft.payload_len()) {
+                    misfits.push(room);
+                }
+            }
+            Length::WithHeader(length) => {
+                // One that ends inside the header says nothing, unless it only
+                // does so because the header grows.
+                let header = if misfits.is_empty() {
+                    Self::whole_header(data)
+                } else {
+                    draft.header_len()
+                };
+                let counts = stated >= Self::whole_header(original).min(header);
+                let grows = new_variable.is_some() && draft.size() > original.len();
+                if !counts || !draft.keeps(length) {
+                    return misfits;
+                }
+                let (field, size) = match new_variable {
+                    Some(field) if !draft.new_payload || draft.header_len() > stated => {
+                        (field, draft.extension_len())
+                    }
+                    _ => (Self::PAYLOAD, draft.payload_len()),
+                };
+                let room = room(field, length, stated.saturating_sub(draft.size() - size));
+                // With another header, a length that was right is wrong now.
+                let follows = !misfits.is_empty() && original.len() == stated;
+                if (draft.new_payload || grows) && !room.fits(size)
+                    || follows && draft.size() != stated
+                {
+                    misfits.push(room);
+                }
+            }
+        }
+        misfits
+    }
+
     /// Whether building accepts a variable part of this size together with a
     /// length that announces another size.
     fn accepts_extension(_size: usize) -> bool {
@@ -203,13 +340,14 @@ pub trait Build {
     fn has_possible_size(draft: &Draft<Self::Header>, data: &[u8]) -> bool {
         let size = draft.extension_len();
         let announced = Self::extension_size(data);
-        if !draft.cut_off {
-            return size == announced || Self::accepts_extension(size);
+        if size == announced {
+            return !draft.cut_off;
         }
         // The header announced more when it was parsed. It can announce less
         // now, if its length was changed.
         let most = Self::extension_size(&vec![0xFF; Self::header_size()]);
-        size < announced || size > announced && size < most && Self::accepts_extension(most)
+        let was_cut_off = size < announced || size < most && Self::accepts_extension(most);
+        Self::accepts_extension(size) || draft.cut_off && was_cut_off
     }
 
     /// Whether the other pieces of a pickled packet fit this type.
@@ -234,12 +372,18 @@ pub struct Draft<H> {
     passed: Vec<&'static str>,
     /// Why a value cannot be written.
     problem: Option<PyErr>,
+    /// The lengths that new content does not fit, if they stay as they are.
+    misfits: Vec<Room>,
+    /// Whether the caller changed the variable part of the header.
+    new_extension: bool,
+    /// Whether the caller changed the payload.
+    new_payload: bool,
     addresses: Option<(IpAddr, IpAddr)>,
     /// Whether the size limit applies. Parsed packets may already exceed it
     /// and stay editable, until an argument sets their size.
     check_size: bool,
     /// Whether the packet was parsed and ended before the end of its header.
-    cut_off: bool,
+    pub cut_off: bool,
 }
 
 impl<H> Deref for Draft<H> {
@@ -279,6 +423,9 @@ impl<H: Header> Draft<H> {
             requested: Vec::new(),
             passed: Vec::new(),
             problem: None,
+            misfits: Vec::new(),
+            new_extension: false,
+            new_payload: false,
             addresses: recipe.addresses,
             check_size: false,
             cut_off,
@@ -309,6 +456,58 @@ impl<H: Header> Draft<H> {
             return Err(self.error(payload, "cannot change, because the header is cut off"));
         }
         Ok(())
+    }
+
+    /// Fails if new content does not fit a length that stays as it is, because
+    /// a reader would lose a part of the packet or take it for something else.
+    /// `checksum` says whether the packet has one, and whether it covers the IP
+    /// addresses.
+    pub fn check_lengths<B: Build<Header = H>>(
+        &mut self,
+        original: &[u8],
+        data: &[u8],
+        checksum: Option<bool>,
+    ) -> PyResult<()> {
+        let noted = std::mem::take(&mut self.misfits);
+        let mut misfits = B::misfits(self, original, data);
+        misfits.extend(noted.into_iter().filter(|room| self.keeps(room.length)));
+        let Some(first) = misfits.first() else {
+            return Ok(());
+        };
+        let mut names: Vec<_> = misfits.iter().map(|room| room.length).collect();
+        let mut and_then = "";
+        match checksum.filter(|_| self.keeps("checksum")) {
+            Some(true) if self.addresses.is_none() => and_then = ", and then call with_checksum",
+            Some(_) => names.push("checksum"),
+            None => {}
+        }
+        let problem = first.problem(&names) + and_then;
+        Err(self.error(first.field, &problem))
+    }
+
+    /// Notes that new content does not fit a length, for `check_lengths`.
+    pub fn limit(&mut self, size: usize, room: Room) {
+        if !room.fits(size) {
+            self.misfits.push(room);
+        }
+    }
+
+    /// Fills up a new variable part like one whose length is computed, if it
+    /// fits the length that stays as it is.
+    pub fn fill<B: Build<Header = H>>(&mut self) {
+        if B::UNIT == 1 || !self.new_extension {
+            return;
+        }
+        if let Some(room) = B::header_room(self.header.bytes()) {
+            if self.keeps(room.length) && room.fits(self.extension_len()) {
+                self.extension.resize(room.most, 0);
+            }
+        }
+    }
+
+    /// Whether the caller neither named the field nor leaves it to be computed.
+    fn keeps(&self, field: &str) -> bool {
+        !self.computes(field) && !self.passed(field)
     }
 
     /// Writes one argument, or notes that its field is to be computed.
@@ -416,6 +615,7 @@ impl<H: Header> Draft<H> {
     }
 
     pub fn put_extension(&mut self, bytes: Vec<u8>) {
+        self.new_extension = bytes != self.extension;
         self.extension = bytes;
         self.check_size = true;
     }
@@ -427,7 +627,15 @@ impl<H: Header> Draft<H> {
         self.extension.resize(size, 0);
     }
 
+    /// Options that were cut off count as the same without their filler.
+    pub fn put_options(&mut self, list: List) {
+        let same = list.bytes[..list.given] == self.extension;
+        self.put_extension(list.bytes);
+        self.new_extension &= !same;
+    }
+
     pub fn put_payload(&mut self, bytes: Vec<u8>) {
+        self.new_payload = bytes != self.payload;
         self.payload = bytes;
         self.check_size = true;
     }
@@ -790,6 +998,8 @@ pub struct ItemsInput<T> {
 pub struct List {
     pub bytes: Vec<u8>,
     pub count: usize,
+    /// How many of the bytes the items have. The others fill up the list.
+    given: usize,
 }
 
 impl<'py, T: Item + PyClass<Frozen = True> + Sync> FromPyObject<'_, 'py> for ItemsInput<T> {
@@ -818,10 +1028,15 @@ impl<'py, T: Item + PyClass<Frozen = True> + Sync> FromPyObject<'_, 'py> for Ite
             };
             bytes.extend_from_slice(item.get().data());
         }
-        bytes.resize(bytes.len().next_multiple_of(T::UNIT), 0);
+        let given = bytes.len();
+        bytes.resize(given.next_multiple_of(T::UNIT), 0);
         let count = items.len();
         Ok(Self {
-            list: List { bytes, count },
+            list: List {
+                bytes,
+                count,
+                given,
+            },
             item: PhantomData,
         })
     }

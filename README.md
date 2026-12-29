@@ -4,7 +4,7 @@ Python bindings for [pnet](https://github.com/libpnet/libpnet), the Rust library
 
 **[Documentation](https://flnat.github.io/py-pnet/)**: guide, recipes, example scripts and API reference.
 
-> **Alpha.** The API can still change. Packets, raw IP channels and channels for raw Ethernet frames work today.
+> **Beta.** The features for 1.0 are complete, and the API should stay as it is. [Versions and support](https://flnat.github.io/py-pnet/versions/) says what 1.0 promises.
 
 ## Install
 
@@ -12,7 +12,7 @@ Python bindings for [pnet](https://github.com/libpnet/libpnet), the Rust library
 pip install py-pnet
 ```
 
-There are wheels for Linux (glibc) and macOS, on x86_64 and arm64, for Python 3.12 and later. You don't need Rust.
+There are wheels for Linux (glibc) and macOS, on x86_64 and arm64, for Python 3.12 and later, except its free-threaded builds. With a wheel, you don't need Rust.
 
 The package is called `py-pnet`, and you import it as `pnet`. `pip install pnet` installs a different project.
 

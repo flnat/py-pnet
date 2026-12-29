@@ -331,6 +331,10 @@ DAMAGED: dict[str, tuple[Any, bytes, Any]] = {
         (19, [0, 19, 0, 0], [WRITTEN_OUT, *COUNTS], None, False),
     ),
     "a cut-off message": (DNS, dns(1, 0, QUERY), (0, [0, 0, 0, 0], [], None, True)),
+    "a cut-off message with more questions": (
+        DNS, dns(1, 0, QUERY * 2),
+        (2 * len(QUERY), [2 * len(QUERY), 0, 0, 0], [WRITTEN_OUT], None, True),
+    ),
 }  # fmt: skip
 
 
@@ -405,25 +409,34 @@ def test_loads_exactly_the_sizes_that_can_be_made(cls: Any, cut_off: bool) -> No
     wrong: dict[str, Any] = {length: 1}
     header = bytes(cls(**BUILD[cls], **{length: largest}, **{extension: items(0)}))
 
-    def make(size: int) -> Any:
-        """A packet whose length is wrong and whose variable part has this size."""
+    def make(size: int) -> list[Callable[[], Any]]:
+        """Packets whose length is wrong and whose variable part has this size."""
+        content = {extension: items(size)}
+        if cls is IPv4:
+            content["total_length"] = None
         if cut_off:
-            return cls.parse(header + bytes(size)).replace(**wrong)
-        return cls(**BUILD[cls], **wrong, **{extension: items(size)})
+            return [
+                lambda: cls.parse(header + bytes(size)).replace(**wrong),
+                lambda: cls.parse(header).replace(**wrong, **content),
+            ]
+        return [lambda: cls(**BUILD[cls], **wrong, **content)]
 
     loaded = []
     for size in [*range(50), *range(limit - 5, limit + 6)]:
-        try:
-            data, made = state(make(size))
-        except PacketError:
-            made = None
-        if made is not None and (made[0], made[4]) == (size, cut_off):
-            assert state(load(cls, data, made)) == (data, made)
-            loaded.append(size)
-            continue
-        data = bytes(cls.parse(header).replace(**wrong)) + bytes(size)
-        with pytest.raises(PacketError):
-            load(cls, data, (size, [], [], None, cut_off))
+        possible = False
+        for way in make(size):
+            try:
+                data, made = state(way())
+            except PacketError:
+                continue
+            if made is not None and (made[0], made[4]) == (size, cut_off):
+                assert state(load(cls, data, made)) == (data, made)
+                loaded.append(size)
+                possible = True
+        if not possible:
+            data = bytes(cls.parse(header).replace(**wrong)) + bytes(size)
+            with pytest.raises(PacketError):
+                load(cls, data, (size, [], [], None, cut_off))
     assert loaded
 
 

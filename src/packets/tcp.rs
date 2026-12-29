@@ -6,7 +6,7 @@ use pnet::packet::{Packet, PacketSize};
 use pyo3::PyResult;
 
 use crate::packets::build::{
-    Build, Draft, Item, ItemsInput, PayloadInput, UInt, WORD, WORDS_LIMIT, finish_option,
+    Build, Draft, Item, ItemsInput, Length, PayloadInput, UInt, WORD, WORDS_LIMIT, finish_option,
     option_size,
 };
 use crate::packets::declare::Items;
@@ -51,7 +51,7 @@ packet! {
         options(omitted): Items<TCPOption> = |p| Items(
             p.get_options_iter().map(|option| TCPOption::own(&option)).collect(),
         ),
-            ItemsInput<TCPOption> => |p, v| p.put_extension(v.bytes);
+            ItemsInput<TCPOption> => |p, v| p.put_options(v);
         /// The bytes after the header.
         payload(omitted): Vec<u8> = |p| p.payload().to_vec(),
             PayloadInput => |p, v| p.put_payload(v);
@@ -60,6 +60,9 @@ packet! {
 
 impl Build for TCP {
     type Header = MutableTcpPacket<'static>;
+
+    const HEADER_LENGTH: Option<(&'static str, &'static str)> = Some(("options", "data_offset"));
+    const UNIT: usize = WORD;
 
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.compute("data_offset");
@@ -140,6 +143,8 @@ impl Build for TCPOption {
     type Header = MutableTcpOptionPacket<'static>;
 
     const PAYLOAD: &'static str = "data";
+    const LENGTH: Option<Length> = Some(Length::WithHeader("length"));
+    const IN_LIST: bool = true;
 
     fn extension_size(data: &[u8]) -> usize {
         TcpOptionPacket::new(data).map_or(0, |p| (!one_byte(p.get_number())).into())
