@@ -19,6 +19,7 @@ Version numbers follow [Semantic Versioning](https://semver.org). Code that uses
 - **Corrections:** if py-pnet does something else than its documentation or the standard of a protocol says, that is a bug. Its correction can change a result. The changelog names it.
 - **Texts:** the text of an error and the output of `repr`. Look at the type and the `errno` of an error instead.
 - **Internals:** everything whose name starts with an underscore, such as `pnet._core`, and everything that the reference doesn't list.
+- **More exact types:** a result, a field or an error can become a subclass of the type that it has today. So use `isinstance` and `except`, and don't compare types with `is` or `==`.
 - **Type hints:** they can become more exact, so that a type checker finds more mistakes.
 - **Pickles:** another version may not be able to read a pickled packet. The guide says [how to keep packets](guide.md#copy-and-send-to-other-processes) instead.
 

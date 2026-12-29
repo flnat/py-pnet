@@ -165,7 +165,7 @@ These are Python enums whose members are also plain integers, with the same valu
 
 A number that fits the field but has no name works too: `ICMPv6Type(143)` has the name `UNKNOWN_143`. That name is only for showing. A later version may give the number a real name, so programs should compare the number, with `==`. Looping over an enum, `len` and `in` consider only the numbers with a real name. A number that doesn't fit the field raises a `ValueError`.
 
-The enums whose name ends in `Flags` can also be combined, such as `TCPFlags.SYN | TCPFlags.ACK`.
+The enums whose name ends in `Flags` can also be combined, such as `TCPFlags.SYN | TCPFlags.ACK`. They accept every number, and `in` is true for each. A number without a known flag, such as `TCPFlags(0x100)`, has the name `None`. Only the packet checks whether the number fits its field.
 
 ::: pnet.packet.EtherType
     options:
