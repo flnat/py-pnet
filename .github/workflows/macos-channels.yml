@@ -1,16 +1,11 @@
 name: Channels on macOS
 
-# Not a required check: macOS runners are often unavailable, and CI runs the
-# same tests on macOS after the merge.
+# Not for main: a single test of the package from PyPI on a real network card and
+# on Linux arm64.
 on:
   pull_request:
     paths:
       - .github/workflows/macos-channels.yml
-      - Cargo.lock
-      - src/channels/**
-      - src/pnet/datalink.py
-      - src/pnet/transport.py
-      - tests/channels/**
 
 permissions:
   contents: read
@@ -19,28 +14,57 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  RELEASE: py-pnet==0.2.0a4
+
 jobs:
-  channels:
-    runs-on: macos-latest
-    env:
-      UV_PYTHON: "3.12"
+  real-network:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: uv sync --locked
-      - name: Rust tests
+      - name: Install the package from PyPI
         run: |
-          export PYO3_PYTHON="$(uv run python -c 'import sys; print(sys.executable)')"
-          # The tests start this Python inside the test program.
-          export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)')"
-          DYLD_LIBRARY_PATH="$PYTHONHOME/lib" cargo test --locked
-      - name: Channel tests as a normal user
+          uv venv --no-config --python 3.12 "$RUNNER_TEMP/published"
+          uv pip install --no-config --refresh --only-binary :all: --python "$RUNNER_TEMP/published/bin/python" "$RELEASE"
+      - name: Ask the router and the DNS server of this machine
+        run: sudo "$RUNNER_TEMP/published/bin/python" -I tests/channels/real_network.py
+
+  channels-on-arm64:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.15"]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v0.2.0-alpha.4
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the package from PyPI and the tools for the tests
+        env:
+          UV_PYTHON: ${{ matrix.python }}
         run: |
-          test "$(id -u)" -ne 0
-          uv run pytest tests/channels
+          uv venv --no-project "$RUNNER_TEMP/published"
+          uv export --quiet --locked --only-group dev --no-hashes --output-file "$RUNNER_TEMP/dev.txt"
+          uv pip install --quiet --python "$RUNNER_TEMP/published/bin/python" --requirements "$RUNNER_TEMP/dev.txt"
+          uv pip install --no-config --refresh --only-binary :all: --python "$RUNNER_TEMP/published/bin/python" "$RELEASE"
+      - name: Check that the tests use this package
+        run: |
+          "$RUNNER_TEMP/published/bin/python" - <<'PY'
+          import platform, sys
+          from pathlib import Path
+          import pnet._core
+
+          assert Path(pnet._core.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+          print(platform.machine(), platform.python_version())
+          PY
       - name: Channel tests as root
-        run: sudo --preserve-env=GITHUB_ACTIONS "$PWD/.venv/bin/python" -B -m pytest -p no:cacheprovider -m privileged tests/channels
+        run: sudo unshare --net "$RUNNER_TEMP/published/bin/python" -B -m pytest -p no:cacheprovider -m privileged tests/channels
