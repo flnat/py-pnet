@@ -1,20 +1,21 @@
 # Versions and support
 
-py-pnet is in beta. The features for 1.0 are complete, and what this page says applies from version 1.0 on. Until then, a new beta can still change something. The [changelog](https://github.com/flnat/py-pnet/blob/main/CHANGELOG.md) names every breaking change.
+py-pnet is in beta, and the features for 1.0 are complete. What this page says about changes applies from version 1.0 on. Until then, a new beta can still change something. The supported versions of Python, the systems and the security fixes apply today. The [changelog](https://github.com/flnat/py-pnet/blob/main/CHANGELOG.md) names every breaking change.
 
 ## What only a new major version changes
 
-From 1.0 on, version numbers follow [Semantic Versioning](https://semver.org). Code that uses only what the [API reference](reference.md) lists keeps working until 2.0. This covers:
+From 1.0 on, version numbers follow [Semantic Versioning](https://semver.org). Code that uses only what the [API reference](reference.md) lists, and the members of its enums, keeps working until 2.0. This covers:
 
 - the names of modules, classes, functions, constants, fields and arguments, also if a newer pnet uses other names
 - which types an argument accepts, and which type a field or a result has
 - the bytes that the same arguments build, with the same defaults
 - what `parse` accepts, and where a packet ends
 - the type of an error, and the `errno` of errors from the system
+- that packets never change, so threads can share them
 
 ## What every new version can change
 
-- **Additions:** new packet types, fields, constants, methods and optional arguments. A number without a name can get one.
+- **Additions:** new packet types, fields, constants, methods and optional arguments. A number without a name can get one, and something that raises an error today can work later.
 - **Corrections:** if py-pnet does something else than its documentation or the standard of a protocol says, that is a bug. Its correction can change a result. The changelog names it.
 - **Texts:** the text of an error and the output of `repr`. Look at the type and the `errno` of an error instead.
 - **Internals:** everything whose name starts with an underscore, such as `pnet._core`, and everything that the reference doesn't list.
@@ -26,20 +27,24 @@ A name that is going away in the next major version first raises a `DeprecationW
 
 py-pnet supports each version of Python from 3.12 on for as long as [Python itself gets security fixes](https://devguide.python.org/versions/). That is about 5 years for each. After that, a new minor version of py-pnet can drop it, and pip then installs the last one that still works.
 
-A new version of Python works from its first day, because one package fits all later versions too. The tests run with the oldest and the newest supported version.
+pip can install py-pnet on a new version of Python from its first day. We then test it there and correct what does not work. The tests run with the oldest and the newest supported version. For the free-threaded builds of Python there are no packages, and they are not tested.
 
 ## Supported systems
 
-| System | Works from | Tests run on |
+| System | Built for | Tests run on |
 |---|---|---|
-| Linux with glibc, x86_64 | glibc 2.17 | Ubuntu 26.04 |
+| Linux with glibc, x86_64 | glibc 2.17 | the current Ubuntu on GitHub |
 | Linux with glibc, arm64 | glibc 2.17 | Ubuntu 24.04. Channels are not tested for each version. |
-| macOS, arm64 | macOS 11 | macOS 26 |
-| macOS, x86_64 | macOS 10.12 | macOS 26 on arm64, through Rosetta. Channels are not tested. |
+| macOS, arm64 | macOS 11 | the current macOS on GitHub |
+| macOS, x86_64 | macOS 10.12 | the same on arm64, through Rosetta. Channels are not tested. |
 
-A new minor version can need a newer system, if the tools that build the packages no longer support the old one. pip then installs the last version that still works.
+Nothing tests the oldest systems, and Python itself can need a newer one. From python.org, Python 3.12 and 3.13 need macOS 10.13, and Python 3.14 and 3.15 need macOS 10.15.
 
-There are no packages for Windows and for Linux with musl, such as Alpine. On Alpine, pip builds py-pnet from source, which needs Rust and is not tested.
+A new minor version can need a newer system, if the tools that build the packages no longer support the old one. On an older system, `pip install --prefer-binary py-pnet` installs the last version that still works.
+
+What a channel receives also depends on the operating system. The guide lists the [limits that we know](channels.md#limits).
+
+There are no packages for Windows, for Linux with musl, such as Alpine, and for other processors, such as 32-bit ARM. On Linux, pip then builds py-pnet from source, which needs Rust and is not tested. Every new version can need a newer Rust for that.
 
 ## Security fixes
 
