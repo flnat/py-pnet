@@ -1,10 +1,10 @@
 ---
 title: "Architecture spine: Python bindings for pnet"
 template: arch-spine
-version: 1.1.0
+version: 1.1.1
 status: final
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-29
 sources:
   - ../prd-python-bindings/prd-python-bindings.md
   - https://github.com/libpnet/libpnet/tree/v0.35.0
@@ -265,11 +265,11 @@ benchmarks/           scapy comparison
 
 | Contract | Status | Owning epic | Canonical path |
 |---|---|---|---|
-| Packet macro and packet API | To build | E01 | `src/packets/` |
-| Guard and exceptions | To build | E01 | `src/support/` |
-| Parity inventory | To build | E01 | `parity/` |
+| Packet macro and packet API | Built | E01 | `src/packets/` |
+| Guard and exceptions | Built | E01 | `src/support/` |
+| Parity inventory | Built | E01 | `parity/` |
 | Wait loop | Built | E02 | `src/channels/wait.rs` |
-| Channel API | To build | E02 | `src/channels/` |
+| Channel API | Built | E02 | `src/channels/` |
 
 **E03 needs E02's wait loop.** It is the first story of E02, so both can run in parallel after it.
 

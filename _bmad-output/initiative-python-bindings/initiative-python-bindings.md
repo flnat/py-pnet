@@ -62,7 +62,8 @@ A Python developer can do with py-pnet what a Rust developer can do with pnet, o
 - Non-goal: a 1:1 copy of the Rust API.
 - Non-goal: protocols that pnet does not implement.
 - Non-goal: packet dissection displays, a sniffing CLI or a scapy-compatible layer.
-- Later: Windows wheels, `asyncio` channels, free-threaded wheels, and pnet's `pcap` and `netmap` backends.
+- Later: reading and writing capture files, and wheels for musl Linux.
+- Only if somebody asks: Windows wheels, `asyncio` channels, free-threaded wheels, and pnet's `pcap` and `netmap` backends.
 - Touch point: PyPI project `py-pnet` — pre-release and release uploads; owner: E01 for the first alpha, E02 for the next pre-release, E05 for v1.
 
 ## References

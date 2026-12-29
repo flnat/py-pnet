@@ -1,10 +1,10 @@
 ---
 title: "Python bindings for pnet"
 template: prd
-version: 1.5.0
+version: 1.6.0
 status: final
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-29
 sources:
   - https://github.com/libpnet/libpnet/tree/v0.35.0
   - Cargo.toml
@@ -63,8 +63,9 @@ pnet gives Rust programs packet parsing and building, link-layer capture and sen
 
 | Item | What would bring it in |
 |---|---|
+| Reading and writing capture files, and wheels for musl Linux | Agreed for later on 2026-12-29, without a date. |
 | Windows wheels | v1 has shipped and a user asks. The build needs `Packet.lib` and each user needs Npcap. |
-| `asyncio` channels | v1 blocking channels are stable. |
+| `asyncio` channels | A user asks. |
 | Free-threaded Python wheels | A user asks. |
 | pnet's optional `pcap` and `netmap` backends | A user needs one. Each adds a system dependency. [ASSUMPTION: "all the channels" means the default backends.] |
 
