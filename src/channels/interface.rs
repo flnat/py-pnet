@@ -16,7 +16,7 @@ use pyo3::{type_hint_identifier, type_hint_union};
 use super::errors::os_error;
 use crate::packets::declare::{Items, reduce};
 use crate::support::address::MACAddress;
-use crate::support::errors::read_state;
+use crate::support::errors::{NOT_LOADED, read_state};
 
 /// What macOS reports instead of a hardware address.
 const HIDDEN_BY_MACOS: MacAddr = MacAddr(2, 0, 0, 0, 0, 0);
@@ -171,11 +171,10 @@ type State = (Vec<u8>, u32, Option<[u8; 6]>, Vec<String>, u32);
 #[pyo3(signature = (*state: "object"))]
 pub fn _load_interface(state: &Bound<'_, PyTuple>) -> PyResult<NetworkInterface> {
     let state = read_state(state.as_any().as_borrowed())?;
-    state.and_then(load).map(NetworkInterface).ok_or_else(|| {
-        PyValueError::new_err(
-            "the network interface cannot be loaded, because the pickle is damaged",
-        )
-    })
+    state
+        .and_then(load)
+        .map(NetworkInterface)
+        .ok_or_else(|| PyValueError::new_err(format!("the network interface {NOT_LOADED}")))
 }
 
 /// None if there can be no such interface.

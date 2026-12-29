@@ -159,7 +159,7 @@ def test_every_possible_interface_can_be_copied(name: bytes) -> None:
     ],
 )
 def test_a_damaged_interface_is_refused(state: Any) -> None:
-    text = "^the network interface cannot be loaded, because the pickle is damaged$"
+    text = "^the network interface cannot be loaded, because the pickle is damaged or"
     with pytest.raises(ValueError, match=text) as caught:
         _load_interface(*state)
     assert caught.value.__cause__ is None  # it would name a type from Rust

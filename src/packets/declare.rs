@@ -302,13 +302,10 @@ macro_rules! packet {
                 recipe: &pyo3::Bound<'_, pyo3::PyAny>,
             ) -> pyo3::PyResult<Self> {
                 use $crate::packets::build::{Input, SavedRecipe, load};
-                use $crate::support::errors::{packet_error, read_state};
-                let damaged = || {
-                    let name = stringify!($name);
-                    packet_error(format!("{name} cannot be loaded, because the pickle is damaged"))
-                };
+                use $crate::support::errors::{NOT_LOADED, packet_error, read_state};
+                let refused = || packet_error(format!("{} {NOT_LOADED}", stringify!($name)));
                 let recipe: Option<SavedRecipe> =
-                    read_state(recipe.as_borrowed())?.ok_or_else(damaged)?;
+                    read_state(recipe.as_borrowed())?.ok_or_else(refused)?;
                 let Some(recipe) = recipe else {
                     return Self::from_bytes(data.0);
                 };
@@ -320,7 +317,7 @@ macro_rules! packet {
                 });
                 match recipe {
                     Ok(Some(recipe)) => Ok(Self { data: data.0, recipe: Some(recipe) }),
-                    _ => Err(damaged()),
+                    _ => Err(refused()),
                 }
             }
 

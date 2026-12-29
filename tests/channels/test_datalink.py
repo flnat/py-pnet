@@ -334,10 +334,11 @@ def test_a_fanout_keeps_its_values() -> None:
 
 
 def test_a_fanout_can_be_copied() -> None:
-    fanout = Fanout(65_535, FanoutType.QM, defrag=True)
-    assert copy.copy(fanout) is copy.deepcopy(fanout) is fanout
-    for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
-        assert pickle.loads(pickle.dumps(fanout, protocol)) == fanout
+    for options in ({"defrag": True}, {"rollover": True}):
+        fanout = Fanout(65_535, FanoutType.QM, **options)
+        assert copy.copy(fanout) is copy.deepcopy(fanout) is fanout
+        for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+            assert pickle.loads(pickle.dumps(fanout, protocol)) == fanout
 
 
 @linux_only

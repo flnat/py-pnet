@@ -45,22 +45,25 @@ impl Recipe {
     pub fn save(&self) -> SavedRecipe {
         let computed = self.computed.iter().map(|name| name.to_string()).collect();
         let parts = self.parts.clone();
+        let text =
+            |(source, destination): (IpAddr, IpAddr)| (source.to_string(), destination.to_string());
         (
             self.extension,
             parts,
             computed,
-            self.addresses,
+            self.addresses.map(text),
             self.cut_off,
         )
     }
 }
 
 /// A recipe in a pickle, without the size of the header, which the bytes tell.
+/// The addresses are text, so that a pickle needs no names from `ipaddress`.
 pub type SavedRecipe = (
     usize,
     Vec<usize>,
     Vec<String>,
-    Option<(IpAddr, IpAddr)>,
+    Option<(String, String)>,
     bool,
 );
 
@@ -86,6 +89,10 @@ pub fn load<B: Build>(
     {
         return None;
     }
+    let addresses = match addresses {
+        Some((source, destination)) => Some((source.parse().ok()?, destination.parse().ok()?)),
+        None => None,
+    };
     let recipe = Recipe {
         header,
         extension,

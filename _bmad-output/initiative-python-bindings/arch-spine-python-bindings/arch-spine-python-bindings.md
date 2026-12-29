@@ -229,8 +229,9 @@ flowchart TD
   - `copy.copy` and `copy.deepcopy` shall return the same object, because no value ever changes (AD-3).
   - A pickle of a parsed packet shall hold its bytes only, and loading shall parse them.
   - A pickle of a built or edited packet shall also hold its recipe: the size of the variable part of the header, the computed fields, the addresses of the checksum, and whether the header is cut off. A new part of `Recipe` shall go into the pickle, and `load` in `src/packets/build.rs` shall check it.
-  - Loading shall compute the computed fields again and compare the result with the bytes. It shall refuse pieces that neither parsing nor building can produce, with one `PacketError`. A type with a variable part tells which sizes are possible, in `accepts_extension` and `has_possible_parts`.
-  - Pickles shall refer to functions of `pnet._core`, not to `getattr`. So a program that limits what its pickles may use needs to allow only names from pnet.
+  - Loading shall compute the computed fields again and compare the result with the bytes. It shall refuse pieces that can't belong together, with one `PacketError`. A type with a variable part tells which sizes are possible, in `accepts_extension` and `has_possible_parts`.
+  - Pickles shall refer to functions of `pnet._core`, not to `getattr`, and hold addresses as text. So a program that limits what its pickles may use needs to allow only names from pnet. This is true from protocol 4 on, which every supported version of Python uses or exceeds by default. In older protocols, Python needs names of its own: `_codecs.encode` for bytes, and for `Fanout` either `copyreg.__newobj_ex__` or `functools.partial` and `getattr`.
+  - Harmless pieces may pass although no call produces them: a DNS section that was built can have a computed count that is possible for its size but wrong, and a TCP header that is cut off can have a computed checksum without addresses. `replace` on such a packet still gives valid values or a `PacketError`.
   - Only the same version of py-pnet has to read a pickle.
 - **Why:** The maintainer asked for copies in the beta on 2026-12-29. Bytes alone aren't enough: a length that was passed on purpose would hide where the options end, and `replace` would no longer know what to compute.
 

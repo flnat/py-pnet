@@ -40,6 +40,10 @@ pub fn explain(py: Python<'_>, error: PyErr, clearer: impl FnOnce() -> PyErr) ->
     clearer
 }
 
+/// Follows the name of what a pickle holds.
+pub const NOT_LOADED: &str = "cannot be loaded, because the pickle is damaged or comes from \
+                              another version of py-pnet";
+
 /// Reads the state in a pickle. None if it has the wrong form, because PyO3's own
 /// errors show the names of Rust types. Any other error stays.
 pub fn read_state<'a, 'py, T>(state: Borrowed<'a, 'py, PyAny>) -> PyResult<Option<T>>

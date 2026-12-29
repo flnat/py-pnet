@@ -6,6 +6,7 @@ import pickle
 import random
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from io import BytesIO
 from ipaddress import ip_address
 from typing import Any
 
@@ -15,6 +16,7 @@ from hypothesis import strategies as st
 from scapy.layers.dns import dns_compress
 
 from pnet._core import _load_packet
+from pnet.datalink import Fanout, FanoutType, interfaces
 from pnet.packet import (
     DNS,
     GRE,
@@ -139,6 +141,42 @@ def test_messages_with_compressed_names_are_like_the_original(seed: int) -> None
         assert state(pickled(message)) == state(message)
 
 
+@pytest.mark.parametrize(
+    "address", ["fe80::1%eth0", "::ffff:192.0.2.1", "::", "2001:db8::1", "192.0.2.1"]
+)
+def test_the_addresses_of_a_checksum_stay_equal(address: str) -> None:
+    peer = ip_address(address)
+    packet = UDP(**BUILD[UDP]).with_checksum(peer, peer)
+    other = pickled(packet)
+    assert state(other) == state(packet)
+    assert other.replace(payload=b"1") == packet.replace(payload=b"1")
+
+
+def test_a_pickle_names_only_this_package() -> None:
+    names = set()
+
+    class Unpickler(pickle.Unpickler):
+        def find_class(self, module: str, name: str) -> Any:
+            names.add(f"{module}.{name}")
+            return super().find_class(module, name)
+
+    packet = UDP(**BUILD[UDP]).with_checksum(SOURCE6, DESTINATION6)
+    values: list[Any] = [
+        packet,
+        UDP.parse(bytes(packet)),
+        MACAddress("02:00:00:00:00:01"),
+        Fanout(1, FanoutType.LB),
+        *interfaces(),
+    ]
+    # In older protocols, Python adds names of its own.
+    for protocol in range(4, pickle.HIGHEST_PROTOCOL + 1):
+        assert Unpickler(BytesIO(pickle.dumps(values, protocol))).load() == values
+    assert names == {
+        "pnet._core._load_packet", "pnet._core._load_interface",
+        "pnet.packet.UDP", "pnet.packet.MACAddress", "pnet.datalink.Fanout",
+    }  # fmt: skip
+
+
 @dataclass
 class Received:
     packet: IPv4
@@ -189,7 +227,7 @@ def dns(queries: int, responses: int, *sections: bytes) -> bytes:
 
 IPV4 = bytes(IPv4(**BUILD[IPv4], payload=b"payload"))
 UDP_PACKET = bytes(UDP(**BUILD[UDP]))
-V4, V6 = ip_address(SOURCE), ip_address(SOURCE6)
+V4, V6 = SOURCE, SOURCE6
 ROUTER_SOLICIT = bytes(ICMPv6RouterSolicit(options=[NDPOption(option_type=1)]))
 
 DAMAGED: dict[str, tuple[Any, bytes, Any]] = {
@@ -200,6 +238,9 @@ DAMAGED: dict[str, tuple[Any, bytes, Any]] = {
     "too many options": (IPv4, IPV4 + bytes(99), (44, [], [], None, False)),
     "options that are not announced": (
         GRE, bytes(12), (4, [], [], None, False),
+    ),
+    "a cut after more parts than announced": (
+        GRE, bytes(12), (8, [], [], None, True),
     ),
     "a payload after a cut": (IPv4, IPV4, (4, [], [], None, True)),
     "a cut without a reason": (UDP, UDP_PACKET, (0, [], [], None, True)),
@@ -225,6 +266,12 @@ DAMAGED: dict[str, tuple[Any, bytes, Any]] = {
     "addresses of two versions": (UDP, UDP_PACKET, (0, [], [], (V4, V6), False)),
     "addresses of the wrong version": (
         ICMPv6, bytes(8), (0, [], [], (V4, V4), False),
+    ),
+    "text in place of addresses": (
+        UDP, UDP_PACKET, (0, [], [], (V4, "text"), False),
+    ),
+    "an address with a scope": (
+        UDP, UDP_PACKET, (0, [], [], (V6, "fe80::1%eth0"), False),
     ),
     "a checksum over too many bytes": (
         UDP, UDP_PACKET + bytes(1 << 16), (0, [], [], (V4, V4), False),
@@ -293,7 +340,10 @@ def test_refuses_what_cannot_be_made(cls: Any, data: bytes, recipe: Any) -> None
         load(cls, data, recipe)
 
 
-DAMAGE = "IPv4 cannot be loaded, because the pickle is damaged"
+DAMAGE = (
+    "IPv4 cannot be loaded, because the pickle is damaged "
+    "or comes from another version of py-pnet"
+)
 
 
 @pytest.mark.parametrize(
@@ -305,7 +355,7 @@ DAMAGE = "IPv4 cannot be loaded, because the pickle is damaged"
         (0, "text", [], None, False), (0, [], 5, None, False),
         (0, [], "text", None, False), (0, [], [5], None, False),
         (0, [], ["\ud800"], None, False), (0, [], [], 5, False),
-        (0, [], [], (5, 5), False), (0, [], [], ("text", "text"), False),
+        (0, [], [], (5, 5), False), (0, [], [], (V4,), False),
         (0, [], [], None, 5),
     ],
 )  # fmt: skip

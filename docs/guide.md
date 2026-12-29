@@ -194,7 +194,7 @@ print(other.replace(window=1) == tcp.replace(window=1))  # True
 The copy knows which lengths and checksums were computed, so `replace` works on it as on the original.
 
 - Load only pickles that you trust. Python runs code that a pickle names, whatever it contains.
-- If a pickle holds a packet that can't exist, loading raises a `PacketError`.
+- Loading raises a `PacketError` if it finds that a packet is damaged. It can't notice every change, such as another byte in the payload.
 - Another version of py-pnet may not be able to read a pickle. To keep packets, store `bytes(packet)` and read them with `parse`, or [write a capture file](examples.md#write-a-capture-file).
 
 Channels can't be copied or pickled.

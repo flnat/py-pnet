@@ -2,7 +2,12 @@
 
 from enum import EnumType, IntEnum, IntFlag
 from operator import index
-from typing import ClassVar, Self
+
+# Type checkers take this name for True. Importing `typing` would add 2 ms to the
+# 4 ms that `import pnet.packet` takes.
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import ClassVar, Self
 
 
 class NumberType(EnumType):
@@ -22,14 +27,14 @@ class Number(IntEnum, metaclass=NumberType):
     iteration leaves it out.
     """
 
-    _largest: ClassVar[int]
+    _largest: "ClassVar[int]"
 
     def __init_subclass__(cls, *, bits: int) -> None:
         super().__init_subclass__()
         cls._largest = (1 << bits) - 1
 
     @classmethod
-    def _missing_(cls, value: object) -> Self | None:
+    def _missing_(cls, value: object) -> "Self | None":
         try:
             number = int(index(value))  # type: ignore[arg-type]
         except TypeError:
