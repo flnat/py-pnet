@@ -28,8 +28,8 @@ packet! {
         /// Size of the option in units of 8 bytes. 0 is not valid.
         length(omitted): u8 = |p| p.get_length(),
             Option<UInt<u8, 8>> => |p, v| p.set_length(v);
-        /// The bytes after the length. Unless you pass `length` too, zeros fill
-        /// up the option to a multiple of 8 bytes.
+        /// The bytes after the length. Unless you pass a number for `length`
+        /// too, zeros fill up the option to a multiple of 8 bytes.
         data(omitted): Vec<u8> = |p| {
                 let data = &p.packet()[NDPOption::header_size()..];
                 data[..NDPOption::extension_size(p.packet()).min(data.len())].to_vec()

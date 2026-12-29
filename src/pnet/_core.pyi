@@ -2215,8 +2215,8 @@ class IPv6Extension:
     @property
     def options(self, /) -> bytes:
         """
-        The bytes of the options. Unless you pass `hdr_ext_len` too, zeros
-        fill up the header to a multiple of 8 bytes.
+        The bytes of the options. Unless you pass a number for `hdr_ext_len`
+        too, zeros fill up the header to a multiple of 8 bytes.
         """
     @staticmethod
     def parse(data: Buffer, /) -> IPv6Extension:
@@ -2445,8 +2445,8 @@ class NDPOption:
     @property
     def data(self, /) -> bytes:
         """
-        The bytes after the length. Unless you pass `length` too, zeros fill
-        up the option to a multiple of 8 bytes.
+        The bytes after the length. Unless you pass a number for `length`
+        too, zeros fill up the option to a multiple of 8 bytes.
         """
     @property
     def length(self, /) -> int:

@@ -301,7 +301,12 @@ pub trait Build {
             Length::WithHeader(length) => {
                 // One that ends inside the header says nothing, unless it only
                 // does so because the header grows.
-                let counts = stated >= Self::whole_header(original).min(Self::whole_header(data));
+                let header = if misfits.is_empty() {
+                    Self::whole_header(data)
+                } else {
+                    draft.header_len()
+                };
+                let counts = stated >= Self::whole_header(original).min(header);
                 let grows = new_variable.is_some() && draft.size() > original.len();
                 if !counts || !draft.keeps(length) {
                     return misfits;
@@ -493,7 +498,7 @@ impl<H: Header> Draft<H> {
         if B::UNIT == 1 || !self.new_extension {
             return;
         }
-        if let Some(room) = B::header_room(&self.join()) {
+        if let Some(room) = B::header_room(self.header.bytes()) {
             if self.keeps(room.length) && room.fits(self.extension_len()) {
                 self.extension.resize(room.most, 0);
             }

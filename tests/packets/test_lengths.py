@@ -254,6 +254,14 @@ def test_an_address_needs_no_more_than_the_header_has_room_for(
     zeros = cls.parse(bytes(cls(**fields)))
     with pytest.raises(PacketError, match=f"must have exactly 6 bytes to fit {length}"):
         zeros.replace(link_layer_address=b"12")
+    for old, new in ((b"123456", b"123456\0\0"), (b"", b"\0")):
+        packet = cls.parse(bytes(cls(**BUILD[cls] | {"link_layer_address": old})))
+        with pytest.raises(
+            PacketError, match=f"(at most 0|exactly 6) bytes to fit {length}"
+        ):
+            packet.replace(link_layer_address=new)
+        changed = packet.replace(link_layer_address=new, **{length: None})
+        assert cls.parse(bytes(changed)).link_layer_address == new
 
 
 def ipv4(**fields: Any) -> IPv4:
@@ -305,11 +313,23 @@ def test_the_error_names_total_length_only_if_it_gets_wrong() -> None:
         ),
         # The length was wrong before, maybe on purpose.
         (ipv4(**fields, total_length=99), changes, {"header_length", "checksum"}),
+        # It ended inside the header, but doesn't with the new options.
+        (
+            ipv4(**fields, total_length=26),
+            changes | {"payload": bytes(3)},
+            {"header_length", "total_length", "checksum"},
+        ),
+        (
+            ipv4(**fields, total_length=26),
+            changes | {"payload": bytes(2)},
+            {"header_length", "checksum"},
+        ),
     ]
     for packet, change, names in cases:
         with pytest.raises(PacketError, match="must have 5 to 8 bytes") as caught:
             packet.replace(**change)
         assert set(hint(caught.value)) == names
+        packet.replace(**change, **hint(caught.value))
 
 
 def test_the_error_names_the_counts_of_all_sections() -> None:
@@ -365,6 +385,16 @@ def test_a_length_that_is_already_wrong_allows_other_changes() -> None:
     assert len(changed.replace(options=[], header_length=None)) == 28
     with pytest.raises(PacketError, match="IPv4.payload must have at most 1 byte to"):
         packet.replace(payload=b"123")
+
+
+def test_a_new_header_leaves_a_payload_that_is_too_long() -> None:
+    fields: dict[str, Any] = BUILD[USBPcap] | {"payload": b"1234", "data_length": 2}
+    computed = USBPcap(**fields, header_payload=b"1")
+    stated = computed.replace(header_length=computed.header_length)
+    changed = USBPcap(**fields, header_payload=b"2")
+
+    for packet in with_copies(computed, stated):
+        assert packet.replace(header_payload=b"2") == changed
 
 
 def test_a_payload_that_takes_no_room_is_no_error() -> None:

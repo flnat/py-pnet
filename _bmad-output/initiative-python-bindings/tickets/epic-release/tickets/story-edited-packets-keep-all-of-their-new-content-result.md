@@ -11,7 +11,7 @@ baseline_revision: "c755cfb"
 
 ## Verification & AC Proof
 
-Tests ran on macOS arm64 with Python 3.12 on the maintainer's computer on 2026-12-29, in a release build: 1500 Python tests and 44 Rust tests passed. 3 Python tests only run elsewhere. CI runs them on Linux with Python 3.12 and 3.15. The Python tests also passed with the built wheel on Python 3.13, 3.14 and 3.15. One of them was skipped there, because it needs mypy.
+Tests ran on macOS arm64 with Python 3.12 on the maintainer's computer on 2026-12-29, in a release build: 1501 Python tests and 44 Rust tests passed. 3 Python tests only run elsewhere. CI runs them on Linux with Python 3.12 and 3.15. The Python tests also passed with the built wheel on Python 3.13, 3.14 and 3.15. One of them was skipped there, because it needs mypy.
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 |---|---|---|---|
@@ -29,11 +29,11 @@ Tests ran on macOS arm64 with Python 3.12 on the maintainer's computer on 2026-1
 | INV-1 | The same | `test_a_damaged_packet_keeps_or_refuses_a_change` | Pass for all 36 types: random changes to damaged packets give a packet or a `PacketError` |
 | INV-6 | `docs/guide.md`, `docs/recipes.md` | `test_the_types_of_all_code_are_right` | Pass |
 
-32 mistakes were planted in the code, one at a time. The tests noticed 30 of them at once and the other 2 after 2 cases were added. The independent reviewer found one more that the tests missed. It is covered now. For content that is shorter than stated, 36 more were planted. The tests noticed 28 at once and the other 8 after 2 tests and 2 cases were added.
+32 mistakes were planted in the code, one at a time. The tests noticed 30 of them at once and the other 2 after 2 cases were added. The independent reviewer found one more that the tests missed. It is covered now. For content that is shorter than stated, 36 more were planted. The tests noticed 28 at once and the other 8 after 2 tests and 2 cases were added. The reviewer found one more that they missed, a header that is new in front of a payload that is too long on purpose. It is covered now, and so are 6 mistakes in the corrections from this review.
 
 The first version was as fast as the code before it: for five kinds of calls, the fastest of 140,000 runs took between 132 and 385 ns with it, and between 143 and 373 ns without it. That was measured before the corrections from the review.
 
-The rule for shorter content costs 3 to 7 % more instructions per call for a parsed packet, such as about 4,400 instead of 4,200 for a new `ttl`. Packets that were built and `DNS` records need as many as before. Instructions were counted because other programs were running, which made times unreliable.
+The rule for shorter content costs up to 7 % more instructions per call for a parsed packet, such as about 4,100 instead of 3,900 for a new `ttl`, and about 1 % with a payload of 60,000 bytes. Packets that were built need about 2 % more, and `DNS` records as many as before. Instructions were counted because other programs were running, which made times unreliable.
 
 ## Rulings
 
@@ -54,8 +54,7 @@ The rule for shorter content costs 3 to 7 % more instructions per call for a par
 ## Not verified
 
 - Python 3.13 and 3.14 in CI.
-- An independent review of the rule for shorter content.
 
 ## Review
 
-Level: low, one inline pass by the author. An independent reviewer then made 7.4 million random calls for all 36 types with the first version. No new content went beyond a length without an error. In 2.16 million calls that were compared with the version before, only the new error differed. The author made 70,000 random calls with the rule for shorter content, and all of them followed it.
+Level: low, one inline pass by the author. An independent reviewer then made 7.4 million random calls for all 36 types with the first version. No new content went beyond a length without an error. In 2.16 million calls that were compared with the version before, only the new error differed. The author made 70,000 random calls with the rule for shorter content, and all of them followed it. The reviewer then compared 4.1 million calls with a model of their own. They differed in two cases, which are corrected: zeros at the end of a new `SLL` address could be lost, and the error did not name `total_length` if it ended inside the old header but not inside the new one.

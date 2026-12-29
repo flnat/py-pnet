@@ -55,7 +55,9 @@ packet! {
                     p.set_link_layer_address_len(v.given as u16);
                 }
                 let size = ADDRESS_SIZE.min(p.get_link_layer_address_len().into());
-                if !same || v.given < size {
+                // The header can hold more than its length says, on purpose.
+                let longer = v.bytes[size..].iter().any(|byte| *byte != 0);
+                if !(same && longer) {
                     p.limit(v.given, address_room("link_layer_address_len", size));
                 }
             };
@@ -126,7 +128,9 @@ packet! {
                     p.set_link_layer_address_length(v.given as u8);
                 }
                 let size = ADDRESS_SIZE.min(p.get_link_layer_address_length().into());
-                if !same || v.given < size {
+                // The header can hold more than its length says, on purpose.
+                let longer = v.bytes[size..].iter().any(|byte| *byte != 0);
+                if !(same && longer) {
                     p.limit(v.given, address_room("link_layer_address_length", size));
                 }
             };
