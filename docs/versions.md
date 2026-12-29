@@ -15,11 +15,12 @@ From 1.0 on, version numbers follow [Semantic Versioning](https://semver.org). C
 
 ## What every new version can change
 
-- **Additions:** new packet types, fields, constants, methods and optional arguments. A number without a name can get one, and something that raises an error today can work later.
+- **Additions:** new packet types, fields, constants, methods and optional arguments. Something that raises an error today can work later, as `ICMPv6Type(143)` does since the beta. A number like this can also get a real name, and is then no longer called `UNKNOWN_143`.
 - **Corrections:** if py-pnet does something else than its documentation or the standard of a protocol says, that is a bug. Its correction can change a result. The changelog names it.
 - **Texts:** the text of an error and the output of `repr`. Look at the type and the `errno` of an error instead.
 - **Internals:** everything whose name starts with an underscore, such as `pnet._core`, and everything that the reference doesn't list.
 - **Type hints:** they can become more exact, so that a type checker finds more mistakes.
+- **Pickles:** another version may not be able to read a pickled packet. The guide says [how to keep packets](guide.md#copy-and-send-to-other-processes) instead.
 
 A name that is going away in the next major version first raises a `DeprecationWarning`, in at least one version before it.
 
