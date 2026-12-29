@@ -595,7 +595,7 @@ def test_replace_can_change_the_kind_of_a_parsed_option() -> None:
     assert bytes(nop.replace(number=2, data=b"ab")) == b"\x02\x04ab"
     mss = TCPOption.parse(b"\x02\x04ab")
     assert bytes(mss.replace(number=1, length=None, data=b"")) == b"\x01"
-    assert bytes(mss.replace(data=b"abc")) == b"\x02\x04abc"
+    assert bytes(mss.replace(data=b"abc", length=4)) == b"\x02\x04abc"
     assert bytes(mss.replace(data=b"abc", length=None)) == b"\x02\x05abc"
 
 

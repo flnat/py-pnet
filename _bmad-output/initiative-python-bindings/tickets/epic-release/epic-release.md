@@ -69,6 +69,10 @@ This epic aims for Passable in OKR-2, and must not leave the Good band in OKR-3.
 - **E05-REQ-25 — Beta:** WHEN the maintainer merges the release pull request, the workflow shall publish a beta. No text in the repository or on PyPI shall call that version an alpha.
 - **E05-REQ-26 — Linux arm64:** The root tests of the channels shall pass on Linux arm64.
 - **E05-REQ-27 — Speed (OKR-3):** WHEN the benchmark runs, parsing shall be at least 5 times as fast as with scapy on the same machine.
+- **E05-REQ-28 — Beyond the length:** IF a developer passes new content to `replace` that goes beyond a length in the header, and that length is neither computed nor named in the call, THEN `replace` shall raise a `PacketError`.
+- **E05-REQ-29 — What to do:** The error shall name the content, how much of it fits, the length, and the fields to pass as `None`. The same call with these fields shall work. Only if a `USBPcap` states an impossible `header_length`, the next error may name `data_length`.
+- **E05-REQ-30 — Nothing else fails:** `replace` shall not raise this error for content that fits, for a length that is computed, named in the call or unknown, or for a call without new content.
+- **E05-REQ-31 — Building stays free:** Building a packet shall accept a wrong length, as before.
 
 ## Story Coverage Matrix
 
@@ -81,7 +85,8 @@ The maintainer agreed to the content on 2026-12-29.
 | **S3** | GitHub restarts jobs that got no machine | E05-REQ-11, E05-REQ-12, E05-REQ-13, E05-REQ-14 | — | — | — | Everything, against a simulated GitHub |
 | **S4** | Developers get the right to open channels and understand errors | E05-REQ-15, E05-REQ-16, E05-REQ-17, E05-REQ-18, E05-REQ-19, E05-REQ-20 | INV-1, INV-5, INV-6 | — | — | Everything except the capability on Linux |
 | **S5** | Channels work on a real network and on Linux arm64 | E05-REQ-21, E05-REQ-22, E05-REQ-26 | INV-2, INV-3, INV-4, INV-5 | — | — | Nothing |
-| **S6** | Developers install the beta and know what 1.0 promises | E05-REQ-23, E05-REQ-24, E05-REQ-25 | INV-6 | OKR-2 | S1, S2, S4, S5 | Everything |
+| **S6** | Developers install the beta and know what 1.0 promises | E05-REQ-23, E05-REQ-24, E05-REQ-25 | INV-6 | OKR-2 | S1, S2, S4, S5, S7 | Everything |
+| **S7** | Edited packets keep all of their new content | E05-REQ-28, E05-REQ-29, E05-REQ-30, E05-REQ-31 | INV-1, INV-6 | — | S1, S2 | Everything |
 
 S1, S3, S4 and S5 can run at the same time.
 
@@ -116,5 +121,5 @@ S1, S3, S4 and S5 can run at the same time.
 - Decision: 2026-12-29 — S5 uses 0.2.0a4 and doesn't wait for S4, which changes the errors of the channels afterwards. That is accepted, because nothing else about sending and receiving changes before the beta.
 - Finding: 2026-12-29 — From 2026-12-28 09:43 to 2026-12-29 08:11 (UTC), 72 of 99 macOS jobs never started, counting each attempt. GitHub had no machine for 58 of them. The others were replaced by a newer push or cancelled by a person, so S3 looks at the reason and not only at the missing steps.
 - Parked: The number of the beta, and what has to happen between the beta and 1.0. The maintainer decides both when S6 is ready.
-- Parked: What `replace` does with a payload or options that go beyond the length that the packet states. The maintainer decides it before the beta. If the answer is an error, this epic gets another story.
+- Decision: 2026-12-29 — `replace` raises an error if new content goes beyond the length that the packet states. That is S7, the last feature before the beta.
 - Parked: Which versions get security fixes after 1.0, and whether the root tests on Linux arm64 stay in CI, which would change a workflow. The maintainer decides both together with the beta.

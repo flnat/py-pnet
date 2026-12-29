@@ -9,7 +9,7 @@ use pnet::packet::{Packet, PacketSize};
 use pyo3::PyResult;
 
 use crate::packets::build::{
-    AddressInput, Build, Draft, Item, ItemsInput, PayloadInput, UInt, WORD, WORDS_LIMIT,
+    AddressInput, Build, Draft, Item, ItemsInput, Length, PayloadInput, UInt, WORD, WORDS_LIMIT,
     finish_option, option_size,
 };
 use crate::packets::declare::Items;
@@ -70,6 +70,9 @@ packet! {
 
 impl Build for IPv4 {
     type Header = MutableIpv4Packet<'static>;
+
+    const LENGTH: Option<Length> = Some(Length::WithHeader("total_length"));
+    const HEADER_LENGTH: Option<(&'static str, &'static str)> = Some(("options", "header_length"));
 
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.set_version(4);
@@ -165,6 +168,7 @@ impl Build for IPv4Option {
     type Header = MutableIpv4OptionPacket<'static>;
 
     const PAYLOAD: &'static str = "data";
+    const LENGTH: Option<Length> = Some(Length::WithHeader("length"));
 
     fn extension_size(data: &[u8]) -> usize {
         Ipv4OptionPacket::new(data).map_or(0, |p| (!one_byte(p.get_number())).into())

@@ -76,7 +76,8 @@ class ARP:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def sender_hw_addr(self, /) -> MACAddress:
@@ -195,7 +196,8 @@ class DHCP:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def secs(self, /) -> int:
@@ -360,7 +362,8 @@ class DNS:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def response_count(self, /) -> int:
@@ -438,7 +441,8 @@ class DNSQuery:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
 
 @final
@@ -511,7 +515,8 @@ class DNSResponse:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def rtype(self, /) -> int:
@@ -623,7 +628,8 @@ class Ethernet:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def source(self, /) -> MACAddress:
@@ -733,7 +739,8 @@ class FlowControl:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
 
 @final
@@ -826,7 +833,8 @@ class GRE:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def routing_present(self, /) -> bool:
@@ -918,7 +926,8 @@ class ICMP:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
 
 @final
@@ -986,7 +995,8 @@ class ICMPDestinationUnreachable:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def unused(self, /) -> int:
@@ -1058,7 +1068,8 @@ class ICMPEchoReply:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def sequence_number(self, /) -> int:
@@ -1130,7 +1141,8 @@ class ICMPEchoRequest:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def sequence_number(self, /) -> int:
@@ -1197,7 +1209,8 @@ class ICMPTimeExceeded:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def unused(self, /) -> int:
@@ -1267,7 +1280,8 @@ class ICMPv6:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     def with_checksum(self, /, source: IPv4Address | IPv6Address | str, destination: IPv4Address | IPv6Address | str) -> ICMPv6:
@@ -1344,7 +1358,8 @@ class ICMPv6EchoReply:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
@@ -1426,7 +1441,8 @@ class ICMPv6EchoRequest:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
@@ -1508,7 +1524,8 @@ class ICMPv6NeighborAdvert:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
@@ -1590,7 +1607,8 @@ class ICMPv6NeighborSolicit:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
@@ -1677,7 +1695,8 @@ class ICMPv6Redirect:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
@@ -1781,7 +1800,8 @@ class ICMPv6RouterAdvert:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
@@ -1859,7 +1879,8 @@ class ICMPv6RouterSolicit:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
@@ -1969,7 +1990,8 @@ class IPv4:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def source(self, /) -> IPv4Address:
@@ -2056,7 +2078,8 @@ class IPv4Option:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
 
 @final
@@ -2129,7 +2152,8 @@ class IPv6:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def source(self, /) -> IPv6Address:
@@ -2211,7 +2235,8 @@ class IPv6Extension:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
 
 @final
@@ -2279,7 +2304,8 @@ class IPv6Fragment:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def reserved(self, /) -> int:
@@ -2352,7 +2378,8 @@ class IPv6Routing:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def routing_type(self, /) -> int:
@@ -2443,7 +2470,8 @@ class NDPOption:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
 
 @final
@@ -2608,7 +2636,8 @@ class SLL:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
 
 @final
@@ -2689,7 +2718,8 @@ class SLL2:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def reserved(self, /) -> int:
@@ -2774,7 +2804,8 @@ class TCP:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
@@ -2863,7 +2894,8 @@ class TCPOption:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
 
 @final
@@ -2991,7 +3023,8 @@ class UDP:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         For a checksum that covers the IP addresses, call `with_checksum` instead.
         """
     @property
@@ -3102,7 +3135,8 @@ class USBPcap:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def reserved_endpoint(self, /) -> int:
@@ -3185,7 +3219,8 @@ class VLAN:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def vlan_identifier(self, /) -> int:
@@ -3243,7 +3278,8 @@ class VXLAN:
         Return a copy with the named fields changed.
 
         Lengths and checksums that you never passed are computed again.
-        Pass None to compute one that you passed or parsed.
+        Pass None to compute one that you passed or parsed. New content that
+        goes beyond a length that you don't name raises `PacketError`.
         """
     @property
     def reserved1(self, /) -> int:

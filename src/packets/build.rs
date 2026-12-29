@@ -128,12 +128,55 @@ pub trait Header: Sized {
     fn bytes(&self) -> &[u8];
 }
 
+/// A field that says where the content of another field ends.
+pub enum Length {
+    /// Counts the header too, like the length of IPv4.
+    WithHeader(&'static str),
+    /// Counts only the payload, like the length of IPv6.
+    OfPayload(&'static str),
+}
+
+/// New content that is too large for a length.
+pub struct Excess {
+    pub field: &'static str,
+    pub length: &'static str,
+    pub limit: usize,
+    /// What the limit counts.
+    pub unit: &'static str,
+}
+
+impl Excess {
+    /// Also says which fields to compute again.
+    fn problem(&self, names: &[&str]) -> String {
+        let Self {
+            length,
+            limit,
+            unit,
+            ..
+        } = self;
+        let end = if *limit == 1 { "" } else { "s" };
+        let them = if names.len() == 1 { "it" } else { "them" };
+        let names = names.join("=None, ");
+        format!(
+            "must have at most {limit} {unit}{end} to fit {length}: \
+             pass {names}=None to compute {them} again"
+        )
+    }
+}
+
 /// What the `packet!` macro cannot derive from the fields.
 pub trait Build {
     type Header: Header;
 
     /// The field that holds the bytes after the header.
     const PAYLOAD: &'static str = "payload";
+
+    /// The field that says where the payload ends.
+    const LENGTH: Option<Length> = None;
+
+    /// The field that holds the variable part of the header, and the field that
+    /// says where it ends.
+    const HEADER_LENGTH: Option<(&'static str, &'static str)> = None;
 
     /// A note among the computed fields that is not a field.
     const MARK: Option<&'static str> = None;
@@ -193,6 +236,65 @@ pub trait Build {
         Ok(draft.join())
     }
 
+    /// Where new content goes beyond a length that the caller did not name.
+    fn excesses(draft: &Draft<Self::Header>, original: &[u8], data: &[u8]) -> Vec<Excess> {
+        let mut excesses = Vec::new();
+        let new_payload = draft.passed(Self::PAYLOAD);
+        let mut new_variable = None;
+        if let Some((field, length)) = Self::HEADER_LENGTH {
+            new_variable = Some(field).filter(|field| draft.passed(field));
+            let limit = Self::extension_size(data);
+            if new_variable.is_some() && draft.keeps(length) && draft.extension_len() > limit {
+                excesses.push(Excess {
+                    field,
+                    length,
+                    limit,
+                    unit: "byte",
+                });
+            }
+        }
+        let (Some(length), Some(stated)) = (Self::LENGTH, Self::stated_size(data)) else {
+            return excesses;
+        };
+        match length {
+            Length::OfPayload(length) => {
+                let limit = stated.saturating_sub(Self::whole_header(data));
+                if new_payload && draft.keeps(length) && draft.payload_len() > limit {
+                    excesses.push(Excess {
+                        field: Self::PAYLOAD,
+                        length,
+                        limit,
+                        unit: "byte",
+                    });
+                }
+            }
+            Length::WithHeader(length) => {
+                // One that ends inside the header says nothing, unless it only
+                // does so because the header grows.
+                let counts = stated >= Self::whole_header(original).min(Self::whole_header(data));
+                let grows = new_variable.is_some() && draft.size() > original.len();
+                if counts && (new_payload || grows) && draft.keeps(length) {
+                    let (field, size) = match new_variable {
+                        Some(field) if !new_payload || draft.header_len() > stated => {
+                            (field, draft.extension_len())
+                        }
+                        _ => (Self::PAYLOAD, draft.payload_len()),
+                    };
+                    let limit = stated.saturating_sub(draft.size() - size);
+                    if size > limit {
+                        excesses.push(Excess {
+                            field,
+                            length,
+                            limit,
+                            unit: "byte",
+                        });
+                    }
+                }
+            }
+        }
+        excesses
+    }
+
     /// Whether building accepts a variable part of this size together with a
     /// length that announces another size.
     fn accepts_extension(_size: usize) -> bool {
@@ -203,13 +305,14 @@ pub trait Build {
     fn has_possible_size(draft: &Draft<Self::Header>, data: &[u8]) -> bool {
         let size = draft.extension_len();
         let announced = Self::extension_size(data);
-        if !draft.cut_off {
-            return size == announced || Self::accepts_extension(size);
+        if size == announced {
+            return !draft.cut_off;
         }
         // The header announced more when it was parsed. It can announce less
         // now, if its length was changed.
         let most = Self::extension_size(&vec![0xFF; Self::header_size()]);
-        size < announced || size > announced && size < most && Self::accepts_extension(most)
+        let was_cut_off = size < announced || size < most && Self::accepts_extension(most);
+        Self::accepts_extension(size) || draft.cut_off && was_cut_off
     }
 
     /// Whether the other pieces of a pickled packet fit this type.
@@ -234,6 +337,8 @@ pub struct Draft<H> {
     passed: Vec<&'static str>,
     /// Why a value cannot be written.
     problem: Option<PyErr>,
+    /// New content that is too large, if its length stays as it is.
+    excesses: Vec<Excess>,
     addresses: Option<(IpAddr, IpAddr)>,
     /// Whether the size limit applies. Parsed packets may already exceed it
     /// and stay editable, until an argument sets their size.
@@ -279,6 +384,7 @@ impl<H: Header> Draft<H> {
             requested: Vec::new(),
             passed: Vec::new(),
             problem: None,
+            excesses: Vec::new(),
             addresses: recipe.addresses,
             check_size: false,
             cut_off,
@@ -309,6 +415,44 @@ impl<H: Header> Draft<H> {
             return Err(self.error(payload, "cannot change, because the header is cut off"));
         }
         Ok(())
+    }
+
+    /// Fails if new content goes beyond a length that stays as it is, because
+    /// a reader would stop there. `checksum` says whether the packet has one,
+    /// and whether it covers the IP addresses.
+    pub fn check_lengths<B: Build<Header = H>>(
+        &mut self,
+        original: &[u8],
+        data: &[u8],
+        checksum: Option<bool>,
+    ) -> PyResult<()> {
+        let noted = std::mem::take(&mut self.excesses);
+        let mut excesses = B::excesses(self, original, data);
+        excesses.extend(noted.into_iter().filter(|excess| self.keeps(excess.length)));
+        let Some(first) = excesses.first() else {
+            return Ok(());
+        };
+        let mut names: Vec<_> = excesses.iter().map(|excess| excess.length).collect();
+        let mut and_then = "";
+        match checksum.filter(|_| self.keeps("checksum")) {
+            Some(true) if self.addresses.is_none() => and_then = ", and then call with_checksum",
+            Some(_) => names.push("checksum"),
+            None => {}
+        }
+        let problem = first.problem(&names) + and_then;
+        Err(self.error(first.field, &problem))
+    }
+
+    /// Notes that new content goes beyond a length, for `check_lengths`.
+    pub fn limit(&mut self, size: usize, excess: Excess) {
+        if size > excess.limit {
+            self.excesses.push(excess);
+        }
+    }
+
+    /// Whether the caller neither named the field nor leaves it to be computed.
+    fn keeps(&self, field: &str) -> bool {
+        !self.computes(field) && !self.passed(field)
     }
 
     /// Writes one argument, or notes that its field is to be computed.

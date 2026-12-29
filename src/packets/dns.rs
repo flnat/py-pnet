@@ -16,7 +16,9 @@ use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
-use crate::packets::build::{Build, Draft, Input, Item, ItemsInput, List, PayloadInput, UInt};
+use crate::packets::build::{
+    Build, Draft, Excess, Input, Item, ItemsInput, Length, List, PayloadInput, UInt,
+};
 use crate::packets::declare::Items;
 
 // Names
@@ -366,6 +368,9 @@ impl Item for DNSResponse {
 impl Build for DNSResponse {
     type Header = Response<'static>;
 
+    const PAYLOAD: &'static str = "data";
+    const LENGTH: Option<Length> = Some(Length::OfPayload("data_len"));
+
     fn measure_header(data: &[u8]) -> Result<usize, String> {
         Response::measure(data)
     }
@@ -565,8 +570,15 @@ fn put_section(draft: &mut DNSDraft, section: usize, list: List) {
     draft.put_extension(sections.concat());
     draft.compute(WRITTEN_OUT);
     if draft.computes(COUNTS[section]) {
-        set_count(draft, section, list.count);
+        return set_count(draft, section, list.count);
     }
+    let excess = Excess {
+        field: SECTIONS[section],
+        length: COUNTS[section],
+        limit: number(draft.packet(), 4 + 2 * section).map_or(0, usize::from),
+        unit: "item",
+    };
+    draft.limit(list.count, excess);
 }
 
 fn set_bits(draft: &mut DNSDraft, byte: usize, shift: u32, value: u8) {

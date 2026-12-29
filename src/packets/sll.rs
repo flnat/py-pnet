@@ -4,7 +4,7 @@ use pnet::packet::sll::{MutableSLLPacket, SLLPacket};
 use pnet::packet::sll2::{MutableSLL2Packet, SLL2Packet};
 use pyo3::PyResult;
 
-use crate::packets::build::{Build, Draft, FixedInput, PayloadInput, UInt};
+use crate::packets::build::{Build, Draft, Excess, FixedInput, PayloadInput, UInt};
 
 /// Both headers have room for this many bytes of the address.
 const ADDRESS_SIZE: usize = 8;
@@ -43,6 +43,13 @@ packet! {
                 if p.computes("link_layer_address_len") {
                     p.set_link_layer_address_len(v.given as u16);
                 }
+                let excess = Excess {
+                    field: "link_layer_address",
+                    length: "link_layer_address_len",
+                    limit: p.get_link_layer_address_len().into(),
+                    unit: "byte",
+                };
+                p.limit(v.given, excess);
             };
         /// Protocol of the payload. Compare with `EtherType`.
         protocol: u16 = |p| p.get_protocol().0,
@@ -109,6 +116,13 @@ packet! {
                 if p.computes("link_layer_address_length") {
                     p.set_link_layer_address_length(v.given as u8);
                 }
+                let excess = Excess {
+                    field: "link_layer_address",
+                    length: "link_layer_address_length",
+                    limit: p.get_link_layer_address_length().into(),
+                    unit: "byte",
+                };
+                p.limit(v.given, excess);
             };
         /// Everything after the header.
         payload(omitted): Vec<u8> = |p| p.payload().to_vec(),

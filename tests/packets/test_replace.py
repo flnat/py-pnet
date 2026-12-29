@@ -1,5 +1,6 @@
 """Random changes with `replace` to packets of every type."""
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -14,6 +15,7 @@ from pnet.packet import (
     TCP,
     UDP,
     DNSResponse,
+    IPProtocol,
     IPv4,
     IPv4Option,
     IPv6,
@@ -67,6 +69,60 @@ SIZES: dict[Any, dict[str, str]] = {
     },
     DNSResponse: {"data": "data_len"},
 }
+
+
+# How much of the other field there is room for. None if there is no limit.
+ROOM: dict[Any, dict[str, Callable[[Any], int | None]]] = {
+    IPv4: {"options": lambda ip: max(4 * ip.header_length - 20, 0)},
+    IPv4Option: {"data": lambda option: option.length - 2},
+    TCP: {"options": lambda tcp: max(4 * tcp.data_offset - 20, 0)},
+    TCPOption: {"data": lambda option: option.length - 2},
+    IPv6: {
+        "payload": lambda ip: (
+            ip.payload_length
+            or (0 if ip.next_header == IPProtocol.IPV6_NO_NXT else None)
+        )
+    },
+    UDP: {"payload": lambda udp: udp.length - 8},
+    SLL: {"link_layer_address": lambda sll: sll.link_layer_address_len},
+    SLL2: {"link_layer_address": lambda sll: sll.link_layer_address_length},
+    USBPcap: {
+        "header_payload": lambda usb: max(usb.header_length - 27, 0),
+        "payload": lambda usb: usb.data_length if usb.header_length >= 27 else None,
+    },
+    IPv6Extension: {"options": lambda header: 8 * header.hdr_ext_len + 6},
+    IPv6Routing: {"data": lambda header: 8 * header.hdr_ext_len + 4},
+    NDPOption: {"data": lambda option: 8 * option.length - 2},
+    DNS: {
+        "queries": lambda dns: dns.query_count,
+        "responses": lambda dns: dns.response_count,
+        "authorities": lambda dns: dns.authority_rr_count,
+        "additional": lambda dns: dns.additional_rr_count,
+    },
+    DNSResponse: {"data": lambda record: record.data_len},
+}
+
+
+def item_bytes(items: Any) -> bytes:
+    return b"".join(map(bytes, items))
+
+
+def goes_beyond(old: Any, new: Any, stays: set[str], changes: dict[str, Any]) -> bool:
+    """Whether new content is too large for a length that stays as it is."""
+    cls = type(new)
+    for content, room in ROOM.get(cls, {}).items():
+        if content in changes and SIZES[cls][content] in stays:
+            value, limit = changes[content], room(new)
+            if cls in (IPv4, TCP):
+                value = item_bytes(value)
+            # A negative limit is a length that ends inside the header.
+            if limit is not None and 0 <= limit < len(value):
+                return True
+    if cls is not IPv4 or "total_length" not in stays:
+        return False
+    header = min(max(4 * ip.header_length, 20) for ip in (old, new))
+    longer = "payload" in changes or ("options" in changes and len(new) > len(old))
+    return longer and header <= new.total_length < len(new)
 
 
 def strategies(cls: Any) -> dict[str, st.SearchStrategy[Any]]:
@@ -160,6 +216,13 @@ def test_a_changed_packet_equals_a_new_one(cls: Any, data: st.DataObject) -> Non
                 expected = build(cls, changed, covers_addresses)
             except PacketError:
                 with pytest.raises(PacketError):
+                    packet.replace(**changes)
+                continue
+            stays = {
+                name for name in passed.keys() - changes if passed[name] is not None
+            }
+            if goes_beyond(packet, expected, stays, changes):
+                with pytest.raises(PacketError, match="must have at most .* to fit"):
                     packet.replace(**changes)
                 continue
             packet, passed = packet.replace(**changes), changed

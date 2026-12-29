@@ -154,6 +154,24 @@ print(fresh.checksum == closer.checksum)  # True
 
 If the size changes too, compute the length as well: `total_length=None` for `IPv4`, `payload_length=None` for `IPv6` and `length=None` for `UDP`. `DNS` has a count for each section, such as `response_count` for `responses`.
 
+If the new content goes beyond a length that stays as it is, `replace` raises a `PacketError`, because whoever reads the packet would stop there. The message says what to pass:
+
+```python
+from pnet.packet import PacketError
+
+try:
+    parsed.replace(payload=b"longer than the payload from before")
+except PacketError as error:
+    print(str(error).partition(": ")[2])  # pass total_length=None, checksum=None to compute them again
+```
+
+This is true for every field that the header states the size of: payloads, options, the `data` of an option or a DNS record, the records of a `DNS` section, and the address in `SLL` and `SLL2`. There is no error in these cases:
+
+- You name the length in the same call, even a wrong one. So you can still test how other software handles it.
+- The length was never passed or parsed, so `replace` computes it.
+- The length says "unknown", such as 0 in `IPv6` or `UDP`.
+- An `Ethernet` or `VLAN` header has a length instead of a protocol. pnet has only `ethertype` for both, so set it yourself.
+
 A packet that was cut off inside its header takes no new payload, because the payload would be read as the rest of the header. `replace` raises a `PacketError` unless you complete the header in the same call.
 
 ## Checksums

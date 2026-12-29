@@ -91,7 +91,23 @@ okrs = ["OKR-2"]
 invariants = ["INV-6"]
 context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md"]
 references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-10, Structural seed and operations)"]
-after = [1, 2, 4, 5]
+after = [1, 2, 4, 5, 7]
 hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 7
+type = "story"
+title = "Edited packets keep all of their new content"
+description = "`replace` raises an error if new content goes beyond a length that stays as it is. Until now, the end was lost without a warning when somebody parsed the packet."
+verify = "Give a parsed IPv4 packet a longer payload, and follow the error message until it works."
+covers = ["E05-REQ-28", "E05-REQ-29", "E05-REQ-30", "E05-REQ-31"]
+okrs = []
+invariants = ["INV-1", "INV-6"]
+context = ["_bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md"]
+references = ["architecture — _bmad-output/initiative-python-bindings/arch-spine-python-bindings/arch-spine-python-bindings.md (AD-4, AD-14, AD-15, AD-17)"]
+after = [1, 2]
+hitl = false
 risk = "medium"
 refine = true

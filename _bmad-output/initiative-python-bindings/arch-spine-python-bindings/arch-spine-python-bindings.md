@@ -1,7 +1,7 @@
 ---
 title: "Architecture spine: Python bindings for pnet"
 template: arch-spine
-version: 1.3.0
+version: 1.4.0
 status: final
 created: 2026-12-27
 updated: 2026-12-29
@@ -207,7 +207,7 @@ flowchart TD
   - A stated size shall count only if it ends after the header and not after the data. Otherwise `parse` shall keep every byte, and `payload` or `data` shall show them. `ARP` is the exception, because it has no such field: if its lengths can't be right, only `bytes(packet)` has the bytes after the addresses.
   - A type states its end through a length for the whole packet, or because all of its parts have a known size. These are `ARP`, `IPv4`, `IPv4Option`, `IPv6`, `TCPOption`, `UDP`, `NDPOption`, `DNSQuery`, `DNSResponse` and `USBPcap`.
   - Every other type shall keep all bytes and show them in a field.
-  - Building and `replace` shall keep every byte that the caller passes, also with a wrong length (AD-4).
+  - Building shall keep every byte that the caller passes, also with a wrong length (AD-4). `replace` shall do the same if the call names the length, and otherwise follow AD-17.
 - **Why:** The maintainer chose it on 2026-12-29. It replaces E01-REQ-06, "Same bytes back". Before, an acknowledgement from a frame of 60 bytes was not equal to the same packet without padding, although both had the same `repr`.
 - **Changed with it:** `data` of an option with an impossible length, such as 0, was empty. Now it has all bytes. So has `payload` of an `IPv4` or `IPv6` packet with a length of 0.
 - **`USBPcap`:** no layer around it has the bytes that it leaves out. Its `payload` always ended at `data_length`, so they were in no field before.
@@ -246,6 +246,21 @@ flowchart TD
   - Packets shall still return plain `int`.
 - **Why:** `ICMPv6Type(143)` raised a `ValueError`, although the guide recommends this call to get a name. A lookup function next to each enum would be one more thing to know, and type checkers understand the call already.
 - **Not chosen:** the same object for the same number. It would need a table that grows with what arrives from the network. `==` and `hash` work without it.
+
+### AD-17 — New content stays within the stated length
+
+- **Binds:** E01, E04, E05
+- **Prevents:** packets whose end is lost without a warning when somebody parses them.
+- **Rule:**
+  - IF a call of `replace` passes content that goes beyond a length, and the length is neither computed nor named in the call, THEN `replace` shall raise a `PacketError`. It shall name the length and the fields to pass as `None`.
+  - Each type shall name its lengths in `Build::LENGTH` and `Build::HEADER_LENGTH`. A length that isn't the size of a payload or of the variable part of a header shall use `Draft::limit`: the counts of `DNS` and the address lengths of `SLL` and `SLL2`.
+  - A length that says "unknown" (AD-14) is no limit. One that would end inside the header only because the header grows is a limit.
+  - Fields without new content shall never raise this error, even if the length is wrong already. New options that push the payload beyond `total_length` of `IPv4` count as new content.
+  - Building shall accept every length (AD-4).
+- **Covered:** the payload of `IPv4`, `IPv6`, `UDP` and `USBPcap`; the options of `IPv4`, `TCP` and `IPv6Extension`, the data of `IPv6Routing` and the `header_payload` of `USBPcap`; the data of `IPv4Option`, `TCPOption`, `NDPOption` and `DNSResponse`; the four sections of `DNS`; the address of `SLL` and `SLL2`.
+- **Not covered:** The addresses of `ARP` and the `chaddr` of `DHCP` have a fixed size, and py-pnet reads them at fixed places, whatever `hw_addr_len`, `proto_addr_len` and `hlen` say. The name in `DNSQuery` states its own end. `Ethernet` and `VLAN` can hold a length up to 1500 in `ethertype`, but pnet treats it as a protocol, nothing computes it, and `parse` keeps all bytes. The payload of `DNS` ends nowhere.
+- **Why:** The maintainer chose it on 2026-12-29. Since AD-14, `parse` leaves out what lies beyond the stated length, so the end of a longer payload disappeared without a warning.
+- **Not chosen:** computing the length again without being asked. A parsed packet counts as passed by the caller (AD-4), and a test of other software may need the old length.
 
 ## Consistency conventions
 
