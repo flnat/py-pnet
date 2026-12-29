@@ -1,6 +1,6 @@
 # Versions and support
 
-py-pnet is in beta, and the features for 1.0 are complete. What this page says about changes applies from version 1.0 on. Until then, a new beta can still change something. The supported versions of Python, the systems and the security fixes apply today. The [changelog](https://github.com/flnat/py-pnet/blob/main/CHANGELOG.md) names every breaking change.
+py-pnet is in beta, and the features for 1.0 are complete. What this page says about changes applies from version 1.0 on. Until then, a new beta can still change something. The supported versions of Python and the systems apply today. The [changelog](https://github.com/flnat/py-pnet/blob/main/CHANGELOG.md) names every breaking change.
 
 ## What only a new major version changes
 
@@ -35,7 +35,7 @@ pip can install py-pnet on a new version of Python from its first day. We then t
 | System | Built for | Tests run on |
 |---|---|---|
 | Linux with glibc, x86_64 | glibc 2.17 | the current Ubuntu on GitHub |
-| Linux with glibc, arm64 | glibc 2.17 | Ubuntu 24.04. Channels are not tested for each version. |
+| Linux with glibc, arm64 | glibc 2.17 | Ubuntu 24.04 |
 | macOS, arm64 | macOS 11 | the current macOS on GitHub |
 | macOS, x86_64 | macOS 10.12 | the same on arm64, through Rosetta. Channels are not tested. |
 
@@ -49,4 +49,8 @@ There are no packages for Windows, for Linux with musl, such as Alpine, and for 
 
 ## Security fixes
 
-Only the latest version gets fixes, so there are none for older major versions. [Report a vulnerability privately](https://github.com/flnat/py-pnet/security/advisories/new).
+From 1.0 on, the last two minor versions get security fixes. If 1.3 is the newest, these are 1.3 and 1.2. If 2.0 is the newest, these are 2.0 and the last 1.x. Betas don't count. All other fixes come only in the newest version.
+
+During the beta, only the latest beta gets security fixes.
+
+[Report a vulnerability privately](https://github.com/flnat/py-pnet/security/advisories/new).
