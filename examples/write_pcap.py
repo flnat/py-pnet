@@ -5,10 +5,9 @@ Usage: python write_pcap.py demo.pcap
 
 import struct
 import sys
-import time
-from pathlib import Path
 
 from pnet.packet import TCP, UDP, Ethernet, EtherType, IPProtocol, IPv4, TCPFlags
+from pnet.pcap import PcapWriter
 
 SOURCE = "192.0.2.1"
 
@@ -35,16 +34,6 @@ def dns_query(name: str) -> bytes:
     return header + labels + b"\0" + struct.pack("!2H", 1, 1)
 
 
-def pcap(frames: list[Ethernet]) -> bytes:
-    """The pcap file format: a file header, then a header for each packet."""
-    seconds = int(time.time())
-    data = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
-    for item in frames:
-        size = len(item)
-        data += struct.pack("<IIII", seconds, 0, size, size) + bytes(item)
-    return data
-
-
 def main() -> None:
     query = UDP(source=50000, destination=53, payload=dns_query("example.com"))
     syn = TCP(source=50001, destination=443, flags=TCPFlags.SYN, window=64240)
@@ -52,7 +41,9 @@ def main() -> None:
         frame("192.0.2.53", IPProtocol.UDP, query),
         frame("198.51.100.7", IPProtocol.TCP, syn),
     ]
-    Path(sys.argv[1]).write_bytes(pcap(frames))
+    with PcapWriter(sys.argv[1]) as file:
+        for item in frames:
+            file.write(item)
     print(f"Wrote {len(frames)} packets to {sys.argv[1]}")
 
 

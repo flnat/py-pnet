@@ -4,6 +4,42 @@ use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBytes, PyType};
 use pyo3::{intern, type_hint_identifier};
 
+fn class(py: Python<'_>) -> PyResult<&Bound<'_, PyType>> {
+    static CLASS: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    CLASS.import(py, "pnet._captures", "CapturedPacket")
+}
+
+/// What a `CapturedPacket` knows besides its bytes.
+pub struct Info {
+    time_ns: Py<PyAny>,
+    pub link_type: u16,
+    pub original_length: u32,
+}
+
+impl Info {
+    /// Any whole number, which may not fit into a file.
+    pub fn time_ns<'py, T>(&self, py: Python<'py>) -> PyResult<Option<T>>
+    where
+        T: for<'a> FromPyObject<'a, 'py, Error = PyErr>,
+    {
+        self.time_ns.bind(py).extract()
+    }
+}
+
+/// None if `object` is not a `CapturedPacket`.
+pub fn info(object: &Bound<'_, PyAny>) -> PyResult<Option<Info>> {
+    if !object.is_instance(class(object.py())?)? {
+        return Ok(None);
+    }
+    let (time_ns, link_type, original_length) =
+        object.getattr(intern!(object.py(), "_info"))?.extract()?;
+    Ok(Some(Info {
+        time_ns,
+        link_type,
+        original_length,
+    }))
+}
+
 /// An object of the Python class `CapturedPacket`. PyO3 cannot extend `bytes` in one
 /// build for all versions of Python.
 pub struct CapturedPacket<'py>(Bound<'py, PyAny>);
@@ -16,9 +52,8 @@ impl<'py> CapturedPacket<'py> {
         link_type: u16,
         original_length: u32,
     ) -> PyResult<Self> {
-        static CLASS: PyOnceLock<Py<PyType>> = PyOnceLock::new();
         static NEW: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
-        let class = CLASS.import(py, "pnet._captures", "CapturedPacket")?;
+        let class = class(py)?;
         let new = NEW.get_or_try_init(py, || {
             let new = py.get_type::<PyBytes>().getattr("__new__")?;
             PyResult::Ok(new.unbind())

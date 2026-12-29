@@ -1,63 +1,20 @@
-//! Reads from Python's files, so that everything that Python can open works.
-
-use std::path::PathBuf;
-
-use pyo3::exceptions::{
-    PyBlockingIOError, PyMemoryError, PyRuntimeError, PyStopIteration, PyTypeError,
-    PyUnicodeDecodeError, PyValueError,
-};
-use pyo3::inspect::PyStaticExpr;
+use pyo3::exceptions::{PyBlockingIOError, PyMemoryError, PyUnicodeDecodeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyBytes, PyString};
-use pyo3::{
-    PyTraverseError, PyTypeInfo, PyVisit, intern, type_hint_identifier, type_hint_subscript,
-    type_hint_union,
-};
+use pyo3::{PyTraverseError, PyVisit, intern};
 
+use super::file::{FileInput, not_an_end, text_mode};
 use crate::support::errors::wrong_type;
 
 /// The most bytes that one call reads.
 const CHUNK: usize = 65_536;
 
-/// What a capture is read from.
-pub enum FileInput {
-    Path(Py<PyAny>),
-    Open(Py<PyAny>),
-}
-
-impl<'py> FromPyObject<'_, 'py> for FileInput {
-    type Error = PyErr;
-
-    const INPUT_TYPE: PyStaticExpr = type_hint_union!(
-        &<PathBuf as FromPyObject<'_, '_>>::INPUT_TYPE,
-        &type_hint_subscript!(
-            type_hint_identifier!("_typeshed", "SupportsRead"),
-            PyBytes::TYPE_HINT
-        )
-    );
-
-    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-        if object.is_instance_of::<PyString>() || object.hasattr("__fspath__")? {
-            return Ok(Self::Path(object.to_owned().unbind()));
-        }
-        if object.hasattr("read")? {
-            return Ok(Self::Open(object.to_owned().unbind()));
-        }
-        let expected = "a path or an open binary file";
-        if object.is_instance_of::<PyBytes>() {
-            return Err(PyTypeError::new_err(format!(
-                "expected {expected}, got bytes. Put the contents of a file into io.BytesIO"
-            )));
-        }
-        Err(wrong_type(expected, object))
-    }
-}
-
 /// Why there is no next packet.
 pub enum Failure {
     /// The file raised an error. Reading can go on after it.
     File(PyErr),
-    /// The contents are cut off or damaged, or the file gave a wrong answer. So nothing after it can be read.
+    /// The contents are cut off or damaged, or the file gave a wrong answer. Nothing
+    /// after it can be read.
     Contents(PyErr),
 }
 
@@ -90,7 +47,7 @@ pub struct Source {
 }
 
 impl Source {
-    pub fn open(py: Python<'_>, input: FileInput) -> PyResult<Self> {
+    pub fn open(py: Python<'_>, input: FileInput<false>) -> PyResult<Self> {
         let (file, ours) = match input {
             FileInput::Path(path) => {
                 // The reader has a buffer of its own.
@@ -169,7 +126,7 @@ impl Source {
         }
         // After a wrong answer, some bytes of the file are missing.
         if chunk.is_instance_of::<PyString>() {
-            return Err(Failure::Contents(text_mode()));
+            return Err(Failure::Contents(text_mode(py, "rb", None)));
         }
         let chunk = chunk.cast_into::<PyBytes>().map_err(|error| {
             let answer = error.into_inner();
@@ -200,20 +157,10 @@ impl Source {
 
 /// The same error, or a new one if the file's own would mislead.
 fn clearer(py: Python<'_>, error: PyErr) -> PyErr {
-    let clearer = if error.is_instance_of::<PyUnicodeDecodeError>(py) {
-        text_mode()
-    } else if error.is_instance_of::<PyStopIteration>(py) {
-        // A loop over the reader would take it for the end of the file.
-        PyRuntimeError::new_err("the file raised StopIteration")
-    } else {
-        return error;
-    };
-    clearer.set_cause(py, Some(error));
-    clearer
-}
-
-fn text_mode() -> PyErr {
-    PyTypeError::new_err("the file is open as text. Open it with the mode \"rb\"")
+    if error.is_instance_of::<PyUnicodeDecodeError>(py) {
+        return text_mode(py, "rb", Some(error));
+    }
+    not_an_end(py, error)
 }
 
 #[cfg(test)]

@@ -12,6 +12,8 @@ mod _core {
     #[pymodule_export]
     use crate::captures::reader::PcapReader;
     #[pymodule_export]
+    use crate::captures::writer::PcapWriter;
+    #[pymodule_export]
     use crate::channels::datalink::{DatalinkChannel, Fanout, open_datalink_channel};
     #[pymodule_export]
     use crate::channels::interface::{_load_interface, NetworkInterface, interfaces};

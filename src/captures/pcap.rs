@@ -118,6 +118,46 @@ impl Header {
     }
 }
 
+/// The last time that the format can hold, in the year 2106.
+pub const LAST_TIME: u64 = u32::MAX as u64 * 1_000_000_000 + 999_999_999;
+
+/// The largest packet that libpcap reads. It cuts off or refuses a larger one.
+pub fn largest_packet(link_type: u16) -> u32 {
+    const D_BUS: u16 = 231;
+    const USBPCAP: u16 = 249;
+    const EBHSCR: u16 = 279;
+    match link_type {
+        D_BUS => LARGEST,
+        USBPCAP => 1 << 20,
+        EBHSCR => 8 << 20,
+        _ => 262_144,
+    }
+}
+
+/// The header of a new file, with times in nanoseconds.
+pub fn file_header(link_type: u16) -> [u8; FILE_HEADER] {
+    let mut header = [0; FILE_HEADER];
+    header[..4].copy_from_slice(&NANOSECONDS.to_le_bytes());
+    header[4..6].copy_from_slice(&2_u16.to_le_bytes());
+    header[6..8].copy_from_slice(&4_u16.to_le_bytes());
+    header[16..20].copy_from_slice(&largest_packet(link_type).to_le_bytes());
+    header[20..22].copy_from_slice(&link_type.to_le_bytes());
+    header
+}
+
+/// The header of a packet. `time_ns` is at most `LAST_TIME`.
+pub fn packet_header(time_ns: u64, size: u32, original_length: u32) -> [u8; PACKET_HEADER] {
+    let (seconds, fraction) = (time_ns / 1_000_000_000, time_ns % 1_000_000_000);
+    let mut header = [0; PACKET_HEADER];
+    for (at, number) in [seconds as u32, fraction as u32, size, original_length]
+        .into_iter()
+        .enumerate()
+    {
+        header[4 * at..][..4].copy_from_slice(&number.to_le_bytes());
+    }
+    header
+}
+
 fn not_a_capture(start: &[u8]) -> PyErr {
     if start.starts_with(&PCAPNG) {
         return packet_error(

@@ -56,7 +56,7 @@ print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
 
 - [Guide](guide.md): how parsing, building, editing, checksums and errors work.
 - [Raw IP channels](channels.md): how to send and receive packets, for example to ping a host.
-- [Capture files](captures.md): how to read the files of tcpdump and Wireshark.
+- [Capture files](captures.md): how to read and write the files of tcpdump and Wireshark.
 - [Recipes](recipes.md): short answers, such as a TCP SYN with options or an ARP request.
 - [Example scripts](examples.md): complete programs that read a capture, write one, ping a host and trace a route.
 - [API reference](reference.md): every class, field and constant.
@@ -79,4 +79,4 @@ print(ip.source, udp.destination, udp.payload)  # 192.0.2.1 53 b'hello'
 
 These are all 36 packet types of pnet 0.35.
 
-`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host. `pnet.datalink` lists network interfaces, and sends and receives raw Ethernet frames. `pnet.pcap` reads [capture files](captures.md).
+`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host. `pnet.datalink` lists network interfaces, and sends and receives raw Ethernet frames. `pnet.pcap` reads and writes [capture files](captures.md).

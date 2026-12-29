@@ -4,7 +4,7 @@ The compiled core of py-pnet. Import from `pnet.packet`, `pnet.datalink`,
 `pnet.transport` or `pnet.pcap` instead.
 """
 
-from _typeshed import SupportsGetItem, SupportsRead
+from _typeshed import SupportsGetItem, SupportsRead, SupportsWrite
 from collections.abc import Buffer, Sequence
 from ipaddress import IPv4Address, IPv4Interface, IPv6Address, IPv6Interface
 from os import PathLike
@@ -12,7 +12,7 @@ from pnet._captures import CapturedPacket
 from typing import Any, SupportsBytes, SupportsFloat, SupportsIndex, final
 from typing_extensions import disjoint_base
 
-__all__ = ["ARP", "DHCP", "DNS", "DNSQuery", "DNSResponse", "DatalinkChannel", "Ethernet", "Fanout", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "NetworkInterface", "PacketError", "PcapReader", "SLL", "SLL2", "TCP", "TCPOption", "TransportChannel", "UDP", "USBPcap", "VLAN", "VXLAN", "_load_interface", "_load_packet", "interfaces", "open_datalink_channel", "open_transport_channel"]
+__all__ = ["ARP", "DHCP", "DNS", "DNSQuery", "DNSResponse", "DatalinkChannel", "Ethernet", "Fanout", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "NetworkInterface", "PacketError", "PcapReader", "PcapWriter", "SLL", "SLL2", "TCP", "TCPOption", "TransportChannel", "UDP", "USBPcap", "VLAN", "VXLAN", "_load_interface", "_load_packet", "interfaces", "open_datalink_channel", "open_transport_channel"]
 
 @final
 class ARP:
@@ -2592,6 +2592,58 @@ class PcapReader:
     def closed(self, /) -> bool:
         """
         Whether the reader is closed.
+        """
+
+@final
+class PcapWriter:
+    """
+    Writes packets to a `.pcap` file, which tcpdump and Wireshark can open.
+
+    `file` is a path or an open binary file, such as a pipe. A file at the path is
+    overwritten. An open file has to be at its start.
+
+    `link_type` says what the packets start with. Without it, the first
+    `CapturedPacket` decides, and anything else means Ethernet. The header of the file
+    is then written with the first packet, `flush` or `close`, otherwise at once.
+
+    Close it with `close` or a `with` block. That closes the file only if you passed
+    a path. Threads may share a writer. After an error of the file, only `close`
+    works, because the file can end inside a packet.
+    """
+    def __enter__(self, /) -> PcapWriter: ...
+    def __exit__(self, /, *_exception: "object") -> None: ...
+    def __new__(cls, file: str | PathLike[str] | SupportsWrite[bytes], /, *, link_type: SupportsIndex | None = None) -> PcapWriter: ...
+    def close(self, /) -> None:
+        """
+        Close the writer, and the file if you passed its path.
+        """
+    @property
+    def closed(self, /) -> bool:
+        """
+        Whether the writer is closed.
+        """
+    def flush(self, /) -> None:
+        """
+        Pass everything on to the system, so that other programs can read it.
+        """
+    @property
+    def link_type(self, /) -> int | None:
+        """
+        What the packets start with. `None` until `link_type`, the first packet,
+        `flush` or `close` decides it.
+        """
+    def write(self, packet: Buffer | SupportsBytes, /, *, time_ns: SupportsIndex | None = None, original_length: SupportsIndex | None = None) -> None:
+        """
+        Add one packet, as bytes or as a packet.
+
+        `time_ns` is its time in nanoseconds since 1970 in UTC. Without it, a
+        `CapturedPacket` keeps its own, and anything else gets the current time.
+
+        `original_length` is the size of the packet on the network, if the bytes are
+        only its start. A `CapturedPacket` keeps its own.
+
+        Raises `ValueError` if the file cannot hold a value or the packet, and if a
+        `CapturedPacket` has another link type than the file.
         """
 
 @final
