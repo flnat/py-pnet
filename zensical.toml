@@ -9,6 +9,7 @@ nav = [
   { "Start" = "index.md" },
   { "Guide" = "guide.md" },
   { "Raw IP channels" = "channels.md" },
+  { "Capture files" = "captures.md" },
   { "Recipes" = "recipes.md" },
   { "Example scripts" = "examples.md" },
   { "API reference" = "reference.md" },

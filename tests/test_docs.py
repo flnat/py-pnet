@@ -1,5 +1,6 @@
 """Run the code in the README and the docs, so that it can't go out of date."""
 
+import gzip
 import re
 import runpy
 import subprocess
@@ -11,26 +12,56 @@ from typing import Any
 
 import pytest
 
+import pnet.pcap
 from pnet import datalink, packet, transport
 from pnet.packet import (
+    SLL,
+    SLL2,
     UDP,
+    Ethernet,
+    EtherType,
     ICMPDestinationUnreachable,
     ICMPEchoRequest,
     ICMPTimeExceeded,
     IPProtocol,
     IPv4,
+    IPv6,
 )
+from pnet.pcap import CapturedPacket, LinkType
+from tests.captures.files import FILE, NANOSECONDS, Item, pcap, record
 
 ROOT = Path(__file__).parent.parent
 EXAMPLES = ROOT / "examples"
 # tests/channels/test_examples.py runs docs/channels.md, which needs root.
-PAGES = ["README.md", "docs/index.md", "docs/guide.md", "docs/recipes.md"]
+PAGES = [
+    "README.md",
+    "docs/index.md",
+    "docs/guide.md",
+    "docs/recipes.md",
+    "docs/captures.md",
+]
 
 
 @pytest.mark.parametrize("page", PAGES)
 def test_code_on_page_prints_what_it_says(
-    page: str, capsys: pytest.CaptureFixture[str]
+    page: str,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The captures that docs/captures.md reads.
+    frame = Ethernet(
+        source="02:00:00:00:00:01",
+        destination="02:00:00:00:00:02",
+        ethertype=EtherType.IPV4,
+        payload=bytes(46),
+    )
+    item = Item(1_700_000_000, 123_456_789, bytes(frame), 98)
+    capture = pcap([item], magic=NANOSECONDS)
+    (tmp_path / "capture.pcap").write_bytes(capture)
+    (tmp_path / "capture.pcap.gz").write_bytes(gzip.compress(capture))
+    (tmp_path / "cut-off.pcap").write_bytes(capture + record(item)[:-1])
+    monkeypatch.chdir(tmp_path)
     check_page(page, capsys)
 
 
@@ -84,7 +115,7 @@ def test_field_names_in_the_reference_exist() -> None:
 
 def test_reference_lists_every_public_name() -> None:
     page = (ROOT / "docs/reference.md").read_text()
-    for module in (packet, datalink, transport):
+    for module in (packet, datalink, transport, pnet.pcap):
         listed = re.findall(rf"^::: {module.__name__}\.(\w+)$", page, re.MULTILINE)
         assert sorted(listed) == sorted(module.__all__)
 
@@ -118,7 +149,83 @@ def test_read_pcap_reports_what_it_cannot_read(tmp_path: Path) -> None:
     )
 
     capture.write_bytes(b"\x0a\x0d\x0d\x0a" + bytes(40))
-    assert "Not a pcap file" in run("read_pcap.py", str(capture)).stderr
+    assert "py-pnet cannot read .pcapng" in run("read_pcap.py", str(capture)).stderr
+
+    capture.write_bytes(FILE[:-1])
+    result = run("read_pcap.py", str(capture))
+    assert result.stderr == f"{capture}: the file ends inside packet 3\n"
+    assert len(result.stdout.splitlines()) == 2
+
+
+def test_read_pcap_knows_several_link_types(tmp_path: Path) -> None:
+    datagram = UDP(source=1000, destination=2000, payload=b"hello")
+    ip = IPv4(
+        source="192.0.2.1",
+        destination="192.0.2.2",
+        next_level_protocol=IPProtocol.UDP,
+        payload=datagram,
+    )
+    ip6 = IPv6(
+        source="2001:db8::1",
+        destination="2001:db8::2",
+        next_header=IPProtocol.UDP,
+        payload=datagram,
+    )
+    address = bytes(8)
+    line = "192.0.2.1:1000 > 192.0.2.2:2000 UDP 5 bytes\n"
+    line6 = "2001:db8::1:1000 > 2001:db8::2:2000 UDP 5 bytes\n"
+    cooked = SLL(protocol=EtherType.IPV4, link_layer_address=address, payload=ip)
+    cooked2 = SLL2(
+        protocol_type=EtherType.IPV6, link_layer_address=address, payload=ip6
+    )
+    capture = tmp_path / "capture.pcap"
+    for link_type, data, expected in (
+        (LinkType.LINUX_SLL, cooked, line),
+        (LinkType.LINUX_SLL2, cooked2, line6),
+        (LinkType.RAW, ip, line),
+        (LinkType.RAW, ip6, line6),
+        (LinkType.IPV4, ip, line),
+        (LinkType.IPV6, ip6, line6),
+    ):
+        item = Item(0, 0, bytes(data), len(data))
+        capture.write_bytes(pcap([item], link_type=link_type))
+        result = run("read_pcap.py", str(capture))
+        assert result.stdout == expected, result.stderr
+
+    capture.write_bytes(pcap([Item(0, 0, bytes(60), 60)], link_type=127))
+    result = run("read_pcap.py", str(capture))
+    assert result.stderr == "This script cannot read link type 127\n"
+
+
+def test_the_docs_find_the_ip_packet_of_a_tunnel() -> None:
+    page = (ROOT / "docs/captures.md").read_text()
+    names: dict[str, Any] = {}
+    [code] = re.findall(r"```python\n([^`]*def network_packet.*?)```", page, re.DOTALL)
+    exec(code, names)
+    ip = IPv4(source="192.0.2.1", destination="192.0.2.2", next_level_protocol=1)
+    ip6 = IPv6(source="2001:db8::1", destination="2001:db8::2", next_header=1)
+    for expected in (ip, ip6):
+        for link_type, before in ((0, 4), (108, 4), (101, 0), (228, 0), (229, 0)):
+            data = bytes(before) + bytes(expected)
+            captured = CapturedPacket(data, time_ns=None, link_type=link_type)
+            assert names["network_packet"](captured) == expected
+    other = CapturedPacket(b"", time_ns=None, link_type=LinkType.ETHERNET)
+    assert names["network_packet"](other) is None
+
+
+def test_the_docs_name_every_link_type() -> None:
+    page = (ROOT / "docs/captures.md").read_text()
+    table = page.partition("## Link types")[2].partition("```")[0]
+    lines = [line for line in table.splitlines() if line.startswith("| `")]
+    rows = [line.split("|") for line in lines if "| Number |" not in line]
+    listed = {
+        name: int(number)
+        for row in rows
+        for name, number in zip(
+            re.findall(r"`(\w+)`", row[1]), row[2].split(","), strict=True
+        )
+    }
+    assert listed == {member.name: member.value for member in LinkType}
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="macOS can block loopback pings")

@@ -46,6 +46,7 @@ from pnet.packet import (
     TCPOption,
     TCPOptionNumber,
 )
+from pnet.pcap import LinkType
 from pnet.transport import ECN
 from tests.packets.test_build import RANGES
 
@@ -76,9 +77,10 @@ FIELD: dict[type[Number], tuple[Any, str]] = {
     DNSRetcode: (DNS, "rcode"),
 }
 BITS = {(cls, name): bits for cls, name, bits in RANGES}
-# `Fanout` has a byte for its type.
+# `Fanout` has a byte for its type, and a capture file 2 bytes for the link type.
 SIZES = {numbers: 1 << BITS[field] for numbers, field in FIELD.items()} | {
-    FanoutType: 256
+    FanoutType: 1 << 8,
+    LinkType: 1 << 16,
 }
 every_type = pytest.mark.parametrize("numbers", SIZES, ids=lambda cls: cls.__name__)
 

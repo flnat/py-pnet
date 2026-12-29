@@ -1,7 +1,7 @@
 ---
 title: "Architecture spine: Python bindings for pnet"
 template: arch-spine
-version: 1.7.0
+version: 1.7.1
 status: final
 created: 2026-12-27
 updated: 2026-12-29
@@ -309,7 +309,9 @@ flowchart TD
   - The reader shall treat a stated size as a claim: it shall keep only bytes that arrived, and refuse more than 128 MiB, the largest size that libpcap allows for any link type.
   - It shall return a packet above the limit in the file header whole, and add a fraction of one second or more to the seconds. Programs write such files, and nothing is lost this way.
   - WHEN the file ends inside a packet, a block or its header, the reader shall first yield every whole packet and then raise `EOFError`. A size or block that can't be right shall raise `PacketError`. After either, the iteration is over.
-  - An error of the file itself shall pass through. The next step shall then go on where the reader stopped.
+  - An error of the file itself shall pass through. The next step shall then go on where the reader stopped. Only a `StopIteration` becomes a `RuntimeError`, as in Python's generators: `next` in a wrapper around a download can raise it, and a loop would take a cut-off file for a complete one.
+  - After a wrong answer of the file, such as more bytes than the reader asked for, the iteration is over, because bytes are missing.
+  - No class can inherit from `CapturedPacket`, like those from Rust. This can be allowed later without a breaking change.
   - Two threads can't use a reader at the same time. The second one shall get a `RuntimeError`, also from `close`. A channel wakes the thread that waits, but nothing can wake one that reads from a Python file.
 - **Why a subclass of `bytes`:**
   - `Ethernet.parse(packet)`, slices and comparisons work as with the bytes from a channel, so the same loop reads a file and a channel.

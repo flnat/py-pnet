@@ -130,6 +130,12 @@ The fields have the names that they have in pnet, with few exceptions, and they 
 
 ::: pnet.packet.PacketError
 
+## Capture files
+
+::: pnet.pcap.PcapReader
+
+::: pnet.pcap.CapturedPacket
+
 ## Network interfaces
 
 ::: pnet.datalink.interfaces
@@ -298,6 +304,11 @@ The enums whose name ends in `Flags` can also be combined, such as `TCPFlags.SYN
       show_source: true
 
 ::: pnet.datalink.FanoutType
+    options:
+      members: false
+      show_source: true
+
+::: pnet.pcap.LinkType
     options:
       members: false
       show_source: true
