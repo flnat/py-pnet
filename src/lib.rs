@@ -1,13 +1,16 @@
 use pyo3::prelude::*;
 
+mod captures;
 mod channels;
 mod packets;
 mod support;
 
-/// The compiled core of py-pnet. Import from `pnet.packet`, `pnet.datalink` or
-/// `pnet.transport` instead.
+/// The compiled core of py-pnet. Import from `pnet.packet`, `pnet.datalink`,
+/// `pnet.transport` or `pnet.pcap` instead.
 #[pymodule]
 mod _core {
+    #[pymodule_export]
+    use crate::captures::reader::PcapReader;
     #[pymodule_export]
     use crate::channels::datalink::{DatalinkChannel, Fanout, open_datalink_channel};
     #[pymodule_export]

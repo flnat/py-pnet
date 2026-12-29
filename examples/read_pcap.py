@@ -1,14 +1,13 @@
-"""Print one line for each packet in a pcap file.
+"""Print one line for each packet in a capture file.
 
 Usage: python read_pcap.py capture.pcap
 """
 
-import struct
 import sys
-from collections.abc import Iterator
-from pathlib import Path
 
 from pnet.packet import (
+    SLL,
+    SLL2,
     TCP,
     UDP,
     Ethernet,
@@ -19,40 +18,42 @@ from pnet.packet import (
     PacketError,
     TCPFlags,
 )
-
-BYTE_ORDERS = {b"\xd4\xc3\xb2\xa1": "<", b"\xa1\xb2\xc3\xd4": ">"}
-ETHERNET = 1
+from pnet.pcap import CapturedPacket, LinkType, PcapReader
 
 
-def frames(data: bytes) -> Iterator[bytes]:
-    """Yield each captured frame."""
-    order = BYTE_ORDERS.get(data[:4])
-    if order is None:
-        sys.exit("Not a pcap file. Convert pcapng with: editcap -F pcap in out")
-    if struct.unpack_from(order + "I", data, 20)[0] != ETHERNET:
-        sys.exit("This script reads only captures from Ethernet or Wi-Fi interfaces")
-    position = 24
-    while position < len(data):
-        size = struct.unpack_from(order + "I", data, position + 8)[0]
-        position += 16
-        yield data[position : position + size]
-        position += size
+def unwrap(packet: CapturedPacket) -> tuple[int, bytes]:
+    """Return the EtherType of what follows the link header, and its bytes."""
+    match packet.link_type:
+        case LinkType.ETHERNET:
+            frame = Ethernet.parse(packet)
+            return frame.ethertype, frame.payload
+        case LinkType.LINUX_SLL:
+            cooked = SLL.parse(packet)
+            return cooked.protocol, cooked.payload
+        case LinkType.LINUX_SLL2:
+            cooked2 = SLL2.parse(packet)
+            return cooked2.protocol_type, cooked2.payload
+        case LinkType.RAW | LinkType.IPV4 | LinkType.IPV6:
+            version = int.from_bytes(packet[:1]) >> 4
+            return EtherType.IPV6 if version == 6 else EtherType.IPV4, packet
+        case other:
+            sys.exit(f"This script cannot read link type {other}")
 
 
-def describe(data: bytes) -> str:
-    """Say who sent a frame to whom, and what is in it."""
-    frame = Ethernet.parse(data)
+def describe(packet: CapturedPacket) -> str:
+    """Say who sent a packet to whom, and what is in it."""
+    ethertype, data = unwrap(packet)
     ip: IPv4 | IPv6
-    if frame.ethertype == EtherType.IPV4:
-        ip = IPv4.parse(frame.payload)
+    if ethertype == EtherType.IPV4:
+        ip = IPv4.parse(data)
         protocol = ip.next_level_protocol
         if ip.fragment_offset:
             return f"{ip.source} > {ip.destination} later fragment"
-    elif frame.ethertype == EtherType.IPV6:
-        ip = IPv6.parse(frame.payload)
+    elif ethertype == EtherType.IPV6:
+        ip = IPv6.parse(data)
         protocol = ip.next_header
     else:
-        return f"{frame.source} > {frame.destination} EtherType {frame.ethertype:#06x}"
+        return f"EtherType {ethertype:#06x}, {len(data)} bytes"
 
     if protocol == IPProtocol.TCP:
         tcp = TCP.parse(ip.payload)
@@ -70,12 +71,16 @@ def describe(data: bytes) -> str:
 
 
 def main() -> None:
-    for data in frames(Path(sys.argv[1]).read_bytes()):
-        try:
-            print(describe(data))
-        except PacketError as error:
-            print(f"Malformed packet: {error}")
+    with PcapReader(sys.argv[1]) as reader:
+        for packet in reader:
+            try:
+                print(describe(packet))
+            except PacketError as error:
+                print(f"Malformed packet: {error}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (EOFError, PacketError) as error:
+        sys.exit(f"{sys.argv[1]}: {error}")

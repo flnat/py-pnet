@@ -304,7 +304,7 @@ if udp.destination == 4789:
 
 ## Read a capture of all interfaces
 
-On Linux, `tcpdump -i any` writes a "cooked" header instead of the Ethernet header. The link type in the pcap file tells you which class to use: `SLL` for 113 and `SLL2` for 276.
+On Linux, `tcpdump -i any` writes a "cooked" header instead of the Ethernet header. The [link type](captures.md#link-types) of the capture file tells you which class to use: `SLL` for 113 and `SLL2` for 276.
 
 ```python
 from pnet.packet import SLL2, EtherType, IPv4, MACAddress

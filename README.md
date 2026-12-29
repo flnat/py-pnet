@@ -74,7 +74,7 @@ print(closer.ttl)  # 1
 
 These are all 36 packet types of pnet 0.35.
 
-`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host. The [guide](https://flnat.github.io/py-pnet/channels/) shows how. `pnet.datalink` lists network interfaces, and sends and receives raw Ethernet frames.
+`pnet.transport` sends and receives raw IP packets on Linux and macOS, for example to ping a host. The [guide](https://flnat.github.io/py-pnet/channels/) shows how. `pnet.datalink` lists network interfaces, and sends and receives raw Ethernet frames. `pnet.pcap` reads the [capture files](https://flnat.github.io/py-pnet/captures/) of tcpdump and Wireshark.
 
 ## License
 

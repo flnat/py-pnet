@@ -17,7 +17,7 @@ Wrote 2 packets to demo.pcap
 
 ## Read a capture file
 
-Prints one line for each packet. Try it on the file from above, or on your own capture from `tcpdump -w capture.pcap`.
+Prints one line for each packet of a [capture file](captures.md). Try it on the file from above, or on your own capture from `tcpdump -w capture.pcap`.
 
 ```console
 $ python read_pcap.py demo.pcap
