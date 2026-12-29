@@ -1,7 +1,7 @@
 ---
 title: "Architecture spine: Python bindings for pnet"
 template: arch-spine
-version: 1.5.0
+version: 1.6.0
 status: final
 created: 2026-12-27
 updated: 2026-12-29
@@ -9,6 +9,8 @@ sources:
   - ../prd-python-bindings/prd-python-bindings.md
   - https://github.com/libpnet/libpnet/tree/v0.35.0
   - https://github.com/PyO3/pyo3/blob/main/CHANGELOG.md
+  - https://www.ietf.org/archive/id/draft-ietf-opsawg-pcap-05.txt
+  - https://www.ietf.org/archive/id/draft-ietf-opsawg-pcapng-03.txt
 ---
 
 # Architecture spine: Python bindings for pnet
@@ -50,6 +52,7 @@ A throwaway spike on macOS arm64 tested the main mechanisms on 2026-12-27. Linux
 | ICMPv6 header in E01, its messages in E04 | E01, E04 | AD-2 |
 | Python 3.9 and 3.12 floors disagree | E01, E05 | AD-10 |
 | Privileged tests | E02, E03 | [Structural seed](#structural-seed-and-operations) |
+| Received bytes go into a capture file, and come back out of one | E02, E03, E06 | AD-19, AD-20 |
 
 ## Design paradigm and boundaries
 
@@ -57,18 +60,21 @@ A thin Rust core with a Python facade. The core does all work on bytes and socke
 
 ```mermaid
 flowchart TD
-  U[User code] --> F[pnet: packet, datalink, transport]
+  U[User code] --> F[pnet: packet, datalink, transport, pcap]
   F --> C[pnet._core]
   C --> CH[Rust: channels]
   C --> PK[Rust: packets]
+  C --> CA[Rust: captures]
   CH --> S[Rust: support - guard, errors, addresses]
   PK --> S
+  CA --> S
+  CA --> PF[Python's files]
   CH --> N[pnet]
   PK --> N
 ```
 
-- Packets never depend on channels.
-- Channels handle bytes. They do not choose a packet type for the user.
+- Packets never depend on channels, and neither of them on captures.
+- Channels and captures handle bytes. They do not choose a packet type for the user.
 - pnet types never appear in the Python API.
 
 ## Invariants and decisions
@@ -77,7 +83,7 @@ flowchart TD
 
 - **Binds:** all
 - **Prevents:** users importing names that later move.
-- **Rule:** `pnet._core` shall stay private. Public names shall live in `pnet.packet`, `pnet.datalink` and `pnet.transport`.
+- **Rule:** `pnet._core` shall stay private. Public names shall live in `pnet.packet`, `pnet.datalink`, `pnet.transport` and `pnet.pcap`.
 
 ### AD-2 — One macro declares every packet
 
@@ -156,6 +162,8 @@ flowchart TD
 | Raw access denied | `PermissionError` (INV-5) |
 | An option or a kind of frame that the operating system doesn't support | `NotImplementedError` that names it |
 | Any other system failure | `OSError` with its `errno` |
+| A capture file ends in the middle of a packet | `EOFError` (AD-19) |
+| A capture reader or writer is closed | `ValueError`, like Python's own files |
 
 - **How:** `os_error` in `src/channels/errors.rs` converts system errors, because PyO3's own conversion drops the `errno`. `ChannelClosedError` is defined in Python, because PyO3 0.30 crashes when it frees an object of a Rust class that extends `OSError`.
 
@@ -265,6 +273,61 @@ flowchart TD
 - **Why:** The maintainer chose it on 2026-12-29. Since AD-14, `parse` leaves out what lies beyond the stated length, so the end of a longer payload disappeared without a warning. On the same day, the maintainer added content that is shorter than stated: with fewer options, the payload was read as options, and in a list of options, the next one was swallowed.
 - **Not chosen:** computing the length again without being asked. A parsed packet counts as passed by the caller (AD-4), and a test of other software may need the old length. Filling up new content with zeros to the stated length: an error is clearer than bytes that nobody passed.
 
+### AD-18 — Capture files are read in Rust, through Python's files
+
+- **Binds:** E06
+- **Prevents:** a second way to open files, a dependency that decides which files are readable, and a reader that is slower than the parsing.
+- **Rule:**
+  - py-pnet shall read and write the formats with its own code in `src/captures/`.
+  - It shall reach every file through a Python file object. It shall open a path with Python's `open`, so names, errors and permissions are those of Python.
+  - The reader shall ask for up to 64 KiB at a time and take what it gets, with `read1` if the object has it. So a packet from a pipe isn't held back.
+  - The writer shall pass each packet to the file in one call, together with its header.
+  - py-pnet shall close only a file that it opened.
+- **Why Rust:** a spike on macOS arm64 read packets of 514 bytes from a file of 500,000. The version in Rust took 88 ns for each, the same reader in Python 390 ns, and scapy's `RawPcapReader` 457 ns. With Ethernet, IPv4 and TCP parsed, it was 444 against 772 ns.
+- **Why no crate:** `pcap-file` 3.0.0 is the best of them. It allows Rust 1.85, and its MIT licence fits. But a test showed that it can't keep our rules:
+  - It reports a packet or block above its fixed buffer of 8 MB as the end of the file, so a good file looks cut off.
+  - It refuses a packet whose original size is below the captured one, which the format allows, and one above the limit in the file header, which libpcap reads up to that limit.
+  - It brings 7 more crates into the build, 4 of them only for macros.
+  - `pcap-parser` 0.17.0 needs `nom` and leaves the blocks and times to the caller. What py-pnet needs from the formats is small: two headers, and 5 kinds of blocks.
+
+### AD-19 — A captured packet is `bytes` with exact numbers
+
+- **Binds:** E06
+- **Prevents:** times that lose digits, packets read as the wrong type, scripts that take a damaged file for a complete one, and a second kind of result that channels could never return.
+- **Rule:**
+  - `CapturedPacket` shall be a subclass of `bytes` with `time_ns`, `link_type` and `original_length`. None of them can be set later (AD-3). It works with `copy` and `pickle`.
+  - It compares like `bytes`, so two packets with the same bytes are equal even if their times differ. The documentation shall say so.
+  - `time_ns` shall be an `int`, like `time.time_ns()`. There shall be no time as a float. A packet without a time in the file has `None`.
+  - The link type shall be on each packet, because a `.pcapng` file can mix them. It is a plain `int`, and `LinkType` has names for it (AD-16).
+  - py-pnet shall not choose a packet class for the link type. The documentation names it.
+  - The reader shall treat a stated size as a claim: it shall keep only bytes that arrived, and refuse more than 128 MiB, the largest size that libpcap allows for any link type.
+  - WHEN the file ends in the middle, the reader shall first yield every whole packet and then raise `EOFError`. A size or block that can't be right shall raise `PacketError`. After either, the iteration is over.
+  - An error of the file itself shall pass through. The next step shall then go on where the reader stopped.
+  - Two threads can't use a reader at the same time. The second one shall get a `RuntimeError`.
+- **Why a subclass of `bytes`:**
+  - `Ethernet.parse(packet)`, slices and comparisons work as with the bytes from a channel, so the same loop reads a file and a channel.
+  - A channel can later return the same class, with the time at which the system received the packet. Saving a capture then keeps these times without a change in the script. With a separate record, `receive` could never do this, because its result would stop being `bytes`. The versions page of 1.0.0 allows a result to become a subclass.
+  - The price is about 100 ns for each packet: 188 against 87 ns in the spike of AD-18, and 532 against 424 ns with three layers parsed. PyO3 can't extend `bytes` in one build for all versions (AD-10). So the class is written in Python, and Rust creates the objects.
+  - A slice or `bytes(packet)` is plain bytes without the numbers. That is what a developer expects from a part of a packet.
+- **Not chosen:** a record with the bytes in a field `data`. It would compare the time too, but every script would need one more step for each packet, and files and channels would stay different forever.
+- **Why an error for a cut-off file:** tcpdump reports it too, after the last whole packet. Without it, a script can't tell a complete capture from a damaged one. `EOFError` is separate from `PacketError`, because a program that was stopped while it wrote often leaves such a file, and its packets are still good.
+- **Not chosen:** a `datetime` next to `time_ns`. It has only microseconds. It can be added later, and the documentation shows the conversion.
+
+### AD-20 — Writing makes one kind of file
+
+- **Binds:** E06
+- **Prevents:** files that other programs refuse, and options that nobody needs but that stay for years.
+- **Rule:**
+  - `PcapWriter` shall write `.pcap` files of version 2.4 with times in nanoseconds, in little-endian order.
+  - It shall write no packet that libpcap would refuse: at most 262,144 bytes, 1 MiB for USBPcap and 128 MiB for D-Bus, with a time from 1970 to 2106.
+  - A writer has one link type. It is `LinkType.ETHERNET` unless the caller passes another one, because channels for frames return Ethernet frames, except with the option `ethertype`. It shall refuse a `CapturedPacket` with another link type.
+  - It shall write the file header at once, so a capture without packets is a valid file.
+  - IF an open file is not at its start, THEN the writer shall refuse it. A second header in the middle would make the file unreadable.
+  - IF a path ends in `.pcapng`, THEN the writer shall refuse it. So py-pnet can write this format later under the same name.
+- **Why nanoseconds, and no choice:** nothing is lost, and libpcap, Wireshark and scapy read them. The files are as large as with microseconds.
+- **Why not `.pcapng`:** its extra features are several link types, names and comments in one file. Channels give none of them, and tcpdump, Wireshark and scapy read `.pcap` just as well.
+- **Why not adding to a file:** the writer would have to read the whole file first, to find out whether its last packet is complete. A new file for each run is safer, and `mergecap` joins them.
+
 ## Consistency conventions
 
 | Concern | Convention |
@@ -281,6 +344,8 @@ flowchart TD
 | Repeated items | Tuples of packets, such as TCP options |
 | Channels | `open_channel(...)` in each channel module; context manager; `send`, `receive(timeout=None)`, `close`; iterable until closed |
 | Timeouts | Seconds as `float`; `None` waits without limit |
+| Capture files | `PcapReader(file)` and `PcapWriter(file)` take a path or an open binary file; context manager; the reader is iterable once |
+| Points in time | Nanoseconds since 1970 in UTC as `int`, in names that end in `_ns` |
 | Logging | None. Failures are exceptions. |
 
 ## Stack
@@ -306,10 +371,12 @@ src/lib.rs            module definition only
 src/support/          guard, errors, address conversion
 src/packets/          the macro, then one file per protocol
 src/channels/         wait loop, datalink, transport
+src/captures/         reader and writer for capture files
 src/pnet/          facade, constants, _core.pyi, py.typed
 parity/               inventory and its extraction script
 tests/packets/        no privileges
 tests/channels/       marked "privileged"
+tests/captures/       no privileges, a memory limit for large files
 benchmarks/           scapy comparison
 ```
 
@@ -337,6 +404,7 @@ benchmarks/           scapy comparison
 | Parity inventory | Built | E01 | `parity/` |
 | Wait loop | Built | E02 | `src/channels/wait.rs` |
 | Channel API | Built | E02 | `src/channels/` |
+| Captured packet and link types | Planned | E06 | `src/captures/` |
 
 **E03 needs E02's wait loop.** It is the first story of E02, so both can run in parallel after it.
 
@@ -384,6 +452,7 @@ The tests in the same file use a real socket pair in place of a channel. `src/ch
 | E03 Transport | `src/channels/` | AD-1, AD-3, AD-5 to AD-9, AD-11 |
 | E04 Remaining packets | `src/packets/` | AD-2 to AD-5, AD-8, AD-9, AD-11, AD-12, AD-14 to AD-16 |
 | E05 Release | CI and packaging, `src/packets/`, `src/channels/` | AD-10, AD-14 to AD-16 |
+| E06 Capture files | `src/captures/` | AD-1, AD-3, AD-5, AD-8 to AD-10, AD-15, AD-16, AD-18 to AD-20 |
 
 ## Explicitly deferred decisions
 
@@ -392,7 +461,8 @@ The tests in the same file use a real socket pair in place of a channel. `src/ch
 | Exact macro syntax and how it stores caller-set fields (AD-4) | E01 | First story |
 | CI runner images and oldest supported Linux and macOS | E01 | CI is set up |
 | Free-threaded wheels through `abi3t` | After v1 | A user asks |
+| Writing `.pcapng`, and adding to an existing capture (AD-20) | After 1.1 | A user asks |
 
 ## Open questions
 
-None.
+The names in `pnet.pcap`, and what 1.1 leaves out. [The epic](../tickets/epic-capture-files/epic-capture-files.md) has both questions with a recommendation.

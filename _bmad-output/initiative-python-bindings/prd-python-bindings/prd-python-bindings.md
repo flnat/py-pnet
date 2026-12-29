@@ -1,7 +1,7 @@
 ---
 title: "Python bindings for pnet"
 template: prd
-version: 1.6.0
+version: 1.7.0
 status: final
 created: 2026-12-27
 updated: 2026-12-29
@@ -59,11 +59,16 @@ pnet gives Rust programs packet parsing and building, link-layer capture and sen
 - Type stubs for the whole public API.
 - Wheels for Linux and macOS on x86_64 and arm64, for Python 3.12 and later. [ASSUMPTION: architectures are proposed; the Python floor comes from `pyproject.toml`.]
 
+**In 1.1**
+
+- Reading `.pcap` and `.pcapng` files, and writing `.pcap` files. pnet has nothing for this, but nearly everyone who works with packets has such files.
+
 **Later**
 
 | Item | What would bring it in |
 |---|---|
-| Reading and writing capture files, and wheels for musl Linux | Agreed for later on 2026-12-29, without a date. |
+| Wheels for musl Linux | Agreed for later on 2026-12-29, without a date. |
+| Writing `.pcapng` files, and adding packets to an existing capture file | A user asks. |
 | Windows wheels | A user asks. The build needs `Packet.lib` and each user needs Npcap. |
 | `asyncio` channels | A user asks. |
 | Free-threaded Python wheels | A user asks. |
@@ -106,6 +111,7 @@ INV-1 to INV-4 answer behaviour found in pnet 0.35.0:
 | MAC address | A 48-bit link-layer address value | — | py-pnet |
 | Datalink channel | Sends and receives link-layer frames on one interface | open, closed | Operating system |
 | Transport channel | Sends and receives packets for one IP protocol | open, closed | Operating system |
+| Capture file | Packets with their times, saved as `.pcap` or `.pcapng` | whole, cut off | The program that wrote it |
 
 ```mermaid
 flowchart LR
@@ -121,14 +127,16 @@ flowchart LR
 | pnet crate | Packet layouts, channel calls | libpnet project |
 | PyO3 and maturin | Python objects, wheel builds | PyO3 project |
 | PyPI | Releases of `py-pnet` | PyPI; the maintainer controls the project |
+| Capture files | Packets from and for tcpdump and Wireshark | The Tcpdump Group and the IETF drafts of both formats |
 
 ## Journeys
 
-[ASSUMPTION: all three journeys are proposed, not told by a user.]
+[ASSUMPTION: all journeys are proposed, not told by a user.]
 
 - **UJ-1 — Inspect traffic:** Ana debugs a device. Ana lists interfaces (E02), opens a datalink channel (E02), iterates over frames and reads their TCP fields (E01). Ana presses Ctrl-C and the channel closes.
 - **UJ-2 — Resolve a neighbour:** Ben needs the MAC for an IP address. Ben builds an ARP request with keyword arguments (E01), sends it on an interface and reads the reply (E02).
 - **UJ-3 — Ping from a script:** Chen checks a host. Chen builds an ICMP echo request (E01), sends it through a transport channel and waits for a reply with a timeout (E03).
+- **UJ-4 — Look into a capture:** Dana gets a file from a colleague. Dana loops over its packets, parses them (E01) and saves those of one connection to a new file for Wireshark (E06).
 
 Each user first installs a wheel without Rust (E05).
 
@@ -140,6 +148,7 @@ Each user first installs a wheel without Rust (E05).
 | **CAP-2** | List interfaces; capture and send link-layer frames | E02 | OKR-1 |
 | **CAP-3** | Send and receive over raw IP transports | E03 | OKR-1 |
 | **CAP-4** | Install from PyPI without a compiler | E05 | OKR-2 |
+| **CAP-5** | Read and write capture files | E06 | — |
 
 ```mermaid
 flowchart LR
@@ -150,6 +159,7 @@ flowchart LR
   E02 --> E05[E05 Release]
   E03 --> E05
   E04 --> E05
+  E05 -->|1.0.0| E06[E06 Capture files]
 ```
 
 ## Epic map
@@ -198,6 +208,14 @@ Owns CAP-4; moves OKR-2, and keeps OKR-3 at 20× or more. A developer installs a
 **Needs:** E02, E03 and E04.
 
 Saved for this epic: what would be expensive to change after 1.0, such as how a parsed packet ends; permission setup guidance for each platform; helpful errors; and the promise about later versions.
+
+### E06: Read and write capture files
+
+Owns CAP-5; moves no OKR, because pnet has no capture files. A developer loops over the packets of a `.pcap` or `.pcapng` file with their exact times, and saves what a channel receives to a `.pcap` file.
+**Check:** a loop over files from tcpdump and Wireshark gives the same packets as scapy, and tcpdump reads a file that py-pnet wrote.
+**Needs:** the packet API from E01, the channels from E02 and E03 for saving, and the release of 1.0.0 (E05).
+
+Saved for this epic: files that are cut off, huge stated lengths, both byte orders, and the two example scripts, which take the format apart by hand today.
 
 **Start with E01.** Its API pattern is repeated 36 times, so a mistake there costs the most. E04 can then run in parallel with E02. E03 can join once E02 has built the shared wait loop (AD-6).
 
