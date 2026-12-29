@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pnet::packet::Packet;
-use pnet::packet::ip::IpNextHeaderProtocol;
+use pnet::packet::ip::{IpNextHeaderProtocol, IpNextHeaderProtocols};
 use pnet::packet::ipv4::Ipv4Packet;
 use pnet::transport::TransportChannelType::{Layer3, Layer4};
 use pnet::transport::TransportProtocol::{Ipv4, Ipv6};
@@ -46,7 +46,8 @@ pub struct TransportChannel {
 
 /// Opens a channel for an IP protocol, such as `IPProtocol.ICMP`.
 ///
-/// `version` is the IP version, 4 or 6. This usually needs root, and raises
+/// `version` is the IP version, 4 or 6. ICMP needs 4 and ICMPv6 needs 6, and the
+/// other one raises `ValueError`. This usually needs root, and raises
 /// `PermissionError` without it. `ttl` and `ecn` are the values that `set_ttl`
 /// and `set_ecn` change later. Without them, the system chooses.
 ///
@@ -71,6 +72,7 @@ pub fn open_channel(
     let ttl = ttl.map(valid_ttl).transpose()?;
     let ecn = ecn.map(|ecn| valid("ecn", ecn)).transpose()?;
     let protocol = IpNextHeaderProtocol(valid("protocol", protocol)?);
+    check_icmp(protocol, version)?;
     let kind = match (version, whole_packets) {
         (4, false) => Layer4(Ipv4(protocol)),
         (4, true) => Layer3(protocol),
@@ -229,6 +231,20 @@ fn ip_version(object: &Bound<'_, PyAny>) -> PyResult<u8> {
         Ok(Some(version @ (4 | 6))) => Ok(version),
         _ => Err(PyValueError::new_err("version must be 4 or 6")),
     }
+}
+
+/// Linux and macOS open such a channel, but no ping ever reaches it.
+fn check_icmp(protocol: IpNextHeaderProtocol, version: u8) -> PyResult<()> {
+    let message = match (protocol, version) {
+        (IpNextHeaderProtocols::Icmp, 6) => {
+            "ICMP is for IP version 4: pass version=4, or IPProtocol.ICMPV6 for IPv6"
+        }
+        (IpNextHeaderProtocols::Icmpv6, 4) => {
+            "ICMPv6 is for IP version 6: pass version=6, or IPProtocol.ICMP for IPv4"
+        }
+        _ => return Ok(()),
+    };
+    Err(PyValueError::new_err(message))
 }
 
 /// The system would ignore the option without an error.

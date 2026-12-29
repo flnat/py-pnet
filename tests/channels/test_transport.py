@@ -69,7 +69,7 @@ def missing_right() -> str:
 @both_versions
 def test_opening_without_the_right_is_a_permission_error(version: int) -> None:
     with pytest.raises(PermissionError) as error:
-        transport.open_channel(IPProtocol.ICMP, version=version)
+        transport.open_channel(PROTOCOL, version=version)
     assert error.value.errno == errno.EPERM
     assert error.value.strerror == f"{os.strerror(errno.EPERM)}: {missing_right()}"
 
@@ -96,6 +96,22 @@ def test_an_impossible_ttl_is_a_value_error(ttl: int) -> None:
 def test_an_impossible_ecn_is_a_value_error(ecn: int) -> None:
     with pytest.raises(ValueError, match="^ecn must be between 0 and 3$"):
         transport.open_channel(PROTOCOL, ecn=ecn)
+
+
+@pytest.mark.parametrize(
+    ("protocol", "version", "advice"),
+    [
+        (IPProtocol.ICMP, 6, "pass version=4, or IPProtocol.ICMPV6 for IPv6"),
+        (IPProtocol.ICMPV6, 4, "pass version=6, or IPProtocol.ICMP for IPv4"),
+        (58, 4, "pass version=6"),
+    ],
+)
+@pytest.mark.parametrize("whole_packets", [False, True])
+def test_icmp_of_the_other_ip_version_is_a_value_error(
+    protocol: int, version: int, advice: str, whole_packets: bool
+) -> None:
+    with pytest.raises(ValueError, match=advice):
+        transport.open_channel(protocol, version=version, whole_packets=whole_packets)
 
 
 def test_ipv6_has_no_whole_packets() -> None:
