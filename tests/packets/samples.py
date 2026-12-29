@@ -305,8 +305,8 @@ VALID: dict[Any, dict[str, st.SearchStrategy[Any]]] = {
         "destination": st.ip_addresses(v=6), "payload": st.binary(),
     },
     UDP: {
-        "source": bits(16), "destination": bits(16), "length": bits(16),
-        "checksum": bits(16), "payload": st.binary(),
+        "source": bits(16), "destination": bits(16), "checksum": bits(16),
+        "payload": st.binary(),
     },
     ICMP: ICMP_FIELDS,
     ICMPEchoRequest: ICMP_FIELDS | {

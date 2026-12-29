@@ -52,6 +52,13 @@ impl Build for ARP {
         draft.compute("proto_addr_len");
     }
 
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        let packet = ArpPacket::new(data)?;
+        let addresses =
+            usize::from(packet.get_hw_addr_len()) + usize::from(packet.get_proto_addr_len());
+        Some(8 + 2 * addresses)
+    }
+
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         if draft.computes("hw_addr_len") {
             draft.set_hw_addr_len(6);

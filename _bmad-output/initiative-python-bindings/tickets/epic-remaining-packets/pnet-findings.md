@@ -50,5 +50,7 @@ Valid packets work. pnet accepts headers that are too short, and then panics whe
 - `ipv6::Fragment`: the payload is always empty. `get_fragment_offset` keeps a reserved bit, because its mask is 0xFFFC instead of 0xFFF8.
 - `ipv6::Extension` and `ipv6::Routing`: the payload is the data of the header, so the bytes after the header are out of reach.
 - `icmpv6::ndp`: the payload of every message is always empty.
+- `udp::Udp`: the payload goes on after `length`, for example into Ethernet padding.
+- `ipv4::Ipv4` and `ipv6::Ipv6`: the payload is empty if the length is 0, as in captures of packets that the network card still splits.
 
 Findings about channels are in [channels-plan.md](../epic-datalink/channels-plan.md).

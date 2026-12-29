@@ -128,6 +128,13 @@ macro_rules! packet {
                         data.len(),
                     )));
                 }
+                let end = $crate::support::guard::contain(|| Self::end(&data)).map_err(|_| {
+                    $crate::support::errors::packet_error(format!(
+                        "{} cannot be parsed",
+                        stringify!($name),
+                    ))
+                })?;
+                let data = if end < data.len() { data[..end].into() } else { data };
                 Ok(Self { data, recipe: None })
             }
 
@@ -151,15 +158,10 @@ macro_rules! packet {
                             Draft::split(stringify!($name), data, recipe)
                         }
                         Some(Self { data, recipe: None }) => {
-                            let payload = Self::payload_size(data, || {
-                                let view = $view::new(data).expect("the size was checked");
-                                pnet::packet::Packet::payload(&view).len()
-                            });
                             let recipe = Recipe::parsed(
                                 Self::measure_header(data).expect("the size was checked"),
                                 Self::extension_size(data),
                                 Self::parts(data),
-                                payload,
                             );
                             Draft::split(stringify!($name), data, &recipe)
                         }
@@ -231,6 +233,8 @@ macro_rules! packet {
             )?
 
             /// Parse a packet from bytes. The packet keeps its own copy.
+            ///
+            /// Bytes after the end that the packet itself states are left out.
             #[staticmethod]
             #[pyo3(signature = (data, /))]
             fn parse(data: $crate::packets::declare::ByteInput) -> pyo3::PyResult<Self> {

@@ -223,12 +223,6 @@ impl Build for GRE {
         parts.count() * PART_SIZE
     }
 
-    /// pnet panics if there is a source route.
-    fn payload_size(data: &[u8], _found: impl FnOnce() -> usize) -> usize {
-        data.len()
-            .saturating_sub(Self::header_size() + Self::extension_size(data))
-    }
-
     fn finish(draft: &mut GREDraft) -> PyResult<Vec<u8>> {
         if draft.requested("checksum") {
             if draft.passed("checksum_present") && draft.get_checksum_present() == 0 {

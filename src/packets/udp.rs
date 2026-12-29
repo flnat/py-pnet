@@ -22,8 +22,8 @@ packet! {
         /// Checksum as it is in the datagram.
         checksum(omitted): u16 = |p| p.get_checksum(),
             Option<UInt<u16, 16>> => |p, v| p.set_checksum(v);
-        /// Everything after the header, even beyond `length`. The checksum
-        /// covers only the bytes that `length` counts.
+        /// The bytes after the header. The checksum covers only those that
+        /// `length` counts.
         payload(omitted): Vec<u8> = |p| p.payload().to_vec(),
             PayloadInput => |p, v| p.put_payload(v);
     }
@@ -37,6 +37,12 @@ impl Build for UDP {
         draft.compute("checksum");
     }
 
+    /// 0 stands for a size that does not fit the field (RFC 2675). That is too
+    /// small to count.
+    fn stated_size(data: &[u8]) -> Option<usize> {
+        UdpPacket::new(data).map(|p| p.get_length().into())
+    }
+
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         draft.check_size("payload", u16::MAX.into())?;
         if draft.computes("length") {
@@ -47,11 +53,8 @@ impl Build for UDP {
         if draft.computes("checksum") {
             // Receivers sum the bytes that the length counts. If it cannot be
             // right, the sum covers everything there is.
-            let length = draft.get_length().into();
-            let counted = data.get(..length).unwrap_or(&data);
-            let datagram = UdpPacket::new(counted)
-                .or_else(|| UdpPacket::new(&data))
-                .expect("the header is complete");
+            let datagram =
+                UdpPacket::new(&data[..Self::end(&data)]).expect("the header is complete");
             let sum = draft.checksum_over_addresses(
                 |source, destination| ipv4_checksum(&datagram, source, destination),
                 |source, destination| ipv6_checksum(&datagram, source, destination),

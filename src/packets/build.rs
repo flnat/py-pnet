@@ -24,7 +24,6 @@ pub struct Recipe {
     header: usize,
     extension: usize,
     parts: Vec<usize>,
-    payload: usize,
     computed: Vec<&'static str>,
     addresses: Option<(IpAddr, IpAddr)>,
     cut_off: bool,
@@ -32,12 +31,11 @@ pub struct Recipe {
 
 impl Recipe {
     /// For parsed packets: every field counts as passed by the caller.
-    pub fn parsed(header: usize, extension: usize, parts: Vec<usize>, payload: usize) -> Self {
+    pub fn parsed(header: usize, extension: usize, parts: Vec<usize>) -> Self {
         Self {
             header,
             extension,
             parts,
-            payload,
             computed: Vec::new(),
             addresses: None,
             cut_off: false,
@@ -84,10 +82,30 @@ pub trait Build {
         Vec::new()
     }
 
-    /// Size of the payload in a parsed packet. `found` asks pnet, which cannot
-    /// answer for every packet.
-    fn payload_size(_data: &[u8], found: impl FnOnce() -> usize) -> usize {
-        found()
+    /// Size of the whole packet, if the packet itself states it. None if it
+    /// does not, or if its length says "unknown".
+    fn stated_size(_data: &[u8]) -> Option<usize> {
+        None
+    }
+
+    /// Where the packet ends. Bytes may follow it, such as Ethernet padding. A
+    /// size that cannot be right does not count: one that ends inside the
+    /// header, or after the data because the packet was cut off.
+    fn end(data: &[u8]) -> usize {
+        Self::stated_size(data)
+            .filter(|size| (Self::whole_header(data)..data.len()).contains(size))
+            .unwrap_or(data.len())
+    }
+
+    /// Size of the header with its variable part, which may be cut off.
+    fn whole_header(data: &[u8]) -> usize {
+        Self::measure_header(data).unwrap_or(data.len()) + Self::extension_size(data)
+    }
+
+    /// The bytes between the header and the end of the packet.
+    fn body(data: &[u8]) -> &[u8] {
+        let end = Self::end(data);
+        &data[Self::whole_header(data).min(end)..end]
     }
 
     /// Checks sizes, fills in the computed fields and returns the packet.
@@ -105,8 +123,6 @@ pub struct Draft<H> {
     /// Sizes of the parts of `extension`, for a type with several.
     pub parts: Vec<usize>,
     payload: Vec<u8>,
-    /// Bytes after the packet, such as Ethernet padding.
-    trailer: Vec<u8>,
     computed: Vec<&'static str>,
     /// The computed fields that the caller asked for by passing None.
     requested: Vec<&'static str>,
@@ -141,22 +157,20 @@ impl<H: Header> Draft<H> {
         Self::split(
             packet,
             &vec![0; header_size],
-            &Recipe::parsed(header_size, 0, Vec::new(), 0),
+            &Recipe::parsed(header_size, 0, Vec::new()),
         )
     }
 
     pub fn split(packet: &'static str, data: &[u8], recipe: &Recipe) -> Self {
         let (header, rest) = data.split_at(recipe.header);
         let cut_off = recipe.cut_off || recipe.extension > rest.len();
-        let (extension, rest) = rest.split_at(recipe.extension.min(rest.len()));
-        let (payload, trailer) = rest.split_at(recipe.payload.min(rest.len()));
+        let (extension, payload) = rest.split_at(recipe.extension.min(rest.len()));
         Self {
             packet,
             header: H::owned(header.to_vec()),
             extension: extension.to_vec(),
             parts: recipe.parts.clone(),
             payload: payload.to_vec(),
-            trailer: trailer.to_vec(),
             computed: recipe.computed.clone(),
             requested: Vec::new(),
             passed: Vec::new(),
@@ -172,7 +186,6 @@ impl<H: Header> Draft<H> {
             header: self.header.bytes().len(),
             extension: self.extension.len(),
             parts: self.parts,
-            payload: self.payload.len(),
             computed: self.computed,
             addresses: self.addresses,
             cut_off: self.cut_off,
@@ -339,7 +352,6 @@ impl<H: Header> Draft<H> {
         Ok((self.header_len() / WORD) as u8)
     }
 
-    /// Size of the packet without its trailer.
     pub fn size(&self) -> usize {
         self.header_len() + self.payload.len()
     }
@@ -367,13 +379,7 @@ impl<H: Header> Draft<H> {
     }
 
     pub fn join(&self) -> Vec<u8> {
-        [
-            self.header.bytes(),
-            &self.extension,
-            &self.payload,
-            &self.trailer,
-        ]
-        .concat()
+        [self.header.bytes(), &self.extension, &self.payload].concat()
     }
 }
 
@@ -709,6 +715,15 @@ impl<T: Item> Input for ItemsInput<T> {
             return Err(format!("take {size} bytes, the limit is {}", T::LIMIT));
         }
         Ok(Some(self.list))
+    }
+}
+
+/// Size of an IPv4 or TCP option, whose length is in its second byte. A 1-byte
+/// option has none.
+pub fn option_size(header: usize, option: &[u8]) -> Option<usize> {
+    match header {
+        1 => Some(1),
+        _ => option.get(1).copied().map(usize::from),
     }
 }
 
