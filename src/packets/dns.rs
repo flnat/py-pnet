@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 use std::fmt::Write;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use pnet::packet::dns::{DnsPacket, MutableDnsPacket};
 use pnet::packet::{MutablePacket, Packet};
@@ -312,6 +312,11 @@ impl Build for DNSQuery {
     fn defaults(draft: &mut Draft<Self::Header>) {
         draft.set_field(CLASS, INTERNET);
     }
+
+    /// Nothing follows the class.
+    fn has_possible_parts(draft: &Draft<Self::Header>) -> bool {
+        draft.parts.is_empty() && draft.payload_len() == 0
+    }
 }
 
 packet! {
@@ -388,6 +393,8 @@ impl Build for DNSResponse {
 // Messages
 
 const HEADER_SIZE: usize = 12;
+/// The name of the root, and the fields up to the length of the data.
+const SMALLEST_RECORD: usize = 11;
 const QUERIES: usize = 0;
 const RESPONSES: usize = 1;
 const AUTHORITIES: usize = 2;
@@ -654,8 +661,35 @@ packet! {
     }
 }
 
+/// How many entries a section of a pickled message can have. None if it does
+/// not consist of whole entries.
+fn count_entries(draft: &DNSDraft, section: usize) -> Option<RangeInclusive<usize>> {
+    let message = [draft.packet(), draft.extension()].concat();
+    let range = drafted_section(draft, section)?;
+    let bytes = message.get(range.clone())?;
+    let written_out = draft.computes(WRITTEN_OUT);
+    if written_out && section != QUERIES && !bytes.is_empty() {
+        // Building accepts records with a wrong length, so only the first one
+        // has a known place.
+        Response::measure(bytes).ok()?;
+        return Some(1..=bytes.len() / SMALLEST_RECORD);
+    }
+    let (mut at, mut count) = (range.start, 0);
+    while at < range.end {
+        at = if written_out {
+            at + Query::measure(&message[at..range.end]).ok()?
+        } else {
+            skip_entry(&message, at, section)?
+        };
+        count += 1;
+    }
+    (at == range.end).then_some(count..=count)
+}
+
 impl Build for DNS {
     type Header = MutableDnsPacket<'static>;
+
+    const MARK: Option<&'static str> = Some(WRITTEN_OUT);
 
     fn defaults(draft: &mut DNSDraft) {
         draft.parts = vec![0; SECTIONS.len()];
@@ -676,6 +710,30 @@ impl Build for DNS {
             .map(|section| find_section(data, section).map(|range| range.len()))
             .collect::<Option<_>>()
             .unwrap_or_default()
+    }
+
+    fn accepts_extension(_size: usize) -> bool {
+        true
+    }
+
+    fn has_possible_parts(draft: &DNSDraft) -> bool {
+        if draft.parts.is_empty() {
+            // A malformed message, where nothing can be computed.
+            let computes = |field: &&str| draft.computes(field);
+            return draft.extension_len() == 0
+                && !COUNTS.iter().chain([&WRITTEN_OUT]).any(computes);
+        }
+        let mut parts = draft.parts.iter();
+        let size = parts.try_fold(0_usize, |sum, part| sum.checked_add(*part));
+        let counted = |section| {
+            count_entries(draft, section).is_some_and(|possible| {
+                let count = number(draft.packet(), 4 + 2 * section).map_or(0, usize::from);
+                !draft.computes(COUNTS[section]) || possible.contains(&count)
+            })
+        };
+        draft.parts.len() == SECTIONS.len()
+            && size == Some(draft.extension_len())
+            && (0..SECTIONS.len()).all(counted)
     }
 
     fn finish(draft: &mut DNSDraft) -> PyResult<Vec<u8>> {

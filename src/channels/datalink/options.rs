@@ -3,8 +3,10 @@
 use std::os::fd::RawFd;
 
 use pnet::datalink::{FanoutOption, FanoutType};
+use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::{PyNotImplementedError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 
 use crate::packets::build::{Input, UInt};
 
@@ -46,7 +48,7 @@ impl Fanout {
             Ok(Some(3)) => FanoutType::ROLLOVER,
             Ok(Some(4)) => FanoutType::RND,
             Ok(Some(5)) => FanoutType::QM,
-            _ => return Err(wrong("type", "must be a FanoutType")),
+            _ => return Err(wrong("type", "must be a FanoutType with a name")),
         };
         Ok(Self(FanoutOption {
             group_id: group_id.unwrap_or_default(),
@@ -78,6 +80,26 @@ impl Fanout {
     #[getter]
     fn rollover(&self) -> bool {
         self.0.rollover
+    }
+
+    fn __copy__(slf: Py<Self>) -> Py<Self> {
+        slf
+    }
+
+    fn __deepcopy__(slf: Py<Self>, _memo: &Bound<'_, PyAny>) -> Py<Self> {
+        slf
+    }
+
+    fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let fanout = slf.get();
+        let options = PyDict::new(py);
+        options.set_item("defrag", fanout.defrag())?;
+        options.set_item("rollover", fanout.rollover())?;
+        // Calls the class with arguments and keyword arguments.
+        let new = py.import("copyreg")?.getattr("__newobj_ex__")?;
+        let arguments = (fanout.group_id(), fanout.r#type());
+        (new, (slf.get_type(), arguments, options)).into_bound_py_any(py)
     }
 
     fn __repr__(&self) -> String {

@@ -11,11 +11,13 @@ mod _core {
     #[pymodule_export]
     use crate::channels::datalink::{DatalinkChannel, Fanout, open_datalink_channel};
     #[pymodule_export]
-    use crate::channels::interface::{NetworkInterface, interfaces};
+    use crate::channels::interface::{_load_interface, NetworkInterface, interfaces};
     #[pymodule_export]
     use crate::channels::transport::{TransportChannel, open_channel};
     #[pymodule_export]
     use crate::packets::arp::ARP;
+    #[pymodule_export]
+    use crate::packets::declare::_load_packet;
     #[pymodule_export]
     use crate::packets::dhcp::DHCP;
     #[pymodule_export]

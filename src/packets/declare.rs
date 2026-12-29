@@ -1,8 +1,9 @@
+use pyo3::IntoPyObjectExt;
 use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyBufferError, PyTypeError};
 use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
-use pyo3::types::PyTuple;
+use pyo3::types::{PyTuple, PyType};
 
 use crate::support::errors::packet_error;
 use crate::support::guard::contain;
@@ -56,6 +57,27 @@ where
     fn into_pyobject(self, py: Python<'py>) -> PyResult<Self::Output> {
         PyTuple::new(py, self.0)
     }
+}
+
+/// A function and its arguments, which make an equal object.
+pub fn reduce<'py>(
+    py: Python<'py>,
+    function: &str,
+    arguments: impl IntoPyObject<'py, Target = PyTuple, Error = PyErr>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let function = py.import("pnet._core")?.getattr(function)?;
+    (function, arguments).into_bound_py_any(py)
+}
+
+/// Load a pickled packet. For `pickle` only.
+#[pyfunction]
+#[pyo3(signature = (cls, data, recipe, /))]
+pub fn _load_packet<'py>(
+    cls: &Bound<'py, PyType>,
+    data: &Bound<'py, PyAny>,
+    recipe: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    cls.call_method1("_load", (data, recipe))
 }
 
 /// Declares a packet class on top of a pnet packet view.
@@ -248,6 +270,56 @@ macro_rules! packet {
                     self.read(stringify!($field), $read)
                 }
             )+
+
+            /// Packets never change, so a copy is the same object.
+            fn __copy__(slf: pyo3::Py<Self>) -> pyo3::Py<Self> {
+                slf
+            }
+
+            fn __deepcopy__(
+                slf: pyo3::Py<Self>,
+                _memo: &pyo3::Bound<'_, pyo3::PyAny>,
+            ) -> pyo3::Py<Self> {
+                slf
+            }
+
+            fn __reduce__<'py>(
+                slf: &pyo3::Bound<'py, Self>,
+            ) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
+                use $crate::packets::build::Recipe;
+                use pyo3::types::PyAnyMethods;
+                let Self { data, recipe } = slf.get();
+                let recipe = recipe.as_ref().map(Recipe::save);
+                let state = (slf.get_type(), pyo3::types::PyBytes::new(slf.py(), data), recipe);
+                $crate::packets::declare::reduce(slf.py(), "_load_packet", state)
+            }
+
+            /// For `pickle`. Refuses what neither `parse` nor building can make.
+            #[staticmethod]
+            #[pyo3(signature = (data, recipe, /))]
+            fn _load(
+                data: $crate::packets::declare::ByteInput,
+                recipe: &pyo3::Bound<'_, pyo3::PyAny>,
+            ) -> pyo3::PyResult<Self> {
+                use $crate::packets::build::{Input, SavedRecipe, load};
+                use $crate::support::errors::{NOT_LOADED, packet_error, read_state};
+                let refused = || packet_error(format!("{} {NOT_LOADED}", stringify!($name)));
+                let recipe: Option<SavedRecipe> =
+                    read_state(recipe.as_borrowed())?.ok_or_else(refused)?;
+                let Some(recipe) = recipe else {
+                    return Self::from_bytes(data.0);
+                };
+                let fields = [$((stringify!($field), <$input as Input>::COMPUTABLE)),+];
+                let computable = fields.into_iter().filter(|field| field.1).map(|field| field.0);
+                let covers_addresses = false $(|| !stringify!($with_checksum).is_empty())?;
+                let recipe = $crate::support::guard::contain(|| {
+                    load::<Self>(stringify!($name), &data.0, recipe, computable, covers_addresses)
+                });
+                match recipe {
+                    Ok(Some(recipe)) => Ok(Self { data: data.0, recipe: Some(recipe) }),
+                    _ => Err(refused()),
+                }
+            }
 
             fn __bytes__(&self) -> std::borrow::Cow<'_, [u8]> {
                 std::borrow::Cow::Borrowed(&self.data)

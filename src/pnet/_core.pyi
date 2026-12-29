@@ -7,10 +7,10 @@ The compiled core of py-pnet. Import from `pnet.packet`, `pnet.datalink` or
 from _typeshed import SupportsGetItem
 from collections.abc import Buffer, Sequence
 from ipaddress import IPv4Address, IPv4Interface, IPv6Address, IPv6Interface
-from typing import SupportsBytes, SupportsFloat, SupportsIndex, final
+from typing import Any, SupportsBytes, SupportsFloat, SupportsIndex, final
 from typing_extensions import disjoint_base
 
-__all__ = ["ARP", "DHCP", "DNS", "DNSQuery", "DNSResponse", "DatalinkChannel", "Ethernet", "Fanout", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "NetworkInterface", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "TransportChannel", "UDP", "USBPcap", "VLAN", "VXLAN", "interfaces", "open_datalink_channel", "open_transport_channel"]
+__all__ = ["ARP", "DHCP", "DNS", "DNSQuery", "DNSResponse", "DatalinkChannel", "Ethernet", "Fanout", "FlowControl", "GRE", "ICMP", "ICMPDestinationUnreachable", "ICMPEchoReply", "ICMPEchoRequest", "ICMPTimeExceeded", "ICMPv6", "ICMPv6EchoReply", "ICMPv6EchoRequest", "ICMPv6NeighborAdvert", "ICMPv6NeighborSolicit", "ICMPv6Redirect", "ICMPv6RouterAdvert", "ICMPv6RouterSolicit", "IPv4", "IPv4Option", "IPv6", "IPv6Extension", "IPv6Fragment", "IPv6Routing", "MACAddress", "NDPOption", "NetworkInterface", "PacketError", "SLL", "SLL2", "TCP", "TCPOption", "TransportChannel", "UDP", "USBPcap", "VLAN", "VXLAN", "_load_interface", "_load_packet", "interfaces", "open_datalink_channel", "open_transport_channel"]
 
 @final
 class ARP:
@@ -18,6 +18,11 @@ class ARP:
     An ARP packet for IPv4 over Ethernet.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ARP:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ARP: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -27,7 +32,13 @@ class ARP:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ARP:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def hardware_type(self, /) -> int:
         """
@@ -95,6 +106,11 @@ class DHCP:
     port 67.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> DHCP:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> DHCP: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -104,7 +120,13 @@ class DHCP:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> DHCP:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def chaddr(self, /) -> MACAddress:
         """
@@ -218,6 +240,11 @@ class DNS:
     message writes the names of all sections out.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> DNS:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> DNS: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -227,7 +254,13 @@ class DNS:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> DNS:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def additional(self, /) -> tuple[DNSResponse, ...]:
         """
@@ -351,6 +384,11 @@ class DNSQuery:
     One question of a DNS message.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> DNSQuery:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> DNSQuery: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -360,7 +398,13 @@ class DNSQuery:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> DNSQuery:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @staticmethod
     def parse(data: Buffer, /) -> DNSQuery:
         """
@@ -407,6 +451,11 @@ class DNSResponse:
     have them, such as `CNAME`, `MX` and `SOA`.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> DNSResponse:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> DNSResponse: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -416,7 +465,13 @@ class DNSResponse:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> DNSResponse:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def data(self, /) -> bytes:
         """
@@ -520,6 +575,11 @@ class Ethernet:
     An Ethernet frame.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> Ethernet:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> Ethernet: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -529,7 +589,13 @@ class Ethernet:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> Ethernet:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def destination(self, /) -> MACAddress:
         """
@@ -583,10 +649,13 @@ class Fanout:
     and the same values here. The group can also belong to another program. The
     type `ROLLOVER` cannot have `rollover=True`.
     """
+    def __copy__(self, /) -> Fanout: ...
+    def __deepcopy__(self, /, _memo: Any) -> Fanout: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __ne__(self, value: object, /) -> bool: ...
     def __new__(cls, /, group_id: SupportsIndex, type: SupportsIndex, *, defrag: bool = False, rollover: bool = False) -> Fanout: ...
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
     @property
     def defrag(self, /) -> bool:
@@ -616,6 +685,11 @@ class FlowControl:
     EtherType `FLOW_CONTROL`.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> FlowControl:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> FlowControl: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -625,7 +699,13 @@ class FlowControl:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> FlowControl:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def command(self, /) -> int:
         """
@@ -672,6 +752,11 @@ class GRE:
     number if there is one.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> GRE:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> GRE: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -681,7 +766,13 @@ class GRE:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> GRE:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int | None:
         """
@@ -774,6 +865,11 @@ class ICMP:
     Any ICMP message, with everything after the checksum as its payload.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMP:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMP: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -783,7 +879,13 @@ class ICMP:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMP:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -825,6 +927,11 @@ class ICMPDestinationUnreachable:
     An ICMP message that says a packet could not be delivered.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPDestinationUnreachable:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPDestinationUnreachable: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -834,7 +941,13 @@ class ICMPDestinationUnreachable:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPDestinationUnreachable:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -887,6 +1000,11 @@ class ICMPEchoReply:
     An ICMP echo reply, the answer to an echo request.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPEchoReply:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPEchoReply: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -896,7 +1014,13 @@ class ICMPEchoReply:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPEchoReply:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -948,6 +1072,11 @@ class ICMPEchoRequest:
     An ICMP echo request, as sent by ping.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPEchoRequest:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPEchoRequest: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -957,7 +1086,13 @@ class ICMPEchoRequest:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPEchoRequest:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1009,6 +1144,11 @@ class ICMPTimeExceeded:
     An ICMP message that says a packet took too many hops or too long.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPTimeExceeded:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPTimeExceeded: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1018,7 +1158,13 @@ class ICMPTimeExceeded:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPTimeExceeded:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1068,6 +1214,11 @@ class ICMPv6:
     Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPv6:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPv6: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1077,7 +1228,13 @@ class ICMPv6:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPv6:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1129,6 +1286,11 @@ class ICMPv6EchoReply:
     Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPv6EchoReply:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPv6EchoReply: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1138,7 +1300,13 @@ class ICMPv6EchoReply:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPv6EchoReply:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1200,6 +1368,11 @@ class ICMPv6EchoRequest:
     Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPv6EchoRequest:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPv6EchoRequest: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1209,7 +1382,13 @@ class ICMPv6EchoRequest:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPv6EchoRequest:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1271,6 +1450,11 @@ class ICMPv6NeighborAdvert:
     Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPv6NeighborAdvert:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPv6NeighborAdvert: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1280,7 +1464,13 @@ class ICMPv6NeighborAdvert:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPv6NeighborAdvert:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1347,6 +1537,11 @@ class ICMPv6NeighborSolicit:
     Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPv6NeighborSolicit:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPv6NeighborSolicit: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1356,7 +1551,13 @@ class ICMPv6NeighborSolicit:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPv6NeighborSolicit:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1418,6 +1619,11 @@ class ICMPv6Redirect:
     Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPv6Redirect:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPv6Redirect: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1427,7 +1633,13 @@ class ICMPv6Redirect:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPv6Redirect:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1494,6 +1706,11 @@ class ICMPv6RouterAdvert:
     Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPv6RouterAdvert:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPv6RouterAdvert: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1503,7 +1720,13 @@ class ICMPv6RouterAdvert:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPv6RouterAdvert:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1583,6 +1806,11 @@ class ICMPv6RouterSolicit:
     Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> ICMPv6RouterSolicit:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> ICMPv6RouterSolicit: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1592,7 +1820,13 @@ class ICMPv6RouterSolicit:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> ICMPv6RouterSolicit:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1646,6 +1880,11 @@ class IPv4:
     An IPv4 packet.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> IPv4:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> IPv4: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1655,7 +1894,13 @@ class IPv4:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> IPv4:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -1753,6 +1998,11 @@ class IPv4Option:
     One option of an IPv4 header.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> IPv4Option:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> IPv4Option: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1762,7 +2012,13 @@ class IPv4Option:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> IPv4Option:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def class_(self, /) -> int:
         """
@@ -1809,6 +2065,11 @@ class IPv6:
     An IPv6 packet. Extension headers are part of the payload.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> IPv6:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> IPv6: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1818,7 +2079,13 @@ class IPv6:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> IPv6:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def destination(self, /) -> IPv6Address:
         """
@@ -1890,6 +2157,11 @@ class IPv6Extension:
     field `next_header` of the header before tells them apart.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> IPv6Extension:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> IPv6Extension: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1899,7 +2171,13 @@ class IPv6Extension:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> IPv6Extension:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def hdr_ext_len(self, /) -> int:
         """
@@ -1942,6 +2220,11 @@ class IPv6Fragment:
     The IPv6 fragment header, for one piece of a packet that was too large.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> IPv6Fragment:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> IPv6Fragment: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -1951,7 +2234,13 @@ class IPv6Fragment:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> IPv6Fragment:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def fragment_offset(self, /) -> int:
         """
@@ -2009,6 +2298,11 @@ class IPv6Routing:
     The IPv6 routing header, a list of places to visit on the way.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> IPv6Routing:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> IPv6Routing: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2018,7 +2312,13 @@ class IPv6Routing:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> IPv6Routing:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def data(self, /) -> bytes:
         """
@@ -2071,6 +2371,8 @@ class MACAddress:
     A 48-bit link-layer address.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> MACAddress: ...
+    def __deepcopy__(self, /, _memo: Any) -> MACAddress: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __ge__(self, value: object, /) -> bool: ...
     def __gt__(self, value: object, /) -> bool: ...
@@ -2082,6 +2384,7 @@ class MACAddress:
         """
         Accepts text such as "02:00:00:00:00:01", or 6 bytes.
         """
+    def __reduce__(self, /) -> tuple[type, tuple[str]]: ...
     def __repr__(self, /) -> str: ...
     def __str__(self, /) -> str: ...
 
@@ -2091,6 +2394,11 @@ class NDPOption:
     One option of a neighbour discovery message.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> NDPOption:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> NDPOption: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2100,7 +2408,13 @@ class NDPOption:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> NDPOption:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def data(self, /) -> bytes:
         """
@@ -2137,9 +2451,12 @@ class NetworkInterface:
     """
     A network interface, as it was when `interfaces` listed it.
     """
+    def __copy__(self, /) -> NetworkInterface: ...
+    def __deepcopy__(self, /, _memo: Any) -> NetworkInterface: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __ne__(self, value: object, /) -> bool: ...
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
     @property
     def flags(self, /) -> int:
@@ -2225,6 +2542,11 @@ class SLL:
     (link type 113 in a pcap file).
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> SLL:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> SLL: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2234,7 +2556,13 @@ class SLL:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> SLL:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def link_layer_address(self, /) -> bytes:
         """
@@ -2290,6 +2618,11 @@ class SLL2:
     names the interface (link type 276 in a pcap file).
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> SLL2:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> SLL2: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2299,7 +2632,13 @@ class SLL2:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> SLL2:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def arphrd_type(self, /) -> int:
         """
@@ -2367,6 +2706,11 @@ class TCP:
     Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> TCP:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> TCP: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2376,7 +2720,13 @@ class TCP:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> TCP:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def acknowledgement(self, /) -> int:
         """
@@ -2465,6 +2815,11 @@ class TCPOption:
     One option of a TCP header.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> TCPOption:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> TCPOption: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2474,7 +2829,13 @@ class TCPOption:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> TCPOption:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def data(self, /) -> bytes:
         """
@@ -2575,6 +2936,11 @@ class UDP:
     which means "no checksum". Call `with_checksum` to fill it in.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> UDP:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> UDP: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2584,7 +2950,13 @@ class UDP:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> UDP:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def checksum(self, /) -> int:
         """
@@ -2641,6 +3013,11 @@ class USBPcap:
     file).
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> USBPcap:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> USBPcap: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2650,7 +3027,13 @@ class USBPcap:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> USBPcap:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def bus(self, /) -> int:
         """
@@ -2749,6 +3132,11 @@ class VLAN:
     A VLAN tag. It follows an Ethernet header with the EtherType `VLAN`.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> VLAN:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> VLAN: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2758,7 +3146,13 @@ class VLAN:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> VLAN:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def drop_eligible_indicator(self, /) -> bool:
         """
@@ -2806,6 +3200,11 @@ class VXLAN:
     an Ethernet frame follows it.
     """
     def __bytes__(self, /) -> bytes: ...
+    def __copy__(self, /) -> VXLAN:
+        """
+        Packets never change, so a copy is the same object.
+        """
+    def __deepcopy__(self, /, _memo: Any) -> VXLAN: ...
     def __eq__(self, value: object, /) -> bool: ...
     def __hash__(self, /) -> int: ...
     def __len__(self, /) -> int: ...
@@ -2815,7 +3214,13 @@ class VXLAN:
         Build a packet. Omitted lengths are computed, and checksums where
         the packet alone is enough.
         """
+    def __reduce__(self, /) -> Any: ...
     def __repr__(self, /) -> str: ...
+    @staticmethod
+    def _load(data: Buffer, recipe: Any, /) -> VXLAN:
+        """
+        For `pickle`. Refuses what neither `parse` nor building can make.
+        """
     @property
     def flags(self, /) -> int:
         """
@@ -2855,6 +3260,16 @@ class VXLAN:
         """
         Number of the virtual network.
         """
+
+def _load_interface(*state: "object") -> NetworkInterface:
+    """
+    Load a pickled network interface. For `pickle` only.
+    """
+
+def _load_packet(cls: type, data: Any, recipe: Any, /) -> Any:
+    """
+    Load a pickled packet. For `pickle` only.
+    """
 
 def interfaces() -> list[NetworkInterface]:
     """

@@ -84,6 +84,10 @@ impl Build for USBPcap {
         (header >= Self::header_size()).then_some(whole)
     }
 
+    fn accepts_extension(_size: usize) -> bool {
+        true
+    }
+
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         if draft.computes("header_length") {
             let length = u16::try_from(draft.header_len())

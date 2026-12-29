@@ -31,6 +31,17 @@ print(tcp.flags == TCPFlags.SYN)  # True
 print(bool(tcp.flags & TCPFlags.ACK))  # False
 ```
 
+The enums have the numbers that pnet knows. Any other number of the field works too:
+
+```python
+from pnet.packet import ICMPv6Type
+
+print(ICMPv6Type(143).name)  # UNKNOWN_143
+print(ICMPv6Type(143) == 143, 143 in ICMPv6Type)  # True False
+```
+
+`in` tells you whether a number has a real name. Names like `UNKNOWN_143` are only for showing. A later version may know the real name, so compare the number. Use `==` for that and not `is`, because each call returns a new object. A number that doesn't fit the field, such as `ICMPv6Type(256)`, raises a `ValueError`.
+
 ### What parse checks
 
 `parse` checks only that there are enough bytes for the fixed part of the header. It does not check that the packet makes sense, so bytes of another protocol parse too:
@@ -165,6 +176,28 @@ print(tcp.checksum != 0)  # True
 ```
 
 The copy remembers the addresses, so a later `replace` on it updates the checksum. `checksum=None` works on it too.
+
+## Copy and send to other processes
+
+Packets never change, so you can use the same object everywhere. `copy.copy` and `copy.deepcopy` return it unchanged, for example when `dataclasses.asdict` calls them.
+
+`pickle` works too, and with it `multiprocessing`. This is also true for `MACAddress`, `Fanout` and network interfaces:
+
+```python
+import pickle
+
+other = pickle.loads(pickle.dumps(tcp))
+print(other == tcp)  # True
+print(other.replace(window=1) == tcp.replace(window=1))  # True
+```
+
+The copy knows which lengths and checksums were computed, so `replace` works on it as on the original.
+
+- Load only pickles that you trust. Python runs code that a pickle names, whatever it contains.
+- Loading raises a `PacketError` if it finds that a packet is damaged. It can't notice every change, such as another byte in the payload.
+- Another version of py-pnet may not be able to read a pickle. To keep packets, store `bytes(packet)` and read them with `parse`, or [write a capture file](examples.md#write-a-capture-file).
+
+Channels can't be copied or pickled.
 
 ## Errors
 

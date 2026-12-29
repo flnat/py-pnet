@@ -7,13 +7,16 @@ use std::os::unix::ffi::OsStrExt;
 use pnet::datalink;
 use pnet::ipnetwork::IpNetwork;
 use pnet::util::MacAddr;
+use pyo3::exceptions::PyValueError;
 use pyo3::inspect::PyStaticExpr;
 use pyo3::prelude::*;
+use pyo3::types::{PyBytes, PyTuple};
 use pyo3::{type_hint_identifier, type_hint_union};
 
 use super::errors::os_error;
-use crate::packets::declare::Items;
+use crate::packets::declare::{Items, reduce};
 use crate::support::address::MACAddress;
+use crate::support::errors::{NOT_LOADED, read_state};
 
 /// What macOS reports instead of a hardware address.
 const HIDDEN_BY_MACOS: MacAddr = MacAddr(2, 0, 0, 0, 0, 0);
@@ -122,6 +125,33 @@ impl NetworkInterface {
         None
     }
 
+    fn __copy__(slf: Py<Self>) -> Py<Self> {
+        slf
+    }
+
+    fn __deepcopy__(slf: Py<Self>, _memo: &Bound<'_, PyAny>) -> Py<Self> {
+        slf
+    }
+
+    fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let datalink::NetworkInterface {
+            name,
+            index,
+            mac,
+            ips,
+            flags,
+            ..
+        } = &slf.get().0;
+        let name = PyBytes::new(slf.py(), name.as_bytes());
+        let mac = mac.map(|mac| mac.octets());
+        let ips: Vec<_> = ips.iter().map(IpNetwork::to_string).collect();
+        reduce(
+            slf.py(),
+            "_load_interface",
+            (name, *index, mac, ips, *flags),
+        )
+    }
+
     fn __repr__(&self) -> String {
         let ips: Vec<_> = self.0.ips.iter().map(IpNetwork::to_string).collect();
         format!(
@@ -131,6 +161,40 @@ impl NetworkInterface {
             ips.join(", ")
         )
     }
+}
+
+/// Name, index, hardware address, IP addresses and flags of an interface.
+type State = (Vec<u8>, u32, Option<[u8; 6]>, Vec<String>, u32);
+
+/// Load a pickled network interface. For `pickle` only.
+#[pyfunction]
+#[pyo3(signature = (*state: "object"))]
+pub fn _load_interface(state: &Bound<'_, PyTuple>) -> PyResult<NetworkInterface> {
+    let state = read_state(state.as_any().as_borrowed())?;
+    state
+        .and_then(load)
+        .map(NetworkInterface)
+        .ok_or_else(|| PyValueError::new_err(format!("the network interface {NOT_LOADED}")))
+}
+
+/// None if there can be no such interface.
+fn load((name, index, mac, ips, flags): State) -> Option<datalink::NetworkInterface> {
+    let ips = ips
+        .iter()
+        .map(|ip| ip.parse().ok())
+        .collect::<Option<_>>()?;
+    // pnet panics on macOS if the name is longer than the system allows.
+    let valid = (1..libc::IFNAMSIZ).contains(&name.len()) && !name.contains(&0) && index != 0;
+    valid.then(|| datalink::NetworkInterface {
+        // SAFETY: pnet does the same with every name that it finds, and nothing
+        // reads the name as text.
+        name: unsafe { String::from_utf8_unchecked(name) },
+        description: String::new(),
+        index,
+        mac: mac.map(MacAddr::from),
+        ips,
+        flags,
+    })
 }
 
 /// An IP address with the size of its network.

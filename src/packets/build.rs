@@ -41,6 +41,83 @@ impl Recipe {
             cut_off: false,
         }
     }
+
+    pub fn save(&self) -> SavedRecipe {
+        let computed = self.computed.iter().map(|name| name.to_string()).collect();
+        let parts = self.parts.clone();
+        let text =
+            |(source, destination): (IpAddr, IpAddr)| (source.to_string(), destination.to_string());
+        (
+            self.extension,
+            parts,
+            computed,
+            self.addresses.map(text),
+            self.cut_off,
+        )
+    }
+}
+
+/// A recipe in a pickle, without the size of the header, which the bytes tell.
+/// The addresses are text, so that a pickle needs no names from `ipaddress`.
+pub type SavedRecipe = (
+    usize,
+    Vec<usize>,
+    Vec<String>,
+    Option<(String, String)>,
+    bool,
+);
+
+/// The recipe of a pickled packet. None if neither parsing nor building makes
+/// a packet from these pieces. `computable` names the fields that take None,
+/// and `covers_addresses` says whether there is a `with_checksum`.
+pub fn load<B: Build>(
+    packet: &'static str,
+    data: &[u8],
+    saved: SavedRecipe,
+    computable: impl Iterator<Item = &'static str>,
+    covers_addresses: bool,
+) -> Option<Recipe> {
+    let (extension, parts, names, addresses, cut_off) = saved;
+    let header = B::measure_header(data).ok()?;
+    let computed: Vec<_> = computable
+        .chain(B::MARK)
+        .filter(|field| names.iter().any(|name| name == field))
+        .collect();
+    if extension > data.len().checked_sub(header)?
+        || computed.len() != names.len()
+        || addresses.is_some() && !covers_addresses
+    {
+        return None;
+    }
+    let addresses = match addresses {
+        Some((source, destination)) => Some((source.parse().ok()?, destination.parse().ok()?)),
+        None => None,
+    };
+    let recipe = Recipe {
+        header,
+        extension,
+        parts,
+        computed,
+        addresses,
+        cut_off,
+    };
+    if let Some((source, destination)) = addresses {
+        let mut draft = Draft::<B::Header>::split(packet, data, &recipe);
+        let (source, destination) = (AddressInput(Some(source)), AddressInput(Some(destination)));
+        draft.use_addresses(source, destination).ok()?;
+        B::finish(&mut draft).ok()?;
+    }
+    let mut draft = Draft::split(packet, data, &recipe);
+    if !B::has_possible_size(&draft, data) || !B::has_possible_parts(&draft) {
+        return None;
+    }
+    // Computed fields must have the values that they would get now.
+    if B::finish(&mut draft).ok()? != data {
+        return None;
+    }
+    let announced = || B::extension_size(data);
+    draft.check_header(B::PAYLOAD, announced).ok()?;
+    Some(draft.recipe())
 }
 
 /// pnet's mutable view of the fixed part of a header.
@@ -57,6 +134,9 @@ pub trait Build {
 
     /// The field that holds the bytes after the header.
     const PAYLOAD: &'static str = "payload";
+
+    /// A note among the computed fields that is not a field.
+    const MARK: Option<&'static str> = None;
 
     /// Size of the smallest header, which is the fixed part for most types.
     fn header_size() -> usize {
@@ -111,6 +191,30 @@ pub trait Build {
     /// Checks sizes, fills in the computed fields and returns the packet.
     fn finish(draft: &mut Draft<Self::Header>) -> PyResult<Vec<u8>> {
         Ok(draft.join())
+    }
+
+    /// Whether building accepts a variable part of this size together with a
+    /// length that announces another size.
+    fn accepts_extension(_size: usize) -> bool {
+        false
+    }
+
+    /// Whether the variable part of a pickled packet can have its size.
+    fn has_possible_size(draft: &Draft<Self::Header>, data: &[u8]) -> bool {
+        let size = draft.extension_len();
+        let announced = Self::extension_size(data);
+        if !draft.cut_off {
+            return size == announced || Self::accepts_extension(size);
+        }
+        // The header announced more when it was parsed. It can announce less
+        // now, if its length was changed.
+        let most = Self::extension_size(&vec![0xFF; Self::header_size()]);
+        size < announced || size > announced && size < most && Self::accepts_extension(most)
+    }
+
+    /// Whether the other pieces of a pickled packet fit this type.
+    fn has_possible_parts(draft: &Draft<Self::Header>) -> bool {
+        draft.parts.is_empty()
     }
 }
 
@@ -407,6 +511,9 @@ impl<'a, 'py, T: FromPyObject<'a, 'py>> FromPyObject<'a, 'py> for Argument<T> {
 pub trait Input {
     type Value;
 
+    /// Whether the argument can be None to compute the field.
+    const COMPUTABLE: bool = false;
+
     /// The value, None if the field is to be computed, or what is wrong.
     fn check(self) -> Result<Option<Self::Value>, String>;
 }
@@ -414,6 +521,8 @@ pub trait Input {
 /// `None` asks for a computed value.
 impl<T: Input> Input for Option<T> {
     type Value = T::Value;
+
+    const COMPUTABLE: bool = true;
 
     fn check(self) -> Result<Option<T::Value>, String> {
         self.map_or(Ok(None), T::check)

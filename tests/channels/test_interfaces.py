@@ -1,4 +1,7 @@
+import copy
 import json
+import os
+import pickle
 import re
 import shutil
 import socket
@@ -6,9 +9,11 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from ipaddress import ip_interface
+from typing import Any
 
 import pytest
 
+from pnet._core import _load_interface
 from pnet.datalink import NetworkInterface, interfaces
 
 LINUX = sys.platform == "linux"
@@ -107,6 +112,57 @@ def test_an_interface_is_a_value() -> None:
     assert first != first.name
     with pytest.raises(TypeError):
         NetworkInterface()
+
+
+def test_an_interface_can_be_copied() -> None:
+    for interface in interfaces():
+        assert copy.copy(interface) is copy.deepcopy(interface) is interface
+        for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+            other = pickle.loads(pickle.dumps(interface, protocol))
+            assert other == interface and repr(other) == repr(interface)
+            assert (other.mac, other.flags) == (interface.mac, interface.flags)
+
+
+MAC = bytes([2, 0, 0, 0, 0, 1])
+
+
+@pytest.mark.parametrize(
+    "name", [b"e", b"a-long-name-000", b"eth\xff"], ids=["short", "long", "not UTF-8"]
+)
+def test_every_possible_interface_can_be_copied(name: bytes) -> None:
+    for mac in (None, MAC, bytes(6)):
+        state = (name, 7, mac, ["192.0.2.1/24", "2001:db8::1/64"], 0xFFFF_FFFF)
+        interface = _load_interface(*state)
+        assert interface.name == os.fsdecode(name) and len(interface.ips) == 2
+        assert bytes(interface.mac or b"") == (mac if mac == MAC else b"")
+        assert interface.__reduce__()[1] == state
+        assert pickle.loads(pickle.dumps(interface)) == interface
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        (b"", 7, MAC, [], 0),
+        (b"a-long-name-0000", 7, MAC, [], 0),
+        (b"et\0", 7, MAC, [], 0),
+        (b"eth0", 0, MAC, [], 0),
+        (b"eth0", -1, MAC, [], 0),
+        (b"eth0", 7, MAC[1:], [], 0),
+        (b"eth0", 7, MAC, ["192.0.2.1/33"], 0),
+        (b"eth0", 7, MAC, [5], 0),
+        (b"eth0", 7, MAC, [], 1 << 32),
+        ("eth0", 7, MAC, [], 0),
+        (b"eth0", 7),
+        (b"eth0", 7, MAC, "text", 0),
+        (b"eth0", 7, 5, [], 0),
+        (5, 7, MAC, [], 0),
+    ],
+)
+def test_a_damaged_interface_is_refused(state: Any) -> None:
+    text = "^the network interface cannot be loaded, because the pickle is damaged or"
+    with pytest.raises(ValueError, match=text) as caught:
+        _load_interface(*state)
+    assert caught.value.__cause__ is None  # it would name a type from Rust
 
 
 @pytest.mark.skipif(not LINUX, reason="macOS lists interfaces without a file")
