@@ -43,3 +43,12 @@ description = "A developer installs a beta, and later 1.0, from PyPI, follows a 
 covers = ["CAP-4", "E05"]
 okrs = ["OKR-2", "OKR-3"]
 after = [{ epic = 2, needs = "the datalink channels and the release pipeline" }, { epic = 3, needs = "the transport channels" }, { epic = 4, needs = "full packet parity" }]
+
+[[epic]]
+id = 6
+slug = "epic-capture-files"
+title = "Read and write capture files"
+description = "A developer loops over the packets of a capture file, and saves what a channel receives, without knowing the file format."
+covers = ["CAP-5", "E06"]
+okrs = []
+after = [{ epic = 1, needs = "the packet classes, the error types and the number types" }, { epic = 2, needs = "a channel to save from" }, { epic = 5, needs = "1.0.0 on PyPI, because a new feature on main would end up in it" }]
